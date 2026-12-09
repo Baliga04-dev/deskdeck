@@ -5,9 +5,16 @@ Your phone as a desk panel, stream deck and Tiga remote for your Windows PC.
 - **Desk page:** clock, CPU, RTX GPU, RAM, disk, network, battery, now playing, volume and mic, shortcut buttons,
   and **Power**: lock, sleep, restart and shut down. Restart and shut down need a press-and-hold, then count down
   10 seconds on the phone with a big *Cancel* button.
-- **Stream page:** go live / end stream (press and hold), record, switch OBS scenes, mute the mic or desktop
-  audio in OBS, save a replay clip, and watch CPU, GPU and upload while you play. If OBS is closed, *Open OBS*.
-- **Tiga page:** talk to [Tiga](../projects/TIGA) from the phone. Type, or use the keyboard's microphone; tap
+- **Stream page**, built to be read at arm's length mid-game:
+  - **Chat** from Twitch and YouTube in one feed (read-only, no logins). Messages that say your name light up;
+    first-time chatters, mods, subs / members, Bits and Super Chats are marked.
+  - **Go live / End** (press and hold), live timer, and **stream health**: bitrate and dropped frames, and in
+    plain words what's wrong when the stream struggles (network, encoder, GPU, reconnecting).
+  - A **mic key** you can't miss, and **Starting / Live / BRB / Ending** keys that switch the scene *and* mute
+    or unmute the mic in one tap.
+  - **Mixer**: faders with mute for mic, desktop audio and music. **Clip it** saves a replay. If OBS is closed,
+    *Open OBS*.
+- **Tiga page:** talk to Tiga (the assistant running in WSL) from the phone. Type, or use the keyboard's microphone; tap
   *Confirm* / *Cancel* when Tiga wants your OK; see due reminders; pause and resume Tiga; one-tap requests
   (briefing, who's waiting, inbox, focus, reminders, look at my screen).
 - No app store, no account, no cloud. The PC serves the panel; the phone opens it in its browser.
@@ -51,13 +58,27 @@ step is missing.
 2. In OBS: **Tools → WebSocket Server Settings** → tick *Enable WebSocket server* → *OK*. That's all: DeskDeck
    reads the password from OBS's own settings on this PC. (To set it by hand, put it in `config/secrets.json`
    as `"obsPassword"`.)
-3. Connect OBS to Twitch or YouTube in **Settings → Stream** (sign in with your account there).
-4. Make scenes in OBS, for example *Starting Soon*, *Gameplay*, *Just Chatting*, *BRB*. They appear on the phone.
-5. Optional, for the *Clip it* button: **Settings → Output → Replay Buffer** → enable, then start the replay
-   buffer in OBS.
+3. **Stream to Twitch and YouTube at once with Restream** (free for two platforms): sign up at restream.io and
+   add your Twitch and YouTube channels there. In OBS: **Settings → Stream → Service: Restream.io** → *Connect
+   Account* (or paste the stream key from Restream's dashboard). OBS then sends one stream to Restream, which
+   forwards it to both, so *Go live* on the phone is one key. To stream to one site only, pick Twitch or
+   YouTube as the service instead.
+4. Scenes: the Stream page's keys use **Starting Soon**, **Live**, **BRB** and **Ending**. Put your game capture
+   and webcam in *Live*, and a picture or text in the others. Different names? Change them in
+   `config/deck.jsonc` (`obs-moments`).
+5. Chat: put your channels in `config/deck.jsonc`:
+   `"chat": { "twitch": "yourname", "youtube": "@yourname" }`. Twitch chat shows as soon as the panel is open;
+   YouTube chat appears when your stream is live (DeskDeck checks every 30 seconds).
+6. Optional, for a *Music* fader: add your music app as an audio source named **Music** in OBS
+   (Sources → + → Application Audio Capture). For *Clip it*: **Settings → Output → Replay Buffer** → enable,
+   then start the replay buffer in OBS.
 
-When OBS is closed, the Stream tile shows *Open OBS*. The mute tiles look for inputs named `Mic/Aux` and
-`Desktop Audio` (OBS's defaults); rename them in `config/deck.jsonc` if yours differ.
+When OBS is closed, the Stream page shows *Open OBS*. The mic key and faders look for OBS's default inputs,
+`Mic/Aux` and `Desktop Audio`; rename them in `config/deck.jsonc` if yours differ.
+
+YouTube has no key-free chat API, so DeskDeck reads chat the way youtube.com's own pop-out chat does. If
+YouTube changes its pages, YouTube chat may stop until `agent/chat/youtube.ts` is updated; Twitch chat uses
+Twitch's documented anonymous chat login.
 
 ## Connect Tiga (one time)
 

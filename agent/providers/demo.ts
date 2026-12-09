@@ -6,7 +6,7 @@ import type { MediaState, ObsState } from "../../shared/protocol.ts";
 import { createLogger } from "../log.ts";
 import type { HostSnapshot, Platform } from "../platform/types.ts";
 import type { StateStore } from "../state.ts";
-import { OFFLINE_OBS, type ObsControl } from "./obs.ts";
+import { OFFLINE_OBS, missingScene, type ObsControl, type ObsOptions } from "./obs.ts";
 import { Poller, type Provider } from "./provider.ts";
 
 const log = createLogger("demo");
@@ -46,12 +46,13 @@ export class DemoWorld implements Platform, ObsControl, Provider {
   #obs: ObsState = {
     ...OFFLINE_OBS,
     connected: true,
-    scene: "Gameplay",
-    scenes: ["Starting Soon", "Gameplay", "Just Chatting", "BRB", "Ending"],
+    scene: "Live",
+    scenes: ["Starting Soon", "Live", "Just Chatting", "BRB", "Ending"],
     inputs: [
-      { name: "Mic/Aux", muted: false },
-      { name: "Desktop Audio", muted: false },
-      { name: "Discord", muted: true },
+      { name: "Mic/Aux", muted: false, volume: 88 },
+      { name: "Desktop Audio", muted: false, volume: 64 },
+      { name: "Music", muted: false, volume: 35 },
+      { name: "Discord", muted: true, volume: 70 },
     ],
     replayBuffer: true,
   };
@@ -106,7 +107,16 @@ export class DemoWorld implements Platform, ObsControl, Provider {
     this.#obs = {
       ...this.#obs,
       stream: this.#liveSince
-        ? { timecode: timecode((now - this.#liveSince) / 1000), kbps: 6000 + Math.round(Math.random() * 400 - 200), droppedPct: 0.1, reconnecting: false }
+        ? {
+            timecode: timecode((now - this.#liveSince) / 1000),
+            kbps: 6000 + Math.round(Math.random() * 400 - 200),
+            droppedPct: 0.1,
+            reconnecting: false,
+            // A rough patch every couple of minutes, to show what the health strip does.
+            ...(Math.floor((now - this.#liveSince) / 1000) % 120 > 105
+              ? { health: "warn" as const, issue: "Network dropping frames · lower bitrate" }
+              : { health: "good" as const, issue: null }),
+          }
         : null,
       record: this.#recSince ? { timecode: timecode((now - this.#recSince) / 1000) } : null,
     };
@@ -149,7 +159,7 @@ export class DemoWorld implements Platform, ObsControl, Provider {
   }
 
   // ---- ObsControl ----
-  async run(command: ObsCommand, options: { scene?: string; input?: string }): Promise<void> {
+  async run(command: ObsCommand, options: ObsOptions): Promise<void> {
     const o = this.#obs;
     switch (command) {
       case "toggleStream":
@@ -184,6 +194,19 @@ export class DemoWorld implements Platform, ObsControl, Provider {
         if (!o.inputs.some((i) => i.name === options.input)) throw new Error(`no OBS input named "${options.input}"`);
         this.#obs = { ...o, inputs: o.inputs.map((i) => (i.name === options.input ? { ...i, muted: !i.muted } : i)) };
         break;
+      case "setVolume":
+        if (!o.inputs.some((i) => i.name === options.input)) throw new Error(`no OBS input named "${options.input}"`);
+        this.#obs = { ...o, inputs: o.inputs.map((i) => (i.name === options.input ? { ...i, volume: options.value ?? 0 } : i)) };
+        break;
+      case "moment": {
+        if (!o.scenes.includes(options.scene ?? "")) throw missingScene(options.scene);
+        const inputs =
+          options.input === undefined || options.mute === undefined
+            ? o.inputs
+            : o.inputs.map((i) => (i.name === options.input ? { ...i, muted: options.mute! } : i));
+        this.#obs = { ...o, scene: options.scene ?? o.scene, inputs };
+        break;
+      }
     }
     this.#tick();
   }

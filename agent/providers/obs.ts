@@ -4,6 +4,7 @@ import type { ObsCommand } from "../../shared/deck.ts";
 import type { ObsState } from "../../shared/protocol.ts";
 import { createLogger, errorMessage } from "../log.ts";
 import { EVENTS_GENERAL, EVENTS_INPUTS, EVENTS_OUTPUTS, EVENTS_SCENES, ObsClient } from "../obs/client.ts";
+import { assessHealth, dbToFader, faderToDb, trimSamples, type HealthSample } from "../obs/health.ts";
 import type { StateStore } from "../state.ts";
 import type { Provider } from "./provider.ts";
 
@@ -11,8 +12,22 @@ const log = createLogger("obs");
 const RECONNECT_MS = 3000;
 const STATUS_POLL_MS = 2000;
 
+export interface ObsOptions {
+  scene?: string;
+  input?: string;
+  /** setVolume: fader position 0–100. */
+  value?: number;
+  /** moment: mute (true) or unmute (false) `input` along with the scene change. */
+  mute?: boolean;
+}
+
 export interface ObsControl {
-  run(command: ObsCommand, options: { scene?: string; input?: string }): Promise<void>;
+  run(command: ObsCommand, options: ObsOptions): Promise<void>;
+}
+
+/** The "no scene" error people actually understand. */
+export function missingScene(scene: string | undefined): Error {
+  return new Error(`No scene named "${scene ?? ""}" in OBS: add it under Scenes in OBS`);
 }
 
 export const OFFLINE_OBS: ObsState = {
@@ -39,7 +54,15 @@ interface StreamStatus {
   outputActive: boolean;
   outputReconnecting: boolean;
   outputTimecode: string;
+  outputDuration: number;
   outputBytes: number;
+  outputSkippedFrames: number;
+  outputTotalFrames: number;
+}
+
+interface ObsStats {
+  renderSkippedFrames: number;
+  renderTotalFrames: number;
   outputSkippedFrames: number;
   outputTotalFrames: number;
 }
@@ -64,6 +87,7 @@ export class ObsProvider implements Provider, ObsControl {
   #reconnect: NodeJS.Timeout | null = null;
   #poll: NodeJS.Timeout | null = null;
   #lastBytes: { bytes: number; at: number } | null = null;
+  #samples: HealthSample[] = [];
   #lastLoggedError = "";
 
   constructor(store: StateStore, settings: () => ObsSettings, launch: (() => Promise<void>) | null = null) {
@@ -98,7 +122,7 @@ export class ObsProvider implements Provider, ObsControl {
     return this.#state.connected ? "connected" : `waiting: ${this.#state.error ?? "connecting"}`;
   }
 
-  async run(command: ObsCommand, options: { scene?: string; input?: string }): Promise<void> {
+  async run(command: ObsCommand, options: ObsOptions): Promise<void> {
     const c = this.#client;
     if (command === "launch") {
       if (c.connected) throw new Error("OBS is already open");
@@ -136,7 +160,28 @@ export class ObsProvider implements Provider, ObsControl {
       case "toggleMute":
         await c.call("ToggleInputMute", { inputName: options.input });
         break;
+      case "setVolume":
+        await c.call("SetInputVolume", { inputName: options.input, inputVolumeDb: faderToDb(options.value ?? 0) });
+        break;
+      case "moment":
+        await this.#moment(options);
+        break;
     }
+  }
+
+  /** Scene + mic in one tap. Muting happens before the switch and unmuting after it, so nothing leaks. */
+  async #moment({ scene, input, mute }: ObsOptions): Promise<void> {
+    const c = this.#client;
+    // Ask OBS rather than trusting our copy: right after connecting, the scene list may not be in yet.
+    const list = await c.call<{ scenes: { sceneName: string }[] }>("GetSceneList");
+    if (!scene || !list.scenes.some((s) => s.sceneName === scene)) throw missingScene(scene);
+    const setMic = input !== undefined && mute !== undefined;
+    if (setMic && !this.#state.inputs.some((i) => i.name === input)) {
+      throw new Error(`No audio source named "${input}" in OBS`);
+    }
+    if (setMic && mute) await c.call("SetInputMute", { inputName: input, inputMuted: true });
+    await c.call("SetCurrentProgramScene", { sceneName: scene });
+    if (setMic && !mute) await c.call("SetInputMute", { inputName: input, inputMuted: false });
   }
 
   // ---- connection ----
@@ -195,12 +240,14 @@ export class ObsProvider implements Provider, ObsControl {
     const c = this.#client;
     const list = await c.call<{ inputs: { inputName: string }[] }>("GetInputList").catch(() => ({ inputs: [] }));
     const results = await Promise.allSettled(
-      list.inputs.map((input) =>
-        c.call<{ inputMuted: boolean }>("GetInputMute", { inputName: input.inputName }).then((r) => ({
-          name: input.inputName,
-          muted: r.inputMuted,
-        })),
-      ),
+      list.inputs.map(async (input) => {
+        const mute = await c.call<{ inputMuted: boolean }>("GetInputMute", { inputName: input.inputName });
+        const volume = await c
+          .call<{ inputVolumeDb: number }>("GetInputVolume", { inputName: input.inputName })
+          .then((r) => dbToFader(r.inputVolumeDb))
+          .catch(() => null);
+        return { name: input.inputName, muted: mute.inputMuted, volume };
+      }),
     );
     // Inputs without audio reject GetInputMute; they are simply left out.
     return results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
@@ -225,6 +272,11 @@ export class ObsProvider implements Provider, ObsControl {
       case "InputNameChanged":
         void this.#refreshAll().catch(() => {});
         break;
+      case "InputVolumeChanged": {
+        const volume = dbToFader(data.inputVolumeDb);
+        this.#publish({ ...s, inputs: s.inputs.map((i) => (i.name === data.inputName ? { ...i, volume } : i)) });
+        break;
+      }
       case "InputMuteStateChanged":
         this.#publish({
           ...s,
@@ -233,7 +285,10 @@ export class ObsProvider implements Provider, ObsControl {
         break;
       case "StreamStateChanged":
         this.#publish({ ...s, streaming: data.outputActive as boolean, stream: data.outputActive ? s.stream : null });
-        if (data.outputActive) this.#lastBytes = null;
+        if (data.outputActive) {
+          this.#lastBytes = null;
+          this.#samples = [];
+        }
         this.#updatePolling();
         break;
       case "RecordStateChanged":
@@ -270,6 +325,7 @@ export class ObsProvider implements Provider, ObsControl {
     if (this.#poll) clearInterval(this.#poll);
     this.#poll = null;
     this.#lastBytes = null;
+    this.#samples = [];
   }
 
   async #pollStatus(): Promise<void> {
@@ -277,18 +333,43 @@ export class ObsProvider implements Provider, ObsControl {
     try {
       const next: ObsState = { ...this.#state };
       if (this.#state.streaming) {
-        const s = await c.call<StreamStatus>("GetStreamStatus");
+        const [s, stats] = await Promise.all([
+          c.call<StreamStatus>("GetStreamStatus"),
+          c.call<ObsStats>("GetStats").catch(() => null),
+        ]);
         const now = Date.now();
         let kbps = this.#state.stream?.kbps ?? 0;
         if (this.#lastBytes && now > this.#lastBytes.at) {
           kbps = Math.max(0, Math.round(((s.outputBytes - this.#lastBytes.bytes) * 8) / (now - this.#lastBytes.at)));
         }
         this.#lastBytes = { bytes: s.outputBytes, at: now };
+        this.#samples = trimSamples(
+          [
+            ...this.#samples,
+            {
+              at: now,
+              netSkipped: s.outputSkippedFrames,
+              netTotal: s.outputTotalFrames,
+              encSkipped: stats?.outputSkippedFrames ?? 0,
+              encTotal: stats?.outputTotalFrames ?? 0,
+              renderSkipped: stats?.renderSkippedFrames ?? 0,
+              renderTotal: stats?.renderTotalFrames ?? 0,
+            },
+          ],
+          now,
+        );
+        const { health, issue } = assessHealth(this.#samples, {
+          reconnecting: s.outputReconnecting,
+          kbps,
+          liveForMs: s.outputDuration ?? 0,
+        });
         next.stream = {
           timecode: trimTimecode(s.outputTimecode),
           kbps,
           droppedPct: s.outputTotalFrames > 0 ? Math.round((s.outputSkippedFrames / s.outputTotalFrames) * 1000) / 10 : 0,
           reconnecting: s.outputReconnecting,
+          health,
+          issue,
         };
       }
       if (this.#state.recording) {

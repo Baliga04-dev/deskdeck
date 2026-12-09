@@ -40,6 +40,12 @@ function idArg(args: ActionArgs, key: string): string {
   return value;
 }
 
+export function booleanArg(args: ActionArgs, key: string): boolean {
+  const value = args[key];
+  if (typeof value !== "boolean") throw new Error(`needs a "${key}" true/false argument`);
+  return value;
+}
+
 export function numberArg(args: ActionArgs, key: string, min: number, max: number): number {
   const value = args[key];
   if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`needs a "${key}" number argument`);
@@ -75,6 +81,14 @@ export function resolveBuiltin(name: string, args: ActionArgs = {}): ActionDef |
       if (!includes<ObsCommand>(OBS_COMMANDS, command)) throw unknown();
       if (command === "setScene") return { type: "obs", command, scene: stringArg(args, "scene") };
       if (command === "toggleMute") return { type: "obs", command, input: stringArg(args, "input") };
+      if (command === "setVolume") {
+        return { type: "obs", command, input: stringArg(args, "input"), value: Math.round(numberArg(args, "value", 0, 100)) };
+      }
+      if (command === "moment") {
+        const scene = stringArg(args, "scene");
+        if (args.input === undefined) return { type: "obs", command, scene };
+        return { type: "obs", command, scene, input: stringArg(args, "input"), mute: booleanArg(args, "mute") };
+      }
       return { type: "obs", command };
     }
     case "power":
@@ -105,6 +119,8 @@ export const BUILTIN_EXAMPLES = [
   "obs.saveReplay",
   "obs.setScene {scene}",
   "obs.toggleMute {input}",
+  "obs.setVolume {input, value}",
+  "obs.moment {scene, input?, mute?}",
   "obs.launch",
   "power.lock",
   "power.sleep",

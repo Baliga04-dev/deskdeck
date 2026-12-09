@@ -18,6 +18,8 @@
   --info: #4d8dff;
   --tiga: #5cc49c;
   --mark: #f2c230;
+  --twitch: #a970ff;
+  --youtube: #ff4e45;
   --page-accent: var(--info);
   --radius: 16px;
   --radius-ctl: 12px;
@@ -1125,6 +1127,633 @@ body.offline .page {
 
 .mute.missing {
   color: var(--faint);
+}
+
+/* ---------- Stream: go-live strip ---------- */
+
+.obs-live {
+  padding: 8px;
+}
+
+.obs-live[data-health="warn"] {
+  border-color: color-mix(in srgb, var(--warn) 65%, transparent);
+}
+
+.obs-live[data-health="bad"] {
+  border-color: var(--hot);
+  background: color-mix(in srgb, var(--hot) 10%, var(--tile));
+}
+
+.live-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.live-go,
+.live-mic,
+.live-rec,
+.live-open {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  border-radius: var(--radius-ctl);
+  background: var(--tile-2);
+  border: 1px solid var(--line);
+  font-size: clamp(10px, 12cqh, 15px);
+  font-weight: 800;
+  transition: transform 0.08s ease, background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.live-go:active,
+.live-mic:active,
+.live-rec:active,
+.live-open:active {
+  transform: scale(0.97);
+}
+
+.live-go svg,
+.live-mic svg,
+.live-rec svg,
+.live-open svg {
+  position: relative;
+  width: clamp(18px, 26cqh, 32px);
+  height: auto;
+  fill: currentColor;
+}
+
+.live-go .lbl,
+.live-go .hold-hint {
+  position: relative;
+}
+
+.live-go {
+  width: clamp(70px, 24cqw, 120px);
+  --accent: var(--live);
+  background: color-mix(in srgb, var(--live) 16%, var(--tile));
+  border-color: color-mix(in srgb, var(--live) 60%, transparent);
+}
+
+.live-go.is-live {
+  color: #fff;
+  background: var(--live);
+  border-color: transparent;
+  --accent: #000;
+}
+
+.live-go.is-live .hold-hint {
+  color: rgb(255 255 255 / 0.8);
+}
+
+.live-status {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* The timer drops under the LIVE pill when the strip is narrow, instead of being cut off. */
+.live-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.live-tc {
+  font-size: clamp(16px, 21cqh, 28px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.live-health {
+  font-size: clamp(11px, 11cqh, 14px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.obs-live[data-health="good"] .live-health {
+  color: var(--ok);
+}
+
+.obs-live[data-health="warn"] .live-health {
+  color: var(--warn);
+}
+
+.obs-live[data-health="bad"] .live-health {
+  color: var(--hot);
+}
+
+.live-mic {
+  width: clamp(64px, 20cqw, 104px);
+  color: var(--ok);
+}
+
+.live-mic.is-muted {
+  color: #fff;
+  background: var(--hot);
+  border-color: transparent;
+}
+
+.live-rec {
+  width: clamp(54px, 15cqw, 84px);
+}
+
+.live-rec svg {
+  color: var(--hot);
+}
+
+.live-rec.is-rec {
+  color: var(--hot);
+  border-color: color-mix(in srgb, var(--hot) 55%, transparent);
+}
+
+.live-open {
+  flex: 0 1 36%;
+  flex-direction: row;
+  gap: 8px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--info) 16%, var(--tile));
+  border-color: color-mix(in srgb, var(--info) 50%, transparent);
+}
+
+/* Portrait turns the strip into a tall column. */
+@container (max-aspect-ratio: 1/1) {
+  .live-row {
+    flex-direction: column;
+  }
+  .live-go,
+  .live-mic,
+  .live-rec,
+  .live-open {
+    width: 100%;
+    flex: 1 1 0;
+  }
+  .live-status {
+    flex: 1.4 1 0;
+  }
+  .live-tc {
+    font-size: clamp(16px, 15cqw, 28px);
+  }
+}
+
+/* ---------- Stream: moments ---------- */
+
+.obs-moments {
+  padding: 8px;
+}
+
+.m-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--count, 4), minmax(0, 1fr));
+  gap: 6px;
+}
+
+.moment {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-ctl);
+  background: var(--tile-2);
+  border: 1px solid var(--line);
+  transition: transform 0.08s ease, background 0.2s, border-color 0.2s;
+}
+
+.moment:active {
+  transform: scale(0.96);
+}
+
+.moment svg {
+  width: clamp(18px, 24cqh, 30px);
+  height: auto;
+  fill: currentColor;
+  color: var(--muted);
+}
+
+.m-label {
+  max-width: 100%;
+  font-size: clamp(12px, 15cqh, 18px);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-sub {
+  min-height: 1.2em;
+  font-size: clamp(9px, 9cqh, 11px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.moment.current {
+  background: color-mix(in srgb, var(--info) 22%, var(--tile));
+  border-color: var(--info);
+}
+
+.moment.on-air {
+  background: color-mix(in srgb, var(--live) 26%, var(--tile));
+  border-color: var(--live);
+}
+
+.moment.current svg,
+.moment.current .m-sub {
+  color: var(--text);
+}
+
+.moment:disabled .m-sub {
+  color: var(--warn);
+}
+
+@container (max-aspect-ratio: 1/1) {
+  .m-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Stream: mixer ---------- */
+
+.obs-mixer {
+  padding: 8px 10px;
+}
+
+.mx-rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 4px;
+}
+
+.mx-row {
+  display: grid;
+  grid-template-columns: auto 4.2em minmax(0, 1fr) 3em;
+  align-items: center;
+  gap: 8px;
+}
+
+.mx-mute {
+  width: clamp(28px, 21cqh, 40px);
+  height: clamp(28px, 21cqh, 40px);
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--tile-2);
+  border: 1px solid var(--line);
+  color: var(--ok);
+}
+
+.mx-mute svg {
+  width: 62%;
+  height: auto;
+  fill: currentColor;
+}
+
+.mx-row.muted .mx-mute {
+  color: #fff;
+  background: var(--hot);
+  border-color: transparent;
+}
+
+.mx-name {
+  font-size: clamp(11px, 10cqh, 14px);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mx-value {
+  font-size: clamp(10px, 9cqh, 12px);
+  font-weight: 700;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mx-row.missing .mx-name,
+.mx-row.missing .mx-mute {
+  opacity: 0.45;
+}
+
+.mx-row.missing .mx-value {
+  color: var(--faint);
+}
+
+.mx-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: clamp(22px, 18cqh, 34px);
+  margin: 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--info) 60%, transparent) var(--fill, 0%),
+    var(--tile-3) var(--fill, 0%)
+  );
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.mx-row.muted .mx-range {
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--muted) 35%, transparent) var(--fill, 0%),
+    var(--tile-3) var(--fill, 0%)
+  );
+}
+
+.mx-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: clamp(22px, 18cqh, 34px);
+  border-radius: 999px;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--tile);
+}
+
+.mx-range::-moz-range-thumb {
+  width: 14px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text);
+}
+
+.mx-range:disabled {
+  opacity: 0.4;
+}
+
+/* Narrow (portrait): mute and name on one line, the fader full width under them; the fader shows the level. */
+@container (max-aspect-ratio: 6/5) {
+  .mx-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  .mx-value {
+    display: none;
+  }
+  .mx-row.missing .mx-value {
+    display: block;
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .mx-range {
+    grid-column: 1 / -1;
+  }
+  .mx-mute {
+    width: clamp(26px, 14cqw, 36px);
+    height: clamp(26px, 14cqw, 36px);
+  }
+  .mx-range,
+  .mx-range::-webkit-slider-thumb {
+    height: clamp(22px, 9cqh, 30px);
+  }
+}
+
+/* ---------- Stream: chat ---------- */
+
+.stream-chat {
+  padding-bottom: 6px;
+}
+
+.c-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.c-head .label {
+  flex: none;
+}
+
+.c-sources {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.c-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--tile-2);
+  border: 1px solid var(--line);
+}
+
+.c-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.c-src[data-status="live"] {
+  color: var(--text);
+}
+
+.c-src[data-status="live"][data-platform="twitch"] .c-dot {
+  background: var(--twitch);
+}
+
+.c-src[data-status="live"][data-platform="youtube"] .c-dot {
+  background: var(--youtube);
+}
+
+.c-src[data-status="connecting"] .c-dot {
+  background: var(--muted);
+  animation: blink 1.2s infinite;
+}
+
+.c-src[data-status="error"] {
+  color: var(--warn);
+}
+
+.c-src[data-status="error"] .c-dot {
+  background: var(--warn);
+}
+
+.c-state {
+  font-weight: 600;
+}
+
+.c-note {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--warn);
+}
+
+.c-log {
+  list-style: none;
+  flex: 1;
+  min-height: 0;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  font-size: clamp(13px, 3.5cqw, 17px);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.c-log::-webkit-scrollbar {
+  display: none;
+}
+
+.c-msg {
+  position: relative;
+  padding: 3px 8px 3px 11px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+/* Which platform, at a glance: a thin bar in the platform's colour. */
+.c-msg::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--twitch);
+}
+
+.c-msg.youtube::before {
+  background: var(--youtube);
+}
+
+.c-author {
+  margin-right: 6px;
+  font-weight: 750;
+}
+
+.c-tag {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.64em;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  vertical-align: 0.14em;
+  color: var(--muted);
+  background: var(--tile-3);
+}
+
+.c-tag.owner {
+  color: #fff;
+  background: color-mix(in srgb, var(--live) 45%, transparent);
+}
+
+.c-tag.mod {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+}
+
+.c-tag.vip {
+  color: #f59ae6;
+}
+
+.c-tag.first {
+  color: #d6e4ff;
+  background: color-mix(in srgb, var(--info) 35%, transparent);
+}
+
+.c-paid {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.8em;
+  font-weight: 800;
+  color: #000;
+  background: var(--ok);
+}
+
+.c-msg.first {
+  background: color-mix(in srgb, var(--info) 10%, transparent);
+}
+
+.c-msg.paid {
+  background: color-mix(in srgb, var(--ok) 11%, transparent);
+}
+
+.c-msg.mention {
+  background: color-mix(in srgb, var(--mark) 16%, transparent);
+}
+
+.c-msg.mention::before {
+  background: var(--mark);
+}
+
+.c-msg.event {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.c-empty {
+  margin: auto;
+  max-width: 28em;
+  padding: 0 8px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.c-more {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #000;
+  background: var(--text);
 }
 
 /* ---------- Tiga ---------- */

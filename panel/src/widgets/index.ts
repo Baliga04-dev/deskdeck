@@ -3,10 +3,12 @@
 
 import type { WidgetDef, WidgetType } from "../../../shared/deck.ts";
 import { buttonWidget, spacerWidget } from "./button.ts";
+import { streamChatWidget } from "./chat.ts";
 import type { WidgetContext, WidgetFactory } from "./context.ts";
 import { mediaWidget, volumeWidget } from "./media.ts";
 import { obsMuteWidget, obsScenesWidget, obsStatusWidget } from "./obs.ts";
 import { powerWidget } from "./power.ts";
+import { obsLiveWidget, obsMixerWidget, obsMomentsWidget } from "./stream.ts";
 import { batteryWidget, clockWidget, cpuWidget, diskWidget, gpuWidget, networkWidget, ramWidget } from "./stats.ts";
 import { tigaChatWidget, tigaStatusWidget } from "./tiga.ts";
 
@@ -24,6 +26,10 @@ const registry: { [T in WidgetType]: WidgetFactory<T> } = {
   "obs-status": obsStatusWidget,
   "obs-scenes": obsScenesWidget,
   "obs-mute": obsMuteWidget,
+  "obs-live": obsLiveWidget,
+  "obs-moments": obsMomentsWidget,
+  "obs-mixer": obsMixerWidget,
+  "stream-chat": streamChatWidget,
   power: powerWidget,
   "tiga-chat": tigaChatWidget,
   "tiga-status": tigaStatusWidget,

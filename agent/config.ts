@@ -4,6 +4,8 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  DEFAULT_MIXER,
+  DEFAULT_MOMENTS,
   MEDIA_COMMANDS,
   MIC_COMMANDS,
   OBS_COMMANDS,
@@ -19,6 +21,8 @@ import {
 } from "../shared/deck.ts";
 import type { ActionArgs } from "../shared/protocol.ts";
 import { resolveBuiltin } from "./builtins.ts";
+import { normalizeTwitchChannel } from "./chat/twitch.ts";
+import { normalizeYouTubeChannel } from "./chat/youtube.ts";
 import { parseCombo } from "./platform/keys.ts";
 
 export const ROOT = resolve(import.meta.dirname, "..");
@@ -207,8 +211,13 @@ function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
     case "obs": {
       const command = c.oneOf(o, "command", path, OBS_COMMANDS);
       const def: ActionDef = { type, command };
-      if (command === "setScene") def.scene = c.str(o, "scene", path);
-      if (command === "toggleMute") def.input = c.str(o, "input", path);
+      if (command === "setScene" || command === "moment") def.scene = c.str(o, "scene", path);
+      if (command === "toggleMute" || command === "setVolume") def.input = c.str(o, "input", path);
+      if (command === "setVolume") def.value = c.int(o, "value", path, 0, 100);
+      if (command === "moment" && o.input !== undefined) {
+        def.input = c.str(o, "input", path);
+        def.mute = c.bool(o, "mute", path, true);
+      }
       return def;
     }
     case "power":
@@ -302,6 +311,38 @@ function checkWidget(c: Checker, raw: unknown, path: string, page: PageDef, acti
     ) {
       c.fail(`${path}.buttons`, `must be a list of 1 to 6 of: ${allowed.join(", ")}`);
     }
+  } else if (type === "obs-live") {
+    c.optStr(o, "mic", path);
+  } else if (type === "obs-moments") {
+    c.optStr(o, "mic", path);
+    if (o.moments === undefined) {
+      o.moments = DEFAULT_MOMENTS.map((m) => ({ ...m }));
+    } else if (!Array.isArray(o.moments) || o.moments.length === 0 || o.moments.length > 6) {
+      c.fail(`${path}.moments`, 'must be a list of 1 to 6 keys, e.g. [{ "label": "BRB", "scene": "BRB", "mic": "mute" }]');
+    } else {
+      o.moments.forEach((raw, i) => {
+        const m = c.obj(raw, `${path}.moments[${i}]`);
+        if (!m) return;
+        const mpath = `${path}.moments[${i}]`;
+        if (c.str(m, "label", mpath).length > 20) c.fail(`${mpath}.label`, "must be at most 20 characters");
+        c.str(m, "scene", mpath);
+        if (m.mic !== undefined) c.oneOf(m, "mic", mpath, ["mute", "unmute", "keep"] as const);
+        c.optStr(m, "icon", mpath);
+      });
+    }
+  } else if (type === "obs-mixer") {
+    if (o.inputs === undefined) {
+      o.inputs = DEFAULT_MIXER.map((ch) => ({ ...ch }));
+    } else if (!Array.isArray(o.inputs) || o.inputs.length === 0 || o.inputs.length > 4) {
+      c.fail(`${path}.inputs`, 'must be a list of 1 to 4 OBS audio sources, e.g. [{ "input": "Mic/Aux", "label": "Mic" }]');
+    } else {
+      o.inputs.forEach((raw, i) => {
+        const ch = c.obj(raw, `${path}.inputs[${i}]`);
+        if (!ch) return;
+        c.str(ch, "input", `${path}.inputs[${i}]`);
+        c.optStr(ch, "label", `${path}.inputs[${i}]`);
+      });
+    }
   } else if (type === "clock") {
     c.bool(o, "seconds", path, false);
   } else if (type === "disk") {
@@ -359,6 +400,7 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
   const obs = c.obj(root.obs, "obs") ?? {};
   const tiga = c.obj(root.tiga, "tiga") ?? {};
   const power = c.obj(root.power, "power") ?? {};
+  const chat = c.obj(root.chat, "chat") ?? {};
   const gpu = c.obj(root.gpu, "gpu") ?? {};
   const system = c.obj(root.system, "system") ?? {};
   const panel = c.obj(root.panel, "panel") ?? {};
@@ -367,6 +409,29 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
   if (!/^wss?:\/\//.test(obsUrl)) c.fail("obs.url", 'must start with "ws://" or "wss://"');
   const tigaUrl = c.str(tiga, "url", "tiga", "http://127.0.0.1:8000").replace(/\/+$/, "");
   if (!/^https?:\/\/[^/]+$/.test(tigaUrl)) c.fail("tiga.url", 'must look like "http://127.0.0.1:8000" (no path)');
+
+  const twitchRaw = typeof chat.twitch === "string" ? chat.twitch.trim() : "";
+  const twitch = twitchRaw ? normalizeTwitchChannel(twitchRaw) : "";
+  if (chat.twitch !== undefined && (typeof chat.twitch !== "string" || twitch === null)) {
+    c.fail("chat.twitch", 'must be your Twitch channel name, e.g. "yourname" (or "" for none)');
+  }
+  const youtubeRaw = typeof chat.youtube === "string" ? chat.youtube.trim() : "";
+  const youtube = youtubeRaw ? normalizeYouTubeChannel(youtubeRaw) : "";
+  if (chat.youtube !== undefined && (typeof chat.youtube !== "string" || youtube === null)) {
+    c.fail("chat.youtube", 'must be your YouTube handle like "@yourname", or a channel id starting with "UC" (or "" for none)');
+  }
+  let highlight: string[] = [];
+  if (chat.highlight !== undefined) {
+    if (
+      !Array.isArray(chat.highlight) ||
+      chat.highlight.length > 10 ||
+      chat.highlight.some((w) => typeof w !== "string" || w.trim().length < 2 || w.length > 40)
+    ) {
+      c.fail("chat.highlight", 'must be a list of up to 10 words, e.g. ["yourname", "nickname"]');
+    } else {
+      highlight = chat.highlight as string[];
+    }
+  }
 
   let disks: string[] = platform === "win32" ? ["C:\\"] : ["/"];
   if (system.disks !== undefined) {
@@ -416,6 +481,7 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
     },
     obs: { enabled: c.bool(obs, "enabled", "obs", true), url: obsUrl },
     tiga: { enabled: c.bool(tiga, "enabled", "tiga", true), url: tigaUrl },
+    chat: { twitch: twitch ?? "", youtube: youtube ?? "", highlight },
     power: { graceSeconds: c.int(power, "graceSeconds", "power", 0, 120, 10) },
     gpu: { enabled: c.bool(gpu, "enabled", "gpu", true) },
     system: { disks },

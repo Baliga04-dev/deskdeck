@@ -1,8 +1,8 @@
 {
   "name": "deskdeck",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Turn your phone into a desk panel, stream deck and Tiga remote for your Windows PC.",
+  "description": "Turn your phone into a desk panel, stream deck (OBS, Twitch + YouTube chat) and Tiga remote for your Windows PC.",
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {

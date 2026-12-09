@@ -10,6 +10,10 @@
   // Tiga needs TIGA_PHONE=on in tiga/.env (it is already on).
   "tiga": { "enabled": true, "url": "http://127.0.0.1:8000" },
 
+  // Chat on the Stream page (read-only, no logins). Put your Twitch channel name and YouTube handle here;
+  // leave one empty to turn it off. Messages that say your name (or a "highlight" word) light up.
+  "chat": { "twitch": "", "youtube": "", "highlight": [] },
+
   // Shut down / restart / sign out wait this many seconds, with a Cancel button on the phone.
   "power": { "graceSeconds": 10 },
 
@@ -81,16 +85,27 @@
       "accent": "#ff2d3f",
       "columns": 6,
       "rows": 3,
+      // Left half: Twitch + YouTube chat. Right half: big keys you can hit mid-game.
+      // OBS streams once to Restream, which sends it on to Twitch and YouTube, so Go live is one key.
       "widgets": [
-        { "type": "obs-status", "x": 1, "y": 1, "w": 2, "h": 2 },
-        { "type": "obs-scenes", "x": 3, "y": 1, "w": 4, "h": 2 },
+        { "type": "stream-chat", "x": 1, "y": 1, "w": 3, "h": 3 },
 
-        { "type": "obs-mute", "x": 1, "y": 3, "input": "Mic/Aux",       "label": "Mic" },
-        { "type": "obs-mute", "x": 2, "y": 3, "input": "Desktop Audio", "label": "Desktop" },
-        { "type": "button",   "x": 3, "y": 3, "label": "Clip it", "icon": "replay", "action": "obs.saveReplay", "color": "#35d07f" },
-        { "type": "cpu",      "x": 4, "y": 3 },
-        { "type": "gpu",      "x": 5, "y": 3 },
-        { "type": "network",  "x": 6, "y": 3, "title": "Upload" }
+        { "type": "obs-live",    "x": 4, "y": 1, "w": 3, "mic": "Mic/Aux" },
+        // Each key switches the scene and sets the mic in one tap. Scene names must match OBS.
+        { "type": "obs-moments", "x": 4, "y": 2, "w": 3, "mic": "Mic/Aux",
+          "moments": [
+            { "label": "Starting", "scene": "Starting Soon", "mic": "mute",   "icon": "timer" },
+            { "label": "Live",     "scene": "Live",          "mic": "unmute", "icon": "broadcast" },
+            { "label": "BRB",      "scene": "BRB",           "mic": "mute",   "icon": "coffee" },
+            { "label": "Ending",   "scene": "Ending",        "mic": "mute",   "icon": "flag" }
+          ] },
+        { "type": "obs-mixer",   "x": 4, "y": 3, "w": 2,
+          "inputs": [
+            { "input": "Mic/Aux",       "label": "Mic" },
+            { "input": "Desktop Audio", "label": "Desktop" },
+            { "input": "Music",         "label": "Music" }
+          ] },
+        { "type": "button",      "x": 6, "y": 3, "label": "Clip it", "icon": "replay", "action": "obs.saveReplay", "color": "#35d07f" }
       ]
     },
     {

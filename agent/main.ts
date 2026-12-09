@@ -15,6 +15,8 @@ import { lanAddresses, pairPageHtml, pairUrl, terminalQr } from "./pairing.ts";
 import { LinuxPlatform } from "./platform/linux.ts";
 import type { Platform } from "./platform/types.ts";
 import { WindowsPlatform } from "./platform/windows.ts";
+import { DemoChatFeed } from "./chat/demo.ts";
+import { ChatProvider } from "./providers/chat.ts";
 import { DemoWorld } from "./providers/demo.ts";
 import { GpuProvider } from "./providers/gpu.ts";
 import { findObs, obsOfflineHint } from "./obs/local.ts";
@@ -105,6 +107,16 @@ if (flags.demo) {
 }
 if (tiga) providers.push(tiga);
 
+// Demo mode makes up viewers on both platforms when no channels are set.
+const chat = flags.demo
+  ? new ChatProvider(
+      store,
+      () => (deck.chat.twitch || deck.chat.youtube ? deck.chat : { ...deck.chat, twitch: "demo", youtube: "@demo" }),
+      (platform, _channel, sink) => new DemoChatFeed(platform, sink),
+    )
+  : new ChatProvider(store, () => deck.chat);
+providers.push(chat);
+
 const power = new PowerControl(store, () => platform, () => deck.power.graceSeconds);
 const actions = new ActionRegistry({ platform, obs: obsControl, power, tiga, deck: () => deck });
 
@@ -168,6 +180,7 @@ watchDeck(DECK_PATH, (result) => {
   const before = deck;
   deck = result.deck;
   hub.pushLayout(toPanelLayout(deck));
+  chat.reconfigure();
   log.info(`deck.jsonc reloaded (${deck.pages.length} pages, ${Object.keys(deck.actions).length} actions)`);
   const restartOnly = (d: Deck) => JSON.stringify([d.server, d.obs.enabled, d.gpu, d.tiga.enabled]);
   if (restartOnly(before) !== restartOnly(deck)) {

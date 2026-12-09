@@ -21,6 +21,9 @@ travels over the wire, and what to revisit as it grows.
 | F11 | Power: lock, sleep, screen off at once; shut down, restart, sign out, hibernate after a hold and a cancellable countdown | 2 |
 | F12 | Tiga page: converse with Tiga, confirm / cancel what it asks, due reminders, pause / resume, one-tap requests | 2 |
 | F13 | Stream page explains what is missing (OBS not installed, server off, not running) and can open OBS | 2 |
+| F14 | Twitch + YouTube chat in one read-only feed on the Stream page, no logins; mentions, first-timers, paid messages marked | 3 |
+| F15 | Starting / Live / BRB / Ending keys: scene + mic in one tap; mic key; faders with mute for OBS audio | 3 |
+| F16 | Stream health in words (network, encoder, GPU, reconnecting) next to the live timer | 3 |
 | F10 | Native Android wrapper (auto-start, keep awake) | 3 |
 
 ### Non-functional
@@ -100,7 +103,7 @@ Defined once in [`shared/protocol.ts`](../shared/protocol.ts) and imported by bo
 | phone → PC | `hello {token, client}` | Must be the first frame, within 5 s, or the socket closes (4401) |
 | PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth |
 | PC → phone | `layout {layout}` | After a `deck.jsonc` reload |
-| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `tiga` |
+| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `tiga`, `chat` |
 | phone → PC | `action {id, action, args?}` | `id` correlates the result |
 | PC → phone | `result {id, ok, error?}` | |
 | PC → phone | `error {code, message}` | `auth_failed`, `rate_limited`, `bad_message` |
@@ -158,11 +161,12 @@ Widget types: `clock`, `cpu`, `ram`, `gpu`, `network`, `disk`, `battery`, `media
 | `audio` | `volume, muted, micMuted` | helper, 1 s |
 | `net` | `rx, tx` (bytes/s, physical adapters only) | helper counters → rate in Node, 1 s |
 | `battery` | `percent, charging` or `null` | helper, 1 s |
-| `obs` | `connected, canLaunch, streaming, recording, replayBuffer, scene, scenes[], inputs[{name, muted}], stream {timecode, kbps, droppedPct}, record {timecode}` | OBS events + 2 s status poll while live |
+| `obs` | `connected, canLaunch, streaming, recording, replayBuffer, scene, scenes[], inputs[{name, muted, volume}], stream {timecode, kbps, droppedPct, health, issue}, record {timecode}` | OBS events + 2 s status poll while live |
+| `chat` | `sources[{platform, channel, status, detail}], messages[{platform, kind, author, color, text, role, paid, first, mention}]` (last 60) | Twitch IRC + YouTube polling, published at most every 250 ms |
 | `power` | `pending {command, secondsLeft}` or null, `error` | `PowerControl`, every second during a countdown |
 | `tiga` | `connected, error, paused, busy, messages[{from, text, actions[{pendingId, summary, outcome}]}], reminders[]` | Tiga's phone API, 5 s poll + each command |
 
-Protocol version 2 (power and Tiga). A panel and agent with different versions refuse each other with
+Protocol version 3 (chat, OBS volumes and health; 2 added power and Tiga). A panel and agent with different versions refuse each other with
 "Reload the page"; the panel is served with `no-store`, so a reload always fixes it.
 
 ## 5. Deep dive
@@ -192,6 +196,43 @@ phone ──ws──▶ hub ──"tiga.ask {text}"──▶ TigaProvider ──
 - **Errors in plain words:** not running (with the start command), phone remote off (`TIGA_PHONE=on`), not
   paired, took too long.
 - **Demo.** `DemoTigaBackend` answers a few phrases, asks for one confirmation and keeps two reminders.
+
+### Stream chat (`agent/chat/`, `agent/providers/chat.ts`)
+
+Read-only by design: reading needs no login on either platform, and while gaming the streamer answers chat out
+loud. Both readers run on the PC only while a phone is connected, like every provider.
+
+- **Twitch** (`twitch.ts`): Twitch's IRC over WebSocket with the documented anonymous nick (`justinfanNNNNN`),
+  `CAP REQ twitch.tv/tags twitch.tv/commands`, `JOIN #channel`. Tags give display name, colour, badges (role),
+  `first-msg` (first-time chatter) and Bits; `USERNOTICE` gives subs and raids as events. Reconnects with
+  backoff (2 s → 30 s) and on `RECONNECT`.
+- **YouTube** (`youtube.ts`): there is no key-free API, so it does what youtube.com's pop-out chat does:
+  `/@handle/live` → the live video id (canonical link + `isLiveNow`), `/live_chat?v=…` → `ytInitialData`
+  with the *Live chat* (unfiltered) continuation, then `POST /youtubei/v1/live_chat/get_live_chat` with that
+  token, every `timeoutMs` (clamped to 1.5–8 s). Shows the last 15 messages from before connecting. No live
+  stream → checks again every 30 s. This is the fragile part of DeskDeck: if YouTube changes its pages, fix
+  this one file (its parsers have fixture tests). The official Data API was rejected: it needs a Google Cloud
+  key and its quota (10,000 units/day, 5 per poll) lasts under two hours of chat.
+- **Provider**: merges both, drops repeats by id, keeps 60, marks mentions (your channel names + `chat.highlight`,
+  whole words, never your own messages), and publishes at most every 250 ms, so a busy chat costs at most four
+  small frames a second. The panel appends new lines instead of redrawing, and pauses auto-scroll while you
+  read back.
+
+### Stream health (`agent/obs/health.ts`)
+
+While live, the 2 s poll also asks OBS for `GetStats`. The last ~10 s of three counters decide the state, worst
+first: frames dropped by the **network** (`GetStreamStatus`), skipped by the **encoder**, and missed by
+**rendering** (GPU maxed out by the game). ≥1 % → *warn*, ≥5 % → *bad*, plus *reconnecting* and *almost
+nothing sent*. The phone shows one short sentence naming the fix, e.g. "Network dropping frames · lower
+bitrate". Using a window, not the totals, means a hiccup ten minutes ago doesn't keep the strip red.
+
+### Moments and mixer
+
+`obs.moment {scene, input?, mute?}` switches the scene and sets the mic in one action. Muting happens **before**
+the switch and unmuting **after** it, so the mic is never live on the BRB screen or the start of *Live*. The
+scene is checked against OBS's current list first, so a missing scene fails before anything changes.
+Faders map 0–100 linearly onto -60 … 0 dB (0 = silent, OBS's -100 dB), which feels even under a thumb.
+The phone throttles fader updates to one per 120 ms and ignores OBS's echo while a finger is down.
 
 ### Power (`agent/power.ts`)
 
@@ -229,6 +270,7 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 | Failure | Behaviour |
 |---------|-----------|
 | OBS not installed / server off / not running / wrong password | `obs.connected=false` with an `error` that names the fix; OBS widgets grey out; *Open OBS* when installed; retries every 3 s |
+| Twitch channel wrong / YouTube not live / YouTube changed its pages | Chat source pill says so (`error` / `not live`), with one line why; the other platform keeps working |
 | Tiga not running / phone remote off / unpaired | `tiga.connected=false` with an `error` that names the fix; sending shows it as a toast; retries every 5 s |
 | Power command fails (e.g. hibernate disabled) | `power.error` shown on the Power tile; the action's toast if it failed at once |
 | Helper crash | Restarted with backoff; `media`/`audio` go stale and then null |
@@ -274,6 +316,10 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 | Poll media every 1 s instead of WinRT events | A little CPU | A much simpler helper |
 | In-house OBS client | Maintained upstream code | 5 fewer dependencies, easy fakes in tests |
 | JSON config instead of a visual editor | Drag-and-drop | Claude can edit it reliably; diffs are readable |
+| Read-only chat, no logins | Replying from the phone, follows / subs alerts that need OAuth | Nothing to sign in to or keep secret; works the first time |
+| YouTube chat via the website's own feed | An official, stable API | No Google Cloud key, no daily quota running out mid-stream |
+| Restream for multistreaming | Restream's limits on the free plan; per-platform live status | One OBS output and one Go live key; half the upload of streaming twice |
+| Whole chat list per update (throttled) | A few KB more per frame | No delta protocol; a reconnecting phone is never out of sync |
 
 ## 8. What to revisit as it grows
 
@@ -281,6 +327,8 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 2. **HTTPS / Android wrapper** if the phone moves to an untrusted network, or keep-awake becomes annoying.
 3. **Event-driven media** (WinRT `MediaPropertiesChanged`) if the 1 s poll shows up in CPU profiles.
 4. **Per-app volume** (Discord vs game vs music) needs `IAudioSessionManager2` in the helper.
-5. **Chat widget** needs Twitch IRC over WebSocket (anonymous read is free) and YouTube's
-   Live Chat API (needs an API key), which are the first outbound connections.
-6. **Plugin widgets** (drop a file in `panel/src/widgets/`, auto-registered) if widget count passes ~30.
+5. **Chat replies and alerts** (follows, subs, raids from YouTube) need Twitch and Google OAuth; add them only
+   if read-only chat turns out not to be enough. If YouTube's page format breaks often, switch YouTube to the
+   official API with a key.
+6. **Viewer counts** per platform (Twitch Helix needs an app token; YouTube's watch page has "watching now").
+7. **Plugin widgets** (drop a file in `panel/src/widgets/`, auto-registered) if widget count passes ~30.

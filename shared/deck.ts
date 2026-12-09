@@ -14,6 +14,8 @@ export type ObsCommand =
   | "saveReplay"
   | "setScene"
   | "toggleMute"
+  | "setVolume"
+  | "moment"
   | "launch";
 /** lock, sleep and screenOff happen at once; the others wait out a short countdown that can be cancelled. */
 export type PowerCommand = "lock" | "sleep" | "screenOff" | "shutdown" | "restart" | "hibernate" | "signout" | "cancel";
@@ -34,6 +36,8 @@ export const OBS_COMMANDS: readonly ObsCommand[] = [
   "saveReplay",
   "setScene",
   "toggleMute",
+  "setVolume",
+  "moment",
   "launch",
 ];
 export const POWER_COMMANDS: readonly PowerCommand[] = ["lock", "sleep", "screenOff", "shutdown", "restart", "hibernate", "signout", "cancel"];
@@ -54,13 +58,48 @@ export type ActionDef =
   | { type: "media"; command: MediaCommand }
   | { type: "volume"; command: VolumeCommand; step?: number; level?: number }
   | { type: "mic"; command: MicCommand }
-  | { type: "obs"; command: ObsCommand; scene?: string; input?: string }
+  /**
+   * OBS. setScene takes `scene`; toggleMute takes `input`; setVolume takes `input` and `value` (fader 0–100);
+   * moment switches to `scene` and, when `input` is given, mutes (`mute: true`) or unmutes it in the same tap.
+   */
+  | { type: "obs"; command: ObsCommand; scene?: string; input?: string; value?: number; mute?: boolean }
   | { type: "power"; command: PowerCommand }
   /** Talks to Tiga. "ask" sends `text` as if typed in Tiga's chat; confirm / cancel / reminderDone take an `id`. */
   | { type: "tiga"; command: TigaCommand; text?: string; id?: string }
   | { type: "sequence"; steps: string[]; delayMs?: number };
 
 export type ActionType = ActionDef["type"];
+
+/** A stream "moment" key: one tap switches the scene and sets the mic, like a Stream Deck multi-action. */
+export interface MomentDef {
+  label: string;
+  scene: string;
+  /** What the tap does to the mic. Default "keep". */
+  mic?: "mute" | "unmute" | "keep";
+  icon?: string;
+}
+
+/** One fader on the OBS mixer tile. */
+export interface MixerChannel {
+  /** The OBS audio source, exactly as named in OBS. */
+  input: string;
+  label?: string;
+}
+
+export const DEFAULT_MIC_INPUT = "Mic/Aux";
+
+export const DEFAULT_MOMENTS: readonly MomentDef[] = [
+  { label: "Starting", scene: "Starting Soon", mic: "mute", icon: "timer" },
+  { label: "Live", scene: "Live", mic: "unmute", icon: "broadcast" },
+  { label: "BRB", scene: "BRB", mic: "mute", icon: "coffee" },
+  { label: "Ending", scene: "Ending", mic: "mute", icon: "flag" },
+];
+
+export const DEFAULT_MIXER: readonly MixerChannel[] = [
+  { input: "Mic/Aux", label: "Mic" },
+  { input: "Desktop Audio", label: "Desktop" },
+  { input: "Music", label: "Music" },
+];
 
 interface Placement {
   /** Column, 1-based. */
@@ -102,6 +141,14 @@ export type WidgetDef = Placement &
     | { type: "obs-status" }
     | { type: "obs-scenes" }
     | { type: "obs-mute"; input: string; label?: string }
+    /** Go live / end, live timer, stream health, a mic key you can't miss, record. */
+    | { type: "obs-live"; mic?: string }
+    /** Starting / Live / BRB / Ending keys (or your own): scene + mic in one tap. */
+    | { type: "obs-moments"; mic?: string; moments?: MomentDef[] }
+    /** Volume faders with mute for OBS audio sources. */
+    | { type: "obs-mixer"; inputs?: MixerChannel[] }
+    /** Twitch and YouTube chat together, read-only. Channels are set in "chat". */
+    | { type: "stream-chat" }
     | {
         type: "power";
         /** Which buttons, in order. Default: lock, sleep, restart, shutdown. */
@@ -128,6 +175,10 @@ export const WIDGET_TYPES: readonly WidgetType[] = [
   "obs-status",
   "obs-scenes",
   "obs-mute",
+  "obs-live",
+  "obs-moments",
+  "obs-mixer",
+  "stream-chat",
   "power",
   "tiga-chat",
   "tiga-status",
@@ -161,6 +212,15 @@ export interface Deck {
   obs: { enabled: boolean; url: string };
   /** Tiga, the assistant running in WSL; DeskDeck uses its phone-remote API. */
   tiga: { enabled: boolean; url: string };
+  /** Where the stream-chat tile reads chat from. Empty = that platform is off. */
+  chat: {
+    /** Twitch channel name, e.g. "yourname". */
+    twitch: string;
+    /** YouTube handle ("@yourname") or channel id ("UC…"). */
+    youtube: string;
+    /** Words that light a message up (your name is always included). */
+    highlight: string[];
+  };
   /** Seconds to wait (with a Cancel button on the phone) before shutting down, restarting or signing out. */
   power: { graceSeconds: number };
   gpu: { enabled: boolean };

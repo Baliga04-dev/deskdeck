@@ -66,7 +66,7 @@ export class ActionRegistry {
         return platform.mic(def.command);
       case "obs":
         if (!obs) throw new Error('OBS control is turned off ("obs.enabled" in deck.jsonc)');
-        return obs.run(def.command, { scene: def.scene, input: def.input });
+        return obs.run(def.command, { scene: def.scene, input: def.input, value: def.value, mute: def.mute });
       case "power":
         return power.run(def.command);
       case "tiga":

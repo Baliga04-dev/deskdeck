@@ -3,8 +3,8 @@
 
 import type { DelayedPowerCommand, PanelLayout } from "./deck.ts";
 
-/** 2: power and tiga topics, power / tiga widgets, obs.canLaunch. */
-export const PROTOCOL_VERSION = 2;
+/** 3: chat topic, OBS volumes and stream health, stream page widgets. 2: power and tiga. */
+export const PROTOCOL_VERSION = 3;
 export const WS_PATH = "/ws";
 
 /** Close codes the agent uses. */
@@ -76,9 +76,62 @@ export interface ObsState {
   replayBuffer: boolean | null;
   scene: string | null;
   scenes: string[];
-  inputs: { name: string; muted: boolean }[];
-  stream: { timecode: string; kbps: number; droppedPct: number; reconnecting: boolean } | null;
+  /** Audio sources. `volume` is the fader position 0–100 (OBS dB, -60 to 0), null if OBS didn't say. */
+  inputs: { name: string; muted: boolean; volume: number | null }[];
+  stream: {
+    timecode: string;
+    kbps: number;
+    /** Frames dropped by the network since the stream started, in percent. */
+    droppedPct: number;
+    reconnecting: boolean;
+    /** How the last ~10 seconds went. */
+    health: StreamHealth;
+    /** What is wrong, in a few words, when health isn't "good". */
+    issue: string | null;
+  } | null;
   record: { timecode: string } | null;
+}
+
+export type StreamHealth = "good" | "warn" | "bad";
+
+export type ChatPlatform = "twitch" | "youtube";
+
+export interface ChatSource {
+  platform: ChatPlatform;
+  /** The channel being read, as configured. */
+  channel: string;
+  /** connecting → live (reading chat); waiting = YouTube channel isn't live yet. */
+  status: "connecting" | "live" | "waiting" | "error";
+  /** One line about the status, e.g. why it failed. */
+  detail: string | null;
+}
+
+export interface ChatMessage {
+  /** Unique per platform; prefixed with the platform. */
+  id: string;
+  platform: ChatPlatform;
+  /** "event": a sub, raid, new member or similar notice. */
+  kind: "message" | "event";
+  author: string;
+  /** The name colour the viewer picked on Twitch, or null. */
+  color: string | null;
+  text: string;
+  /** Epoch ms. */
+  at: number;
+  role: "owner" | "mod" | "vip" | "member" | null;
+  /** Super Chat amount or Bits, as the platform shows it. */
+  paid: string | null;
+  /** The viewer's first message ever in this channel (Twitch tells us). */
+  first: boolean;
+  /** Mentions you (your channel name or a chat.highlight word). */
+  mention: boolean;
+}
+
+export interface ChatState {
+  /** Only the platforms that are set up in deck.jsonc. */
+  sources: ChatSource[];
+  /** Oldest first, the last 60. */
+  messages: ChatMessage[];
 }
 
 export interface PowerState {
@@ -136,11 +189,12 @@ export interface StateMap {
   obs: ObsState | null;
   power: PowerState | null;
   tiga: TigaState | null;
+  chat: ChatState | null;
 }
 
 export type Topic = keyof StateMap;
 
-export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "tiga"];
+export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "tiga", "chat"];
 
 export interface AgentInfo {
   version: string;
