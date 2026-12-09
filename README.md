@@ -65,7 +65,8 @@ step is missing.
    add your Twitch and YouTube channels there. In OBS: **Settings → Stream → Service: Restream.io** → *Connect
    Account* (or paste the stream key from Restream's dashboard). OBS then sends one stream to Restream, which
    forwards it to both, so *Go live* on the phone is one key. To stream to one site only, pick Twitch or
-   YouTube as the service instead.
+   YouTube as the service instead. Until this is done, *Go live* on the phone says "OBS has nowhere to stream to
+   yet" instead of starting.
 4. Scenes: the Stream page's keys use **Starting Soon**, **Live**, **BRB** and **Ending**. Put your game capture
    and webcam in *Live*, and a picture or text in the others. Different names? Change them in
    `config/deck.jsonc` (`obs-moments`).

@@ -11,6 +11,28 @@ import type { Provider } from "./provider.ts";
 const log = createLogger("obs");
 const RECONNECT_MS = 3000;
 const STATUS_POLL_MS = 2000;
+/** How long OBS gets to report that a stream is starting before DeskDeck says it didn't. */
+const START_CHECK_MS = 10_000;
+
+export const STREAM_NOT_STARTED = "OBS didn't start the stream: look at the OBS window on the PC for why";
+export const STREAM_CONNECT_FAILED = "OBS couldn't reach the stream server: check the stream key in OBS → Settings → Stream";
+
+/**
+ * Why OBS can't go live yet, or null when it has somewhere to stream to.
+ * `type` and `settings` are what GetStreamServiceSettings returns.
+ */
+export function streamDestinationProblem(type: string, settings: Record<string, unknown>): string | null {
+  const text = (key: string) => (typeof settings[key] === "string" ? (settings[key] as string).trim() : "");
+  const nowhere = "OBS has nowhere to stream to yet. On the PC: OBS → Settings → Stream → Service: Restream.io → Connect Account";
+  if (type === "rtmp_custom" || type === "whip_custom") return text("server") ? null : nowhere;
+  const service = text("service");
+  if (!service) return nowhere;
+  // A connected YouTube account gets its key per broadcast, so an empty key is normal there.
+  if (!text("key") && !/youtube/i.test(service)) {
+    return `OBS has no stream key for ${service} yet. On the PC: OBS → Settings → Stream → Connect Account, or paste the key`;
+  }
+  return null;
+}
 
 export interface ObsOptions {
   scene?: string;
@@ -43,6 +65,7 @@ export const OFFLINE_OBS: ObsState = {
   inputs: [],
   stream: null,
   record: null,
+  streamError: null,
 };
 
 /** "01:02:03.456" → "01:02:03". */
@@ -89,6 +112,10 @@ export class ObsProvider implements Provider, ObsControl {
   #lastBytes: { bytes: number; at: number } | null = null;
   #samples: HealthSample[] = [];
   #lastLoggedError = "";
+  #streamError: string | null = null;
+  /** Following a start: "waiting" for OBS to begin, or "starting" once it said it is connecting. */
+  #startPhase: "waiting" | "starting" | null = null;
+  #startTimer: NodeJS.Timeout | null = null;
 
   constructor(store: StateStore, settings: () => ObsSettings, launch: (() => Promise<void>) | null = null) {
     this.#store = store;
@@ -96,6 +123,7 @@ export class ObsProvider implements Provider, ObsControl {
     this.#launch = launch;
     this.#client.on("event", (type, data) => this.#onEvent(type, data));
     this.#client.on("close", (reason) => {
+      this.#endStartWatch(null);
       log.info(`disconnected: ${reason}`);
       this.#publish({ ...OFFLINE_OBS, error: reason });
       this.#stopPolling();
@@ -114,6 +142,7 @@ export class ObsProvider implements Provider, ObsControl {
     if (this.#reconnect) clearTimeout(this.#reconnect);
     this.#reconnect = null;
     this.#stopPolling();
+    this.#endStartWatch(null);
     this.#client.close();
   }
 
@@ -133,10 +162,18 @@ export class ObsProvider implements Provider, ObsControl {
     if (!c.connected) throw new Error(this.#state.error ?? "OBS is not connected");
     switch (command) {
       case "toggleStream":
-        await c.call("ToggleStream");
+        if (this.#state.streaming) {
+          await c.call("ToggleStream");
+        } else {
+          await this.#checkDestination();
+          await c.call("ToggleStream");
+          this.#watchStart();
+        }
         break;
       case "startStream":
+        await this.#checkDestination();
         await c.call("StartStream");
+        this.#watchStart();
         break;
       case "stopStream":
         await c.call("StopStream");
@@ -202,6 +239,39 @@ export class ObsProvider implements Provider, ObsControl {
       this.#publish({ ...OFFLINE_OBS, error: message, canLaunch: Boolean(canLaunch && this.#launch) });
       this.#scheduleReconnect();
     }
+  }
+
+  // ---- going live ----
+
+  /** Refuses to start with nowhere to stream to, so the phone says why instead of OBS failing quietly. */
+  async #checkDestination(): Promise<void> {
+    const service = await this.#client
+      .call<{ streamServiceType: string; streamServiceSettings: Record<string, unknown> | null }>("GetStreamServiceSettings")
+      .catch(() => null);
+    const problem = service ? streamDestinationProblem(service.streamServiceType, service.streamServiceSettings ?? {}) : null;
+    this.#endStartWatch(problem);
+    if (problem) throw new Error(problem);
+  }
+
+  #watchStart(): void {
+    if (this.#state.streaming) return;
+    this.#startPhase = "waiting";
+    if (this.#startTimer) clearTimeout(this.#startTimer);
+    this.#startTimer = setTimeout(() => {
+      this.#startTimer = null;
+      // Still connecting is fine: the stream event settles it.
+      if (this.#startPhase === "waiting" && !this.#state.streaming) this.#endStartWatch(STREAM_NOT_STARTED);
+    }, START_CHECK_MS);
+    this.#startTimer.unref?.();
+  }
+
+  #endStartWatch(error: string | null): void {
+    this.#startPhase = null;
+    if (this.#startTimer) clearTimeout(this.#startTimer);
+    this.#startTimer = null;
+    if (error === this.#streamError) return;
+    this.#streamError = error;
+    if (this.#state.connected) this.#publish({ ...this.#state });
   }
 
   #scheduleReconnect(): void {
@@ -288,6 +358,12 @@ export class ObsProvider implements Provider, ObsControl {
         if (data.outputActive) {
           this.#lastBytes = null;
           this.#samples = [];
+          this.#endStartWatch(null);
+        } else if (data.outputState === "OBS_WEBSOCKET_OUTPUT_STARTING") {
+          this.#startPhase = "starting";
+        } else if (data.outputState === "OBS_WEBSOCKET_OUTPUT_STOPPED" && this.#startPhase === "starting") {
+          // Gave up before ever going live.
+          this.#endStartWatch(STREAM_CONNECT_FAILED);
         }
         this.#updatePolling();
         break;
@@ -384,8 +460,8 @@ export class ObsProvider implements Provider, ObsControl {
   }
 
   #publish(state: ObsState): void {
-    this.#state = state;
-    this.#store.set("obs", state);
+    this.#state = { ...state, streamError: state.connected ? this.#streamError : null };
+    this.#store.set("obs", this.#state);
   }
 }
 

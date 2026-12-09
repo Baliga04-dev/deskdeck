@@ -68,20 +68,25 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
     setText(pill, !connected ? "OBS OFF" : !live ? "OFFLINE" : stream?.reconnecting ? "RECONNECTING" : "LIVE");
     setText(tc, live ? stream?.timecode ?? "00:00:00" : "");
 
-    const tone = !connected ? "off" : live ? stream?.health ?? "good" : "idle";
+    // A failed go-live stays on the tile until the next try, so a glance shows you're not on air.
+    const failed = connected && !live ? o.streamError ?? null : null;
+    const tone = !connected ? "off" : live ? stream?.health ?? "good" : failed ? "bad" : "idle";
     root.dataset.health = tone;
+    health.classList.toggle("is-error", failed !== null);
     if (!connected) {
       setText(health, o?.error ?? "Waiting for OBS…");
+    } else if (failed) {
+      setText(health, `Not live: ${failed}`);
     } else if (!live) {
       setText(health, o.scene ? `Ready · scene ${o.scene}` : "Ready");
     } else if (stream) {
       const facts = `${bitrate(stream.kbps)} · ${stream.droppedPct}% dropped`;
       setText(health, stream.issue ? `${stream.issue} · ${facts}` : `Stable · ${facts}`);
     }
-    const issue = live ? stream?.issue ?? null : null;
+    const issue = live && stream?.issue ? `Stream problem: ${stream.issue}` : failed ? `Couldn't go live: ${failed}` : null;
     if (issue !== lastIssue) {
       lastIssue = issue;
-      setText(announce, issue ? `Stream problem: ${issue}` : "");
+      setText(announce, issue ?? "");
     }
 
     const input = findInput(o, micInput);

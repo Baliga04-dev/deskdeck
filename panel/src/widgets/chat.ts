@@ -65,7 +65,10 @@ function emptyText(c: ChatState | null | undefined): string {
   if (c.sources.length === 0) {
     return 'Add your channels to config/deck.jsonc to see chat here: "chat": { "twitch": "yourname", "youtube": "@yourname" }';
   }
-  const notes = c.sources.filter((s) => s.status !== "live" && s.detail).map((s) => s.detail);
+  // Source details are short phrases ("Waiting for @x to go live"): end each as a sentence.
+  const notes = c.sources
+    .filter((s) => s.status !== "live" && s.detail)
+    .map((s) => (/[.!?…]$/.test(s.detail!) ? s.detail : `${s.detail}.`));
   return [...notes, "Chat from Twitch and YouTube shows up here."].join(" ");
 }
 

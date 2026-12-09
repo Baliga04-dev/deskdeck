@@ -10,7 +10,7 @@ import { resolveBuiltin } from "../agent/builtins.ts";
 import { validateDeck } from "../agent/config.ts";
 import { setQuiet } from "../agent/log.ts";
 import { ISSUES, assessHealth, dbToFader, faderToDb, trimSamples, type HealthSample } from "../agent/obs/health.ts";
-import { ObsProvider } from "../agent/providers/obs.ts";
+import { ObsProvider, STREAM_CONNECT_FAILED, streamDestinationProblem } from "../agent/providers/obs.ts";
 import { StateStore } from "../agent/state.ts";
 import { DEFAULT_MIXER, DEFAULT_MOMENTS } from "../shared/deck.ts";
 
@@ -146,10 +146,31 @@ describe("deck.jsonc: chat and stream widgets", () => {
   });
 });
 
+describe("stream destination", () => {
+  it("says when OBS has nowhere to stream to", () => {
+    assert.match(streamDestinationProblem("rtmp_common", {}) ?? "", /nowhere to stream.*Restream\.io/);
+    assert.match(streamDestinationProblem("rtmp_custom", { server: " " }) ?? "", /nowhere to stream/);
+    assert.match(streamDestinationProblem("rtmp_common", { service: "Restream.io", key: "" }) ?? "", /no stream key for Restream\.io/);
+  });
+
+  it("accepts a service with a key, a custom server, and a connected YouTube account", () => {
+    assert.equal(streamDestinationProblem("rtmp_common", { service: "Restream.io", server: "auto", key: "re_123" }), null);
+    assert.equal(streamDestinationProblem("rtmp_custom", { server: "rtmp://live.restream.io/live", key: "" }), null);
+    assert.equal(streamDestinationProblem("rtmp_common", { service: "YouTube - RTMPS", key: "" }), null);
+  });
+});
+
 describe("ObsProvider moments and volume against a fake OBS", () => {
   let wss: WebSocketServer;
   let url = "";
   const requests: { type: string; data?: Record<string, unknown> }[] = [];
+  let service: { streamServiceType: string; streamServiceSettings: Record<string, unknown> } = {
+    streamServiceType: "rtmp_common",
+    streamServiceSettings: {},
+  };
+  let obsSocket: import("ws").WebSocket | null = null;
+  const streamEvent = (outputActive: boolean, outputState: string) =>
+    obsSocket?.send(JSON.stringify({ op: 5, d: { eventType: "StreamStateChanged", eventIntent: 64, eventData: { outputActive, outputState } } }));
 
   before(async () => {
     wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });
@@ -168,8 +189,10 @@ describe("ObsProvider moments and volume against a fake OBS", () => {
       GetInputVolume: () => ({ inputVolumeDb: -12, inputVolumeMul: 0.25 }),
       GetStreamStatus: () => ({ outputActive: false }),
       GetRecordStatus: () => ({ outputActive: false, outputPaused: false }),
+      GetStreamServiceSettings: () => service,
     };
     wss.on("connection", (ws) => {
+      obsSocket = ws;
       ws.send(JSON.stringify({ op: 0, d: { obsWebSocketVersion: "5.5.0", rpcVersion: 1 } }));
       ws.on("message", (raw) => {
         const msg = JSON.parse(raw.toString());
@@ -216,6 +239,38 @@ describe("ObsProvider moments and volume against a fake OBS", () => {
     );
     await assert.rejects(obs.run("moment", { scene: "Ending" }), /No scene named "Ending" in OBS/);
     await assert.rejects(obs.run("moment", { scene: "BRB", input: "Headset", mute: true }), /No audio source named "Headset"/);
+    obs.stop();
+  });
+
+  it("won't go live with nowhere to stream to, and says when OBS gives up connecting", async () => {
+    const store = new StateStore();
+    const obs = new ObsProvider(store, () => ({ url, password: "" }));
+    obs.start();
+    for (let i = 0; i < 50 && !store.get("obs")?.connected; i++) await new Promise((r) => setTimeout(r, 20));
+
+    requests.length = 0;
+    await assert.rejects(obs.run("toggleStream", {}), /nowhere to stream to/);
+    assert.ok(!requests.some((r) => r.type === "ToggleStream"), "OBS is not asked to start");
+    assert.match(store.get("obs")?.streamError ?? "", /nowhere to stream to/);
+
+    service = { streamServiceType: "rtmp_common", streamServiceSettings: { service: "Restream.io", server: "auto", key: "re_1" } };
+    await obs.run("toggleStream", {});
+    assert.ok(requests.some((r) => r.type === "ToggleStream"));
+    assert.equal(store.get("obs")?.streamError, null, "a new try clears the old reason");
+
+    const settle = () => new Promise((r) => setTimeout(r, 50));
+    streamEvent(false, "OBS_WEBSOCKET_OUTPUT_STARTING");
+    await settle();
+    streamEvent(false, "OBS_WEBSOCKET_OUTPUT_STOPPED");
+    await settle();
+    assert.equal(store.get("obs")?.streamError, STREAM_CONNECT_FAILED);
+
+    await obs.run("toggleStream", {});
+    streamEvent(false, "OBS_WEBSOCKET_OUTPUT_STARTING");
+    streamEvent(true, "OBS_WEBSOCKET_OUTPUT_STARTED");
+    await settle();
+    assert.equal(store.get("obs")?.streaming, true);
+    assert.equal(store.get("obs")?.streamError, null);
     obs.stop();
   });
 });

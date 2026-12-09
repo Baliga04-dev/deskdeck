@@ -162,7 +162,7 @@ Widget types: `clock`, `cpu`, `ram`, `gpu`, `network`, `disk`, `battery`, `media
 | `audio` | `volume, muted, micMuted` | helper, 1 s |
 | `net` | `rx, tx` (bytes/s, physical adapters only) | helper counters → rate in Node, 1 s |
 | `battery` | `percent, charging` or `null` | helper, 1 s |
-| `obs` | `connected, canLaunch, streaming, recording, replayBuffer, scene, scenes[], inputs[{name, muted, volume}], stream {timecode, kbps, droppedPct, health, issue}, record {timecode}` | OBS events + 2 s status poll while live |
+| `obs` | `connected, canLaunch, streaming, recording, replayBuffer, scene, scenes[], inputs[{name, muted, volume}], stream {timecode, kbps, droppedPct, health, issue}, record {timecode}, streamError` | OBS events + 2 s status poll while live |
 | `chat` | `sources[{platform, channel, status, detail}], messages[{platform, kind, author, color, text, role, paid, first, mention}]` (last 60) | Twitch IRC + YouTube polling, published at most every 250 ms |
 | `power` | `pending {command, secondsLeft}` or null, `error` | `PowerControl`, every second during a countdown |
 | `tiga` | `connected, error, paused, busy, messages[{from, text, actions[{pendingId, summary, outcome}]}], reminders[]` | Tiga's phone API, 5 s poll + each command |
@@ -278,6 +278,8 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 | `nvidia-smi` missing | `gpu` is `null`; the widget says "No GPU data" |
 | Bad `deck.jsonc` edit | Logged with the path of the bad field; previous layout stays live |
 | Wi-Fi drop / agent restart | Panel shows a small "reconnecting" dot, keeps the last values, retries with backoff |
+| Go live with no stream service / key in OBS | Refused before OBS is asked, with the fix ("Settings → Stream → Restream.io → Connect Account") as the toast and on the Go Live tile |
+| OBS starts but can't connect (wrong key, server down), or never starts | `obs.streamError` from the stream events (starting → stopped), or after 10 s with no start; the Go Live tile turns red and says why until the next try |
 | DeskDeck updated (new panel files or protocol) | The phone reloads itself and stays paired; it waits while you type, and asks for a manual reload instead of looping if it reloaded in the last 20 s |
 | Action fails | `result.ok=false` → toast on the phone |
 

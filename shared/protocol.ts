@@ -92,6 +92,8 @@ export interface ObsState {
     issue: string | null;
   } | null;
   record: { timecode: string } | null;
+  /** Why the last attempt to go live failed (no stream key, server unreachable), until the next attempt. */
+  streamError: string | null;
 }
 
 export type StreamHealth = "good" | "warn" | "bad";

@@ -1261,6 +1261,10 @@ body.offline .page {
   color: var(--hot);
 }
 
+.live-health.is-error {
+  -webkit-line-clamp: 3;
+}
+
 .live-mic {
   width: clamp(64px, 20cqw, 104px);
   color: var(--ok);
