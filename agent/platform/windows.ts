@@ -1,0 +1,145 @@
+// Windows: apps and URLs are started from Node (detached, so they outlive the agent);
+// everything else goes through the PowerShell helper.
+
+import { execFile, spawn } from "node:child_process";
+import { win32 } from "node:path";
+import type { MediaCommand, MicCommand, PowerCommand } from "../../shared/deck.ts";
+import type { MediaState, MediaStatus } from "../../shared/protocol.ts";
+import { PsHost } from "./pshost.ts";
+import type { HostSnapshot, Platform } from "./types.ts";
+
+const MEDIA_KEYS: Record<MediaCommand, number> = {
+  playpause: 0xb3,
+  next: 0xb0,
+  previous: 0xb1,
+  stop: 0xb2,
+};
+
+const DIRECT_EXTENSIONS = new Set([".exe", ".com"]);
+
+/** Ending the session goes through shutdown.exe. No /f: apps with unsaved work still get to ask. */
+const SESSION_ARGS: Record<"shutdown" | "restart" | "hibernate" | "signout", string[]> = {
+  shutdown: ["/s", "/t", "0"],
+  restart: ["/r", "/t", "0"],
+  hibernate: ["/h"],
+  signout: ["/l"],
+};
+
+interface RawSnapshot {
+  media: { title: string; artist: string; album: string; app: string; status: string } | null;
+  audio: { volume: number | null; muted: boolean | null; micMuted: boolean | null } | null;
+  net: { rx: number; tx: number } | null;
+  battery: { percent: number; charging: boolean } | null;
+}
+
+function mediaStatus(raw: string): MediaStatus {
+  switch (raw.toLowerCase()) {
+    case "playing":
+      return "playing";
+    case "paused":
+      return "paused";
+    case "stopped":
+    case "closed":
+      return "stopped";
+    default:
+      return "unknown";
+  }
+}
+
+/** "Spotify.exe" / "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" / "MSEdge" → a short app name. */
+export function friendlyAppName(id: string): string {
+  const tail = id.split("!").pop() ?? id;
+  const name = tail.replace(/\.exe$/i, "").replace(/^.*\\/, "");
+  const known: Record<string, string> = { msedge: "Edge", chrome: "Chrome", firefox: "Firefox", spotify: "Spotify", vlc: "VLC" };
+  return known[name.toLowerCase()] ?? name;
+}
+
+/**
+ * Starts a program that outlives the agent. Programs given by full path start in their own folder,
+ * as a double-click would: OBS, for one, refuses to start anywhere else.
+ */
+function startDetached(file: string, args: string[]): Promise<void> {
+  const cwd = win32.isAbsolute(file) ? win32.dirname(file) : undefined;
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, { detached: true, stdio: "ignore", windowsHide: false, cwd });
+    child.once("error", (err: NodeJS.ErrnoException) =>
+      reject(new Error(err.code === "ENOENT" ? `not found: ${file}` : `could not start ${file}: ${err.message}`)),
+    );
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
+}
+
+export class WindowsPlatform implements Platform {
+  readonly name = "Windows";
+  #host = new PsHost();
+
+  start(): void {
+    this.#host.start();
+  }
+
+  stop(): void {
+    this.#host.stop();
+  }
+
+  async launch(path: string, args: string[]): Promise<void> {
+    const ext = win32.extname(path).toLowerCase();
+    if (ext === "" || DIRECT_EXTENSIONS.has(ext)) {
+      await startDetached(path, args);
+    } else {
+      // Shortcuts (.lnk), documents, folders: let Explorer open them like a double-click.
+      await startDetached("explorer.exe", [path]);
+    }
+  }
+
+  async openUrl(url: string): Promise<void> {
+    await startDetached("explorer.exe", [url]);
+  }
+
+  async sendKeys(vks: number[]): Promise<void> {
+    await this.#host.request("keys", { vks });
+  }
+
+  async media(command: MediaCommand): Promise<void> {
+    await this.sendKeys([MEDIA_KEYS[command]]);
+  }
+
+  async volume(command: "up" | "down" | "toggleMute" | "set", value?: number): Promise<void> {
+    await this.#host.request("volume", command === "set" ? { command, value } : { command, step: value });
+  }
+
+  async mic(command: MicCommand): Promise<void> {
+    await this.#host.request("mic", { command });
+  }
+
+  async power(command: Exclude<PowerCommand, "cancel">): Promise<void> {
+    if (command === "lock" || command === "sleep" || command === "screenOff") {
+      await this.#host.request("power", { command });
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      execFile("shutdown.exe", SESSION_ARGS[command], { windowsHide: true, timeout: 10_000 }, (err, stdout, stderr) => {
+        if (!err) return resolve();
+        const said = `${stderr} ${stdout}`.replace(/\s+/g, " ").trim();
+        reject(new Error(said || err.message));
+      });
+    });
+  }
+
+  async snapshot(): Promise<HostSnapshot | null> {
+    const raw = await this.#host.request<RawSnapshot>("snapshot");
+    let media: MediaState | null = null;
+    if (raw.media && (raw.media.title || raw.media.artist)) {
+      media = {
+        title: raw.media.title,
+        artist: raw.media.artist,
+        album: raw.media.album,
+        app: friendlyAppName(raw.media.app),
+        status: mediaStatus(raw.media.status),
+      };
+    }
+    return { media, audio: raw.audio, netBytes: raw.net, battery: raw.battery };
+  }
+}

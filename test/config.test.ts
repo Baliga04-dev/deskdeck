@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { DECK_PATH, loadDeck, loadSecrets, parseDeckText, stripJsonc, validateDeck } from "../agent/config.ts";
+
+const page = (widgets: unknown[], extra: Record<string, unknown> = {}) => ({ id: "p", title: "P", columns: 4, rows: 2, widgets, ...extra });
+
+describe("stripJsonc", () => {
+  it("removes comments and trailing commas but leaves strings alone", () => {
+    const text = `{
+      // a comment
+      "url": "https://example.com//not-a-comment", /* block
+      comment */ "list": [1, 2,],
+      "quote": "say \\"hi\\" // still text",
+    }`;
+    const parsed = JSON.parse(stripJsonc(text));
+    assert.deepEqual(parsed, { url: "https://example.com//not-a-comment", list: [1, 2], quote: 'say "hi" // still text' });
+  });
+
+  it("keeps line numbers so JSON errors point at the right line", () => {
+    const text = '{\n/* one\ntwo */\n"a": 1\n}';
+    assert.equal(stripJsonc(text).split("\n").length, text.split("\n").length);
+  });
+});
+
+describe("validateDeck", () => {
+  it("accepts the shipped deck.jsonc", () => {
+    const result = loadDeck(DECK_PATH);
+    assert.deepEqual(result.errors, []);
+    assert.ok(result.deck);
+    assert.deepEqual(result.deck.pages.map((p) => p.id), ["desk", "stream", "tiga"]);
+  });
+
+  it("fills in defaults", () => {
+    const { deck, errors } = validateDeck({ pages: [page([{ type: "clock", x: 1, y: 1 }])] }, "win32");
+    assert.deepEqual(errors, []);
+    assert.equal(deck?.server.port, 8765);
+    assert.deepEqual(deck?.system.disks, ["C:\\"]);
+    assert.equal(deck?.panel.pixelShift, true);
+    assert.deepEqual(deck?.tiga, { enabled: true, url: "http://127.0.0.1:8000" });
+    assert.deepEqual(deck?.power, { graceSeconds: 10 });
+  });
+
+  it("checks the Tiga and power settings and actions", () => {
+    const { errors } = validateDeck({
+      tiga: { url: "http://127.0.0.1:8000/api" },
+      power: { graceSeconds: 600 },
+      actions: {
+        brief: { type: "tiga", text: "good morning" },
+        sneaky: { type: "tiga", command: "confirm" },
+        empty: { type: "tiga" },
+        nap: { type: "power", command: "sleep" },
+        nuke: { type: "power", command: "format" },
+      },
+      pages: [page([{ type: "power", x: 1, y: 1, w: 2 }, { type: "tiga-chat", x: 3, y: 1, h: 2 }, { type: "tiga-status", x: 4, y: 1 }])],
+    });
+    const text = errors.join("\n");
+    assert.match(text, /tiga\.url: must look like/);
+    assert.match(text, /power\.graceSeconds: must be a whole number from 0 to 120/);
+    assert.match(text, /actions\.sneaky\.command: confirm, cancel and reminderDone come from Tiga's own buttons/);
+    assert.match(text, /actions\.empty\.text: must be a non-empty text value/);
+    assert.match(text, /actions\.nuke\.command: must be one of/);
+    assert.doesNotMatch(text, /brief|nap|widgets/);
+  });
+
+  it("explains bad actions with their path", () => {
+    const { errors } = validateDeck({
+      actions: {
+        good: { type: "url", url: "https://x.y" },
+        nourl: { type: "url", url: "example.com" },
+        badkeys: { type: "keys", combo: "ctrl+banana" },
+        "has.dot": { type: "url", url: "https://x.y" },
+        what: { type: "shell", command: "rm -rf /" },
+        loop: { type: "sequence", steps: ["loop"] },
+        missing: { type: "sequence", steps: ["nope"] },
+      },
+      pages: [page([])],
+    });
+    const text = errors.join("\n");
+    assert.match(text, /actions\.nourl\.url: needs a scheme/);
+    assert.match(text, /actions\.badkeys\.combo: unknown key "banana"/);
+    assert.match(text, /actions\.has\.dot: names use letters/);
+    assert.match(text, /actions\.what\.type: must be one of/);
+    assert.match(text, /actions\.loop\.steps\[0\]: a sequence cannot run itself/);
+    assert.match(text, /actions\.missing\.steps\[0\]: no action named "nope"/);
+    assert.doesNotMatch(text, /actions\.good/);
+  });
+
+  it("checks widgets: grid bounds, overlaps, action references", () => {
+    const { errors } = validateDeck({
+      actions: { yt: { type: "url", url: "https://youtube.com" } },
+      pages: [
+        page([
+          { type: "clock", x: 1, y: 1, w: 2 },
+          { type: "cpu", x: 2, y: 1 },
+          { type: "ram", x: 4, y: 1, w: 2 },
+          { type: "button", x: 1, y: 2, action: "nope" },
+          { type: "button", x: 2, y: 2, action: "yt" },
+          { type: "button", x: 3, y: 2, action: "obs.setScene" },
+          { type: "rocket", x: 4, y: 2 },
+        ]),
+      ],
+    });
+    const text = errors.join("\n");
+    assert.match(text, /pages\[0\]\.widgets\[1\]: overlaps widgets\[0\]/);
+    assert.match(text, /widgets\[2\].*(must be a whole number from 1 to 4|sticks out)/);
+    assert.match(text, /widgets\[3\]\.action: no action named "nope"/);
+    assert.match(text, /widgets\[5\]\.action: needs a "scene"/);
+    assert.match(text, /widgets\[6\]\.type: must be one of/);
+    assert.doesNotMatch(text, /widgets\[4\]/);
+  });
+
+  it("rejects duplicate page ids and empty pages lists", () => {
+    assert.match(validateDeck({ pages: [] }).errors.join(), /at least one page/);
+    assert.match(validateDeck({ pages: [page([]), page([])] }).errors.join(), /used by another page/);
+  });
+
+  it("reports invalid JSON readably", () => {
+    const { deck, errors } = parseDeckText("{ pages: ");
+    assert.equal(deck, null);
+    assert.match(errors[0]!, /not valid JSON/);
+  });
+});
+
+describe("loadSecrets", () => {
+  it("creates a strong token once and keeps it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "deskdeck-"));
+    const path = join(dir, "secrets.json");
+    const first = loadSecrets(path);
+    assert.equal(first.created, true);
+    assert.ok(first.secrets.token.length >= 43);
+    const second = loadSecrets(path);
+    assert.equal(second.created, false);
+    assert.equal(second.secrets.token, first.secrets.token);
+  });
+
+  it("never writes the OBS password from the environment to disk", () => {
+    const dir = mkdtempSync(join(tmpdir(), "deskdeck-"));
+    const path = join(dir, "secrets.json");
+    writeFileSync(path, JSON.stringify({ obsPassword: "from-file" }));
+    process.env.DESKDECK_OBS_PASSWORD = "from-env";
+    try {
+      const { secrets } = loadSecrets(path);
+      assert.equal(secrets.obsPassword, "from-env");
+      assert.equal(JSON.parse(readFileSync(path, "utf8")).obsPassword, "from-file");
+    } finally {
+      delete process.env.DESKDECK_OBS_PASSWORD;
+    }
+  });
+});

@@ -1,0 +1,501 @@
+// Loads, validates and watches config/deck.jsonc, and owns config/secrets.json.
+
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  MEDIA_COMMANDS,
+  MIC_COMMANDS,
+  OBS_COMMANDS,
+  POWER_COMMANDS,
+  TIGA_COMMANDS,
+  TIGA_MAX_TEXT,
+  VOLUME_COMMANDS,
+  WIDGET_TYPES,
+  type ActionDef,
+  type Deck,
+  type PageDef,
+  type WidgetDef,
+} from "../shared/deck.ts";
+import type { ActionArgs } from "../shared/protocol.ts";
+import { resolveBuiltin } from "./builtins.ts";
+import { parseCombo } from "./platform/keys.ts";
+
+export const ROOT = resolve(import.meta.dirname, "..");
+export const CONFIG_DIR = join(ROOT, "config");
+export const DECK_PATH = join(CONFIG_DIR, "deck.jsonc");
+export const SECRETS_PATH = join(CONFIG_DIR, "secrets.json");
+
+// ---------------------------------------------------------------------------------------------
+// JSON with comments and trailing commas
+// ---------------------------------------------------------------------------------------------
+
+/** Removes // and /* *\/ comments and trailing commas, keeping line numbers intact. */
+export function stripJsonc(text: string): string {
+  const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  let noComments = "";
+  let inString = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (inString) {
+      noComments += c;
+      if (c === "\\") {
+        noComments += src[i + 1] ?? "";
+        i++;
+      } else if (c === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+      noComments += c;
+    } else if (c === "/" && src[i + 1] === "/") {
+      while (i < src.length && src[i] !== "\n") i++;
+      noComments += "\n";
+    } else if (c === "/" && src[i + 1] === "*") {
+      i += 2;
+      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) {
+        if (src[i] === "\n") noComments += "\n";
+        i++;
+      }
+      i++; // skip the closing "/"
+    } else {
+      noComments += c;
+    }
+  }
+
+  let out = "";
+  inString = false;
+  for (let i = 0; i < noComments.length; i++) {
+    const c = noComments[i]!;
+    if (inString) {
+      out += c;
+      if (c === "\\") {
+        out += noComments[i + 1] ?? "";
+        i++;
+      } else if (c === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (c === '"') inString = true;
+    if (c === ",") {
+      let j = i + 1;
+      while (j < noComments.length && /\s/.test(noComments[j]!)) j++;
+      if (noComments[j] === "}" || noComments[j] === "]") continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------------------------
+
+type Obj = Record<string, unknown>;
+
+function isObj(v: unknown): v is Obj {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+class Checker {
+  errors: string[] = [];
+
+  fail(path: string, message: string): void {
+    this.errors.push(`${path}: ${message}`);
+  }
+
+  obj(v: unknown, path: string): Obj | null {
+    if (v === undefined) return {};
+    if (!isObj(v)) {
+      this.fail(path, "must be an object { ... }");
+      return null;
+    }
+    return v;
+  }
+
+  str(o: Obj, key: string, path: string, fallback?: string): string {
+    const v = o[key];
+    if (v === undefined && fallback !== undefined) return fallback;
+    if (typeof v !== "string" || v.trim() === "") {
+      this.fail(`${path}.${key}`, "must be a non-empty text value");
+      return fallback ?? "";
+    }
+    return v;
+  }
+
+  optStr(o: Obj, key: string, path: string): string | undefined {
+    if (o[key] === undefined) return undefined;
+    return this.str(o, key, path);
+  }
+
+  int(o: Obj, key: string, path: string, min: number, max: number, fallback?: number): number {
+    const v = o[key];
+    if (v === undefined && fallback !== undefined) return fallback;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) {
+      this.fail(`${path}.${key}`, `must be a whole number from ${min} to ${max}`);
+      return fallback ?? min;
+    }
+    return v;
+  }
+
+  bool(o: Obj, key: string, path: string, fallback: boolean): boolean {
+    const v = o[key];
+    if (v === undefined) return fallback;
+    if (typeof v !== "boolean") {
+      this.fail(`${path}.${key}`, "must be true or false");
+      return fallback;
+    }
+    return v;
+  }
+
+  oneOf<T extends string>(o: Obj, key: string, path: string, options: readonly T[]): T {
+    const v = o[key];
+    if (typeof v !== "string" || !(options as readonly string[]).includes(v)) {
+      this.fail(`${path}.${key}`, `must be one of: ${options.join(", ")}`);
+      return options[0]!;
+    }
+    return v as T;
+  }
+}
+
+const ACTION_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+
+function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
+  const o = c.obj(raw, path);
+  if (!o) return null;
+  const type = o.type;
+  switch (type) {
+    case "launch": {
+      const args = o.args;
+      if (args !== undefined && (!Array.isArray(args) || args.some((a) => typeof a !== "string"))) {
+        c.fail(`${path}.args`, 'must be a list of text values, e.g. ["--flag"]');
+      }
+      const def: ActionDef = { type, path: c.str(o, "path", path) };
+      if (Array.isArray(args)) def.args = args as string[];
+      return def;
+    }
+    case "url": {
+      const url = c.str(o, "url", path);
+      if (url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) c.fail(`${path}.url`, 'needs a scheme, e.g. "https://…" or "steam://…"');
+      return { type, url };
+    }
+    case "keys": {
+      const combo = c.str(o, "combo", path);
+      if (combo) {
+        try {
+          parseCombo(combo);
+        } catch (err) {
+          c.fail(`${path}.combo`, (err as Error).message);
+        }
+      }
+      return { type, combo };
+    }
+    case "media":
+      return { type, command: c.oneOf(o, "command", path, MEDIA_COMMANDS) };
+    case "volume": {
+      const command = c.oneOf(o, "command", path, VOLUME_COMMANDS);
+      const def: ActionDef = { type, command };
+      if (o.step !== undefined) def.step = c.int(o, "step", path, 1, 50);
+      if (command === "set") def.level = c.int(o, "level", path, 0, 100);
+      return def;
+    }
+    case "mic":
+      return { type, command: c.oneOf(o, "command", path, MIC_COMMANDS) };
+    case "obs": {
+      const command = c.oneOf(o, "command", path, OBS_COMMANDS);
+      const def: ActionDef = { type, command };
+      if (command === "setScene") def.scene = c.str(o, "scene", path);
+      if (command === "toggleMute") def.input = c.str(o, "input", path);
+      return def;
+    }
+    case "power":
+      return { type, command: c.oneOf(o, "command", path, POWER_COMMANDS) };
+    case "tiga": {
+      // { "type": "tiga", "text": "good morning" } is the common case, so "ask" is the default command.
+      const command = o.command === undefined ? "ask" : c.oneOf(o, "command", path, TIGA_COMMANDS);
+      if (command === "confirm" || command === "cancel" || command === "reminderDone") {
+        c.fail(`${path}.command`, "confirm, cancel and reminderDone come from Tiga's own buttons, not from a configured action");
+        return null;
+      }
+      if (command !== "ask") return { type, command };
+      const text = c.str(o, "text", path);
+      if (text.length > TIGA_MAX_TEXT) c.fail(`${path}.text`, `must be at most ${TIGA_MAX_TEXT} characters`);
+      return { type, command, text };
+    }
+    case "sequence": {
+      const steps = o.steps;
+      if (!Array.isArray(steps) || steps.length === 0 || steps.some((s) => typeof s !== "string")) {
+        c.fail(`${path}.steps`, 'must be a list of action names, e.g. ["mic-mute", "obs.toggleStream"]');
+        return null;
+      }
+      const def: ActionDef = { type, steps: steps as string[] };
+      if (o.delayMs !== undefined) def.delayMs = c.int(o, "delayMs", path, 0, 10_000);
+      return def;
+    }
+    default:
+      c.fail(`${path}.type`, "must be one of: launch, url, keys, media, volume, mic, obs, power, tiga, sequence");
+      return null;
+  }
+}
+
+/** Checks that an action reference (from a button or a sequence) points at something real. */
+function checkActionRef(
+  c: Checker,
+  name: unknown,
+  args: ActionArgs | undefined,
+  actions: Record<string, ActionDef>,
+  path: string,
+): void {
+  if (typeof name !== "string" || name === "") {
+    c.fail(path, "must name an action");
+    return;
+  }
+  if (actions[name]) return;
+  try {
+    if (resolveBuiltin(name, args ?? {}) === null) {
+      c.fail(path, `no action named "${name}" in "actions" (built-ins look like "media.next", "obs.toggleStream")`);
+    }
+  } catch (err) {
+    c.fail(path, (err as Error).message);
+  }
+}
+
+function checkWidget(c: Checker, raw: unknown, path: string, page: PageDef, actions: Record<string, ActionDef>): WidgetDef | null {
+  const o = c.obj(raw, path);
+  if (!o) return null;
+  const type = c.oneOf(o, "type", path, WIDGET_TYPES);
+  const x = c.int(o, "x", path, 1, page.columns);
+  const y = c.int(o, "y", path, 1, page.rows);
+  const w = c.int(o, "w", path, 1, page.columns, 1);
+  const h = c.int(o, "h", path, 1, page.rows, 1);
+  if (x + w - 1 > page.columns) c.fail(path, `sticks out of the grid: x ${x} + w ${w} is past column ${page.columns}`);
+  if (y + h - 1 > page.rows) c.fail(path, `sticks out of the grid: y ${y} + h ${h} is past row ${page.rows}`);
+  c.optStr(o, "title", path);
+  c.optStr(o, "color", path);
+
+  if (type === "button") {
+    let args: ActionArgs | undefined;
+    if (o.args !== undefined) {
+      if (!isObj(o.args) || Object.values(o.args).some((v) => !["string", "number", "boolean"].includes(typeof v))) {
+        c.fail(`${path}.args`, "must be an object of text, number or true/false values");
+      } else {
+        args = o.args as ActionArgs;
+      }
+    }
+    checkActionRef(c, o.action, args, actions, `${path}.action`);
+    c.optStr(o, "label", path);
+    c.optStr(o, "icon", path);
+    c.optStr(o, "activeWhen", path);
+    c.bool(o, "hold", path, false);
+  } else if (type === "obs-mute") {
+    c.str(o, "input", path);
+    c.optStr(o, "label", path);
+  } else if (type === "power") {
+    const buttons = o.buttons;
+    const allowed = POWER_COMMANDS.filter((cmd) => cmd !== "cancel");
+    if (
+      buttons !== undefined &&
+      (!Array.isArray(buttons) || buttons.length === 0 || buttons.length > 6 || buttons.some((b) => !allowed.includes(b)))
+    ) {
+      c.fail(`${path}.buttons`, `must be a list of 1 to 6 of: ${allowed.join(", ")}`);
+    }
+  } else if (type === "clock") {
+    c.bool(o, "seconds", path, false);
+  } else if (type === "disk") {
+    c.optStr(o, "drive", path);
+  }
+  return { ...o, type, x, y, w, h } as WidgetDef;
+}
+
+function checkPage(c: Checker, raw: unknown, path: string, actions: Record<string, ActionDef>): PageDef | null {
+  const o = c.obj(raw, path);
+  if (!o) return null;
+  const id = c.str(o, "id", path);
+  const page: PageDef = {
+    id,
+    title: c.str(o, "title", path, id),
+    icon: c.optStr(o, "icon", path),
+    accent: c.optStr(o, "accent", path),
+    columns: c.int(o, "columns", path, 1, 12),
+    rows: c.int(o, "rows", path, 1, 8),
+    widgets: [],
+  };
+  if (!Array.isArray(o.widgets)) {
+    c.fail(`${path}.widgets`, "must be a list [ ... ]");
+    return page;
+  }
+  const taken = new Map<string, number>();
+  o.widgets.forEach((rawWidget, i) => {
+    const wpath = `${path}.widgets[${i}]`;
+    const widget = checkWidget(c, rawWidget, wpath, page, actions);
+    if (!widget) return;
+    page.widgets.push(widget);
+    for (let dx = 0; dx < (widget.w ?? 1); dx++) {
+      for (let dy = 0; dy < (widget.h ?? 1); dy++) {
+        const cell = `${widget.x + dx},${widget.y + dy}`;
+        const other = taken.get(cell);
+        if (other !== undefined) c.fail(wpath, `overlaps widgets[${other}] at column ${widget.x + dx}, row ${widget.y + dy}`);
+        taken.set(cell, i);
+      }
+    }
+  });
+  return page;
+}
+
+export interface DeckResult {
+  deck: Deck | null;
+  errors: string[];
+}
+
+export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.platform): DeckResult {
+  const c = new Checker();
+  const root = c.obj(raw, "deck");
+  if (!root) return { deck: null, errors: c.errors };
+
+  const server = c.obj(root.server, "server") ?? {};
+  const obs = c.obj(root.obs, "obs") ?? {};
+  const tiga = c.obj(root.tiga, "tiga") ?? {};
+  const power = c.obj(root.power, "power") ?? {};
+  const gpu = c.obj(root.gpu, "gpu") ?? {};
+  const system = c.obj(root.system, "system") ?? {};
+  const panel = c.obj(root.panel, "panel") ?? {};
+
+  const obsUrl = c.str(obs, "url", "obs", "ws://127.0.0.1:4455");
+  if (!/^wss?:\/\//.test(obsUrl)) c.fail("obs.url", 'must start with "ws://" or "wss://"');
+  const tigaUrl = c.str(tiga, "url", "tiga", "http://127.0.0.1:8000").replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/]+$/.test(tigaUrl)) c.fail("tiga.url", 'must look like "http://127.0.0.1:8000" (no path)');
+
+  let disks: string[] = platform === "win32" ? ["C:\\"] : ["/"];
+  if (system.disks !== undefined) {
+    if (!Array.isArray(system.disks) || system.disks.some((d) => typeof d !== "string")) {
+      c.fail("system.disks", 'must be a list of drives, e.g. ["C:\\\\", "D:\\\\"]');
+    } else {
+      disks = system.disks as string[];
+    }
+  }
+
+  const actions: Record<string, ActionDef> = {};
+  const rawActions = c.obj(root.actions, "actions") ?? {};
+  for (const [name, def] of Object.entries(rawActions)) {
+    if (!ACTION_NAME.test(name)) {
+      c.fail(`actions.${name}`, "names use letters, digits, - and _ only (no dots; dots are for built-ins)");
+      continue;
+    }
+    const checked = checkAction(c, def, `actions.${name}`);
+    if (checked) actions[name] = checked;
+  }
+  for (const [name, def] of Object.entries(actions)) {
+    if (def.type !== "sequence") continue;
+    def.steps.forEach((step, i) => {
+      if (step === name) c.fail(`actions.${name}.steps[${i}]`, "a sequence cannot run itself");
+      else checkActionRef(c, step, undefined, actions, `actions.${name}.steps[${i}]`);
+    });
+  }
+
+  const pages: PageDef[] = [];
+  if (!Array.isArray(root.pages) || root.pages.length === 0) {
+    c.fail("pages", "must be a list with at least one page");
+  } else {
+    const ids = new Set<string>();
+    root.pages.forEach((rawPage, i) => {
+      const page = checkPage(c, rawPage, `pages[${i}]`, actions);
+      if (!page) return;
+      if (ids.has(page.id)) c.fail(`pages[${i}].id`, `"${page.id}" is used by another page`);
+      ids.add(page.id);
+      pages.push(page);
+    });
+  }
+
+  const deck: Deck = {
+    server: {
+      host: c.str(server, "host", "server", "0.0.0.0"),
+      port: c.int(server, "port", "server", 1, 65535, 8765),
+    },
+    obs: { enabled: c.bool(obs, "enabled", "obs", true), url: obsUrl },
+    tiga: { enabled: c.bool(tiga, "enabled", "tiga", true), url: tigaUrl },
+    power: { graceSeconds: c.int(power, "graceSeconds", "power", 0, 120, 10) },
+    gpu: { enabled: c.bool(gpu, "enabled", "gpu", true) },
+    system: { disks },
+    panel: {
+      pixelShift: c.bool(panel, "pixelShift", "panel", true),
+      dimAfterMinutes: c.int(panel, "dimAfterMinutes", "panel", 0, 240, 0),
+      clock24h: c.bool(panel, "clock24h", "panel", false),
+    },
+    actions,
+    pages,
+  };
+  return c.errors.length > 0 ? { deck: null, errors: c.errors } : { deck, errors: [] };
+}
+
+export function parseDeckText(text: string, platform?: NodeJS.Platform): DeckResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stripJsonc(text));
+  } catch (err) {
+    return { deck: null, errors: [`deck.jsonc is not valid JSON: ${(err as Error).message}`] };
+  }
+  return validateDeck(raw, platform);
+}
+
+export function loadDeck(path = DECK_PATH): DeckResult {
+  if (!existsSync(path)) return { deck: null, errors: [`${path} does not exist`] };
+  return parseDeckText(readFileSync(path, "utf8"));
+}
+
+/** Calls back with every successfully validated change. Polling works on WSL shares too. */
+export function watchDeck(path: string, onDeck: (result: DeckResult) => void): () => void {
+  const listener = (curr: { mtimeMs: number }, prev: { mtimeMs: number }) => {
+    if (curr.mtimeMs !== prev.mtimeMs) onDeck(loadDeck(path));
+  };
+  watchFile(path, { interval: 1000 }, listener);
+  return () => unwatchFile(path, listener);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Secrets
+// ---------------------------------------------------------------------------------------------
+
+export interface Secrets {
+  /** Pairing token the phone must present. */
+  token: string;
+  /** OBS WebSocket server password. Empty = read it from OBS's own settings on this PC. */
+  obsPassword: string;
+  /** Tiga's phone pairing code. Empty = ask Tiga for it (works when Tiga runs on this PC). */
+  tigaToken: string;
+}
+
+export function newToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function loadSecrets(path = SECRETS_PATH): { secrets: Secrets; created: boolean } {
+  let raw: Obj = {};
+  let created = false;
+  if (existsSync(path)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+      if (isObj(parsed)) raw = parsed;
+    } catch {
+      throw new Error(`${path} is not valid JSON; fix it or delete it to create a new one (phones will need pairing again)`);
+    }
+  }
+  let token = typeof raw.token === "string" && raw.token.length >= 32 ? raw.token : "";
+  if (!token) {
+    token = newToken();
+    created = true;
+  }
+  const filePassword = typeof raw.obsPassword === "string" ? raw.obsPassword : "";
+  const tigaToken = typeof raw.tigaToken === "string" ? raw.tigaToken : "";
+  if (created) saveSecrets({ token, obsPassword: filePassword, tigaToken }, path);
+  // The environment variable wins but is never written to disk.
+  const secrets: Secrets = { token, obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword, tigaToken };
+  return { secrets, created };
+}
+
+export function saveSecrets(secrets: Secrets, path = SECRETS_PATH): void {
+  const onDisk = { token: secrets.token, obsPassword: secrets.obsPassword, tigaToken: secrets.tigaToken };
+  writeFileSync(path, JSON.stringify(onDisk, null, 2) + "\n", { mode: 0o600 });
+}

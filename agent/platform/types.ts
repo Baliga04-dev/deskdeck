@@ -1,0 +1,34 @@
+// What the agent needs from the operating system. One implementation per OS, plus a demo one.
+
+import type { MediaCommand, MicCommand, PowerCommand } from "../../shared/deck.ts";
+import type { AudioState, BatteryState, MediaState } from "../../shared/protocol.ts";
+
+export interface HostSnapshot {
+  media: MediaState | null;
+  audio: AudioState | null;
+  /** Cumulative bytes since the adapters came up; the provider turns these into rates. */
+  netBytes: { rx: number; tx: number } | null;
+  battery: BatteryState | null;
+}
+
+export interface Platform {
+  readonly name: string;
+  start(): void;
+  stop(): void;
+  launch(path: string, args: string[]): Promise<void>;
+  openUrl(url: string): Promise<void>;
+  sendKeys(vks: number[]): Promise<void>;
+  media(command: MediaCommand): Promise<void>;
+  volume(command: "up" | "down" | "toggleMute" | "set", value?: number): Promise<void>;
+  mic(command: MicCommand): Promise<void>;
+  /** Locks, sleeps, shuts down... right now. The countdown before shutting down lives in PowerControl. */
+  power(command: Exclude<PowerCommand, "cancel">): Promise<void>;
+  /** Media, audio, network counters and battery in one call, or null if unsupported. */
+  snapshot(): Promise<HostSnapshot | null>;
+}
+
+export class UnsupportedError extends Error {
+  constructor(what: string, platform: string) {
+    super(`${what} is not supported on ${platform} yet`);
+  }
+}

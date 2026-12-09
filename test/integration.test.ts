@@ -1,0 +1,225 @@
+// End-to-end over real sockets: HTTP + WebSocket hub, and the OBS client against a fake OBS.
+
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import WebSocket, { WebSocketServer } from "ws";
+import { ROOT } from "../agent/config.ts";
+import { Hub } from "../agent/hub.ts";
+import { setQuiet } from "../agent/log.ts";
+import { authResponse, ObsClient } from "../agent/obs/client.ts";
+import { createServer } from "../agent/server.ts";
+import { StateStore } from "../agent/state.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../shared/protocol.ts";
+
+setQuiet(true);
+
+const TOKEN = "t".repeat(43);
+
+/** Collects every message from a socket so tests can wait for the next one of a given type. */
+function inbox(ws: WebSocket) {
+  const queue: ServerMessage[] = [];
+  const waiters: (() => void)[] = [];
+  ws.on("message", (data) => {
+    queue.push(JSON.parse(data.toString()));
+    waiters.splice(0).forEach((w) => w());
+  });
+  return async function next<T extends ServerMessage["type"]>(type: T, timeoutMs = 2000): Promise<Extract<ServerMessage, { type: T }>> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const i = queue.findIndex((m) => m.type === type);
+      if (i >= 0) return queue.splice(i, 1)[0] as Extract<ServerMessage, { type: T }>;
+      if (Date.now() > deadline) throw new Error(`no "${type}" message`);
+      await new Promise<void>((resolve) => {
+        waiters.push(resolve);
+        setTimeout(resolve, 50);
+      });
+    }
+  };
+}
+
+describe("agent server + hub", () => {
+  const store = new StateStore();
+  const ran: string[] = [];
+  let clients = 0;
+  let port = 0;
+  let hub: Hub;
+  let server: ReturnType<typeof createServer>;
+
+  before(async () => {
+    hub = new Hub({
+      store,
+      token: () => TOKEN,
+      layout: () => ({ pages: [], panel: { pixelShift: false, dimAfterMinutes: 0, clock24h: false } }),
+      agent: { version: "test", hostname: "test", platform: "test", demo: false },
+      runAction: async (name, args) => {
+        if (name === "boom") throw new Error("it broke");
+        ran.push(`${name} ${JSON.stringify(args)}`);
+      },
+      onClientsChanged: (n) => (clients = n),
+    });
+    server = createServer({
+      staticDir: join(ROOT, "panel", "static"),
+      hub,
+      port: () => port,
+      pairPage: async () => "<html>pair</html>",
+      health: () => ({ ok: true }),
+      resetPairing: () => {},
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    port = (server.address() as AddressInfo).port;
+  });
+
+  after(() => {
+    hub.close();
+    server.close();
+  });
+
+  const connect = async () => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const next = inbox(ws);
+    await once(ws, "open");
+    return { ws, next };
+  };
+
+  it("serves the panel with a CSP and refuses path tricks", async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-security-policy") ?? "", /default-src 'self'/);
+    for (const bad of ["/..%2fpackage.json", "/../config/secrets.json", "/.hidden", "/nope.js"]) {
+      assert.equal((await fetch(`http://127.0.0.1:${port}${bad}`)).status, 404, bad);
+    }
+  });
+
+  it("only shows /pair to localhost names (DNS-rebinding guard)", async () => {
+    assert.equal((await fetch(`http://127.0.0.1:${port}/pair`)).status, 200);
+    // fetch() refuses to set Host, so use a raw request like a rebinding attacker's browser would send.
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request({ host: "127.0.0.1", port, path: "/pair", headers: { Host: `evil.example:${port}` } }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    assert.equal(status, 403);
+  });
+
+  it("rejects a wrong token and closes", async () => {
+    const { ws, next } = await connect();
+    ws.send(JSON.stringify({ type: "hello", token: "wrong", protocol: PROTOCOL_VERSION }));
+    const err = await next("error");
+    assert.equal(err.code, "auth_failed");
+    const [code] = (await once(ws, "close")) as [number];
+    assert.equal(code, 4401);
+    assert.equal(clients, 0);
+  });
+
+  it("rejects actions before hello", async () => {
+    const { ws } = await connect();
+    ws.send(JSON.stringify({ type: "action", id: 1, action: "x" }));
+    const [code] = (await once(ws, "close")) as [number];
+    assert.equal(code, 4401);
+    assert.deepEqual(ran, []);
+  });
+
+  it("welcomes a paired phone, streams state and runs actions", async () => {
+    store.set("net", { rx: 1, tx: 2 });
+    const { ws, next } = await connect();
+    ws.send(JSON.stringify({ type: "hello", token: TOKEN, protocol: PROTOCOL_VERSION, client: "test phone" }));
+    const welcome = await next("welcome");
+    assert.deepEqual(welcome.state.net, { rx: 1, tx: 2 });
+    assert.equal(clients, 1);
+
+    store.set("battery", { percent: 50, charging: true });
+    const state = await next("state");
+    assert.equal(state.topic, "battery");
+
+    ws.send(JSON.stringify({ type: "action", id: 7, action: "obs.setScene", args: { scene: "BRB" } }));
+    assert.deepEqual(await next("result"), { type: "result", id: 7, ok: true });
+    assert.deepEqual(ran, ['obs.setScene {"scene":"BRB"}']);
+
+    ws.send(JSON.stringify({ type: "action", id: 8, action: "boom" }));
+    assert.deepEqual(await next("result"), { type: "result", id: 8, ok: false, error: "it broke" });
+
+    ws.send(JSON.stringify({ type: "action", id: 9, action: "x", args: { nested: { a: 1 } } }));
+    assert.equal((await next("error")).code, "bad_message");
+
+    ws.send(JSON.stringify({ type: "ping" }));
+    await next("pong");
+
+    ws.close();
+    await once(ws, "close");
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(clients, 0);
+  });
+});
+
+describe("ObsClient against a fake OBS", () => {
+  const PASSWORD = "hunter2";
+  let wss: WebSocketServer;
+  let url = "";
+  const received: { requestType: string; requestData?: unknown }[] = [];
+
+  before(async () => {
+    wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+    await once(wss, "listening");
+    url = `ws://127.0.0.1:${(wss.address() as AddressInfo).port}`;
+    wss.on("connection", (ws, req) => {
+      assert.equal(req.headers["sec-websocket-protocol"], "obswebsocket.json");
+      ws.send(JSON.stringify({ op: 0, d: { obsWebSocketVersion: "5.5.0", rpcVersion: 1, authentication: { challenge: "ch", salt: "sa" } } }));
+      ws.on("message", (raw) => {
+        const msg = JSON.parse(raw.toString());
+        if (msg.op === 1) {
+          if (msg.d.authentication !== authResponse(PASSWORD, "sa", "ch")) return ws.close(4009, "auth failed");
+          ws.send(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } }));
+          ws.send(JSON.stringify({ op: 5, d: { eventType: "CurrentProgramSceneChanged", eventIntent: 4, eventData: { sceneName: "BRB" } } }));
+        }
+        if (msg.op === 6) {
+          received.push({ requestType: msg.d.requestType, requestData: msg.d.requestData });
+          const ok = msg.d.requestType !== "StopStream";
+          ws.send(
+            JSON.stringify({
+              op: 7,
+              d: {
+                requestType: msg.d.requestType,
+                requestId: msg.d.requestId,
+                requestStatus: ok ? { result: true, code: 100 } : { result: false, code: 501, comment: "not live" },
+                responseData: ok ? { currentProgramSceneName: "Gameplay" } : undefined,
+              },
+            }),
+          );
+        }
+      });
+    });
+  });
+
+  after(() => wss.close());
+
+  it("authenticates, receives events and makes requests", async () => {
+    const client = new ObsClient();
+    const events: string[] = [];
+    client.on("event", (type, data) => events.push(`${type}:${String(data.sceneName)}`));
+    await client.connect(url, PASSWORD, 1);
+    assert.equal(client.connected, true);
+    const scenes = await client.call<{ currentProgramSceneName: string }>("GetSceneList");
+    assert.equal(scenes.currentProgramSceneName, "Gameplay");
+    await assert.rejects(client.call("StopStream"), /StopStream failed \(501: not live\)/);
+    assert.deepEqual(events, ["CurrentProgramSceneChanged:BRB"]);
+    assert.deepEqual(received.map((r) => r.requestType), ["GetSceneList", "StopStream"]);
+    client.close();
+  });
+
+  it("gives a helpful message for a wrong password or a missing one", async () => {
+    await assert.rejects(new ObsClient().connect(url, "wrong", 1), /rejected the password/);
+    await assert.rejects(new ObsClient().connect(url, "", 1), /asks for a password/);
+  });
+
+  it("says OBS is not running when nothing listens", async () => {
+    await assert.rejects(new ObsClient().connect("ws://127.0.0.1:1", "", 1, 2000), /OBS is not running/);
+  });
+});

@@ -1,0 +1,29 @@
+{
+  "name": "deskdeck",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Turn your phone into a desk panel, stream deck and Tiga remote for your Windows PC.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "esbuild panel/src/main.ts --bundle --format=esm --target=chrome90,safari15 --sourcemap --minify --outfile=panel/static/app.js",
+    "dev:panel": "esbuild panel/src/main.ts --bundle --format=esm --target=chrome90,safari15 --sourcemap --outfile=panel/static/app.js --watch",
+    "start": "npm run build && node agent/main.ts",
+    "demo": "npm run build && node agent/main.ts --demo",
+    "win": "npm run build && bash scripts/win.sh",
+    "typecheck": "tsc -p tsconfig.json && tsc -p panel/tsconfig.json",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/qrcode": "^1.5.6",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

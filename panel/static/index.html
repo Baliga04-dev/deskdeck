@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <title>DeskDeck</title>
+</head>
+<body>
+  <div id="app">
+    <div id="shift">
+      <main id="pages" aria-live="off"></main>
+      <nav id="bar" aria-label="Pages">
+        <span id="status"><span id="conn" role="img" aria-label="Connection"></span><span id="host"></span></span>
+        <span id="tabs" role="tablist"></span>
+      </nav>
+    </div>
+    <div id="notice" hidden></div>
+    <div id="toast" role="status" hidden></div>
+    <div id="dim" hidden></div>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

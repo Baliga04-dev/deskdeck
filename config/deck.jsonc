@@ -1,0 +1,116 @@
+// DeskDeck layout and actions. Save this file and the phone updates within a second.
+// Comments and trailing commas are fine. Full reference: docs/CONFIG.md
+{
+  "server": { "host": "0.0.0.0", "port": 8765 },
+
+  // OBS's WebSocket password is read from OBS itself on this PC. To set it by hand, use config/secrets.json.
+  "obs": { "enabled": true, "url": "ws://127.0.0.1:4455" },
+
+  // Tiga, running in WSL. DeskDeck asks Tiga for its phone pairing code by itself.
+  // Tiga needs TIGA_PHONE=on in tiga/.env (it is already on).
+  "tiga": { "enabled": true, "url": "http://127.0.0.1:8000" },
+
+  // Shut down / restart / sign out wait this many seconds, with a Cancel button on the phone.
+  "power": { "graceSeconds": 10 },
+
+  // Reads your RTX GPU with nvidia-smi while a phone is connected.
+  "gpu": { "enabled": true },
+
+  "system": { "disks": ["C:\\"] },
+
+  "panel": {
+    "pixelShift": true,      // protects the Samsung AMOLED screen from burn-in
+    "dimAfterMinutes": 0,    // 0 = never dim
+    "clock24h": false
+  },
+
+  // What the PC does. Buttons refer to these by name.
+  // Built-ins need no entry here: media.playpause, volume.up, mic.toggle, power.lock, power.shutdown,
+  // obs.toggleStream, obs.setScene {scene}, tiga.ask {text}, tiga.pause ... (docs/CONFIG.md has the list).
+  "actions": {
+    "youtube":    { "type": "url",  "url": "https://www.youtube.com" },
+    "twitch":     { "type": "url",  "url": "https://www.twitch.tv" },
+    "yt-studio":  { "type": "url",  "url": "https://studio.youtube.com" },
+    "steam":      { "type": "url",  "url": "steam://open/main" },
+    "task-mgr":   { "type": "keys", "combo": "ctrl+shift+esc" },
+    "snip":       { "type": "keys", "combo": "win+shift+s" },
+    "explorer":   { "type": "keys", "combo": "win+e" },
+
+    // Tiga quick requests: the same words you would type in Tiga's chat.
+    "tiga-briefing": { "type": "tiga", "text": "good morning" },
+    "tiga-waiting":  { "type": "tiga", "text": "who is waiting on me" },
+    "tiga-inbox":    { "type": "tiga", "text": "check my inbox" },
+    "tiga-focus":    { "type": "tiga", "text": "focus for 25 minutes" },
+    "tiga-remind":   { "type": "tiga", "text": "what are my reminders" },
+    "tiga-screen":   { "type": "tiga", "text": "look at my screen" }
+  },
+
+  // A landscape phone fits 6 columns × 3 rows nicely. In portrait the grid turns sideways automatically.
+  // Icons: see the list in docs/CONFIG.md (or any emoji / letter).
+  "pages": [
+    {
+      "id": "desk",
+      "title": "Desk",
+      "icon": "dashboard",
+      "accent": "#4d8dff",
+      "columns": 6,
+      "rows": 3,
+      "widgets": [
+        { "type": "clock",   "x": 1, "y": 1, "w": 2 },
+        { "type": "cpu",     "x": 3, "y": 1 },
+        { "type": "gpu",     "x": 4, "y": 1 },
+        { "type": "ram",     "x": 5, "y": 1 },
+        { "type": "battery", "x": 6, "y": 1 },
+
+        { "type": "media",   "x": 1, "y": 2, "w": 2 },
+        { "type": "volume",  "x": 3, "y": 2, "w": 2 },
+        { "type": "network", "x": 5, "y": 2 },
+        { "type": "disk",    "x": 6, "y": 2 },
+
+        { "type": "power",  "x": 1, "y": 3, "w": 2 },
+        { "type": "button", "x": 3, "y": 3, "label": "YouTube",  "icon": "video",    "action": "youtube", "color": "#ff4d5e" },
+        { "type": "button", "x": 4, "y": 3, "label": "Steam",    "icon": "game",     "action": "steam",   "color": "#66a3ff" },
+        { "type": "button", "x": 5, "y": 3, "label": "Task Mgr", "icon": "activity", "action": "task-mgr", "color": "#35d07f" },
+        { "type": "button", "x": 6, "y": 3, "label": "Snip",     "icon": "scissors", "action": "snip",    "color": "#ffb020" }
+      ]
+    },
+    {
+      "id": "stream",
+      "title": "Stream",
+      "icon": "broadcast",
+      "accent": "#ff2d3f",
+      "columns": 6,
+      "rows": 3,
+      "widgets": [
+        { "type": "obs-status", "x": 1, "y": 1, "w": 2, "h": 2 },
+        { "type": "obs-scenes", "x": 3, "y": 1, "w": 4, "h": 2 },
+
+        { "type": "obs-mute", "x": 1, "y": 3, "input": "Mic/Aux",       "label": "Mic" },
+        { "type": "obs-mute", "x": 2, "y": 3, "input": "Desktop Audio", "label": "Desktop" },
+        { "type": "button",   "x": 3, "y": 3, "label": "Clip it", "icon": "replay", "action": "obs.saveReplay", "color": "#35d07f" },
+        { "type": "cpu",      "x": 4, "y": 3 },
+        { "type": "gpu",      "x": 5, "y": 3 },
+        { "type": "network",  "x": 6, "y": 3, "title": "Upload" }
+      ]
+    },
+    {
+      "id": "tiga",
+      "title": "Tiga",
+      "icon": "chat",
+      "accent": "#5cc49c",
+      "columns": 6,
+      "rows": 3,
+      "widgets": [
+        { "type": "tiga-chat",   "x": 1, "y": 1, "w": 3, "h": 3 },
+        { "type": "tiga-status", "x": 4, "y": 1, "w": 3 },
+
+        { "type": "button", "x": 4, "y": 2, "label": "Briefing",      "icon": "sun",    "action": "tiga-briefing" },
+        { "type": "button", "x": 5, "y": 2, "label": "Who's waiting", "icon": "people", "action": "tiga-waiting" },
+        { "type": "button", "x": 6, "y": 2, "label": "Inbox",         "icon": "mail",   "action": "tiga-inbox" },
+        { "type": "button", "x": 4, "y": 3, "label": "Focus 25",      "icon": "timer",  "action": "tiga-focus" },
+        { "type": "button", "x": 5, "y": 3, "label": "Reminders",     "icon": "bell",   "action": "tiga-remind" },
+        { "type": "button", "x": 6, "y": 3, "label": "My screen",     "icon": "eye",    "action": "tiga-screen" }
+      ]
+    }
+  ]
+}
