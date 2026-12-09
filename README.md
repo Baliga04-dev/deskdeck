@@ -48,6 +48,9 @@ The agent prints the phone address and a QR code. It also serves a pairing page 
 
 Swipe left and right, or tap the page names at the bottom, to switch pages.
 
+You pair once. When DeskDeck is updated the phone reloads itself and stays paired; only *Unpair all phones* on the
+pair page makes it ask again.
+
 ## Set up OBS for streaming (one time)
 
 The Stream page stays grey until OBS is installed and its WebSocket server is on. The Stream tile says which

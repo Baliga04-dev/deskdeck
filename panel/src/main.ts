@@ -298,14 +298,46 @@ const STATUS_TEXT: Record<ConnStatus, string> = {
   connecting: "Connecting",
   offline: "Offline",
   unpaired: "Not paired",
+  outdated: "Updating",
 };
+
+// ---------------------------------------------------------------- self-update
+
+const RELOADED_KEY = "deskdeck.reloadedAt";
+let knownBuild: string | undefined;
+
+/**
+ * The PC has a newer panel: reload to get it. The pairing token stays in localStorage, so nothing to scan.
+ * Waits while you type, and gives up (with a notice) if the last reload was moments ago, so it can't loop.
+ */
+function reloadForUpdate(): void {
+  if (isTyping()) {
+    window.setTimeout(reloadForUpdate, 2000);
+    return;
+  }
+  const last = Number(sessionStorage.getItem(RELOADED_KEY) ?? 0);
+  if (Date.now() - last < 20_000) {
+    showNotice("DeskDeck was updated", "Reload this page to get the new version.");
+    return;
+  }
+  sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
+  location.reload();
+}
+
+function checkBuild(build: string | undefined): void {
+  if (!build) return;
+  if (knownBuild === undefined) knownBuild = build;
+  else if (build !== knownBuild) reloadForUpdate();
+}
 
 function setStatus(status: ConnStatus, detail?: string): void {
   connEl.className = status;
   connEl.title = STATUS_TEXT[status];
   connEl.setAttribute("aria-label", `Connection: ${STATUS_TEXT[status]}`);
   document.body.classList.toggle("offline", status === "offline" || status === "connecting");
-  if (status === "unpaired") {
+  if (status === "outdated") {
+    reloadForUpdate();
+  } else if (status === "unpaired") {
     localStorage.removeItem(TOKEN_KEY);
     showNotice("This phone isn't paired", detail ? `The PC said: ${detail}.` : "", pairHelp());
   } else if (status === "offline" && !layout) {
@@ -323,6 +355,10 @@ function onMessage(msg: ServerMessage): void {
       document.title = `DeskDeck · ${msg.agent.hostname}`;
       setText(hostEl, msg.agent.demo ? `${msg.agent.hostname} · demo` : msg.agent.hostname);
       if (msg.agent.demo) toast("Demo mode: everything here is pretend data", "info");
+      checkBuild(msg.agent.build);
+      break;
+    case "build":
+      checkBuild(msg.build);
       break;
     case "layout":
       layout = msg.layout;
@@ -334,7 +370,8 @@ function onMessage(msg: ServerMessage): void {
       store.set(msg.topic, msg.data as never);
       break;
     case "error":
-      if (msg.code !== "auth_failed") toast(msg.message);
+      // auth_failed shows the pairing notice; protocol reloads the page by itself.
+      if (msg.code !== "auth_failed" && msg.code !== "protocol") toast(msg.message);
       break;
   }
 }

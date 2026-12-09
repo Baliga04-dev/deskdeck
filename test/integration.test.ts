@@ -13,7 +13,7 @@ import { setQuiet } from "../agent/log.ts";
 import { authResponse, ObsClient } from "../agent/obs/client.ts";
 import { createServer } from "../agent/server.ts";
 import { StateStore } from "../agent/state.ts";
-import { PROTOCOL_VERSION, type ServerMessage } from "../shared/protocol.ts";
+import { CLOSE_PROTOCOL, PROTOCOL_VERSION, type ServerMessage } from "../shared/protocol.ts";
 
 setQuiet(true);
 
@@ -55,6 +55,7 @@ describe("agent server + hub", () => {
       token: () => TOKEN,
       layout: () => ({ pages: [], panel: { pixelShift: false, dimAfterMinutes: 0, clock24h: false } }),
       agent: { version: "test", hostname: "test", platform: "test", demo: false },
+      build: () => "build-1",
       runAction: async (name, args) => {
         if (name === "boom") throw new Error("it broke");
         ran.push(`${name} ${JSON.stringify(args)}`);
@@ -117,6 +118,29 @@ describe("agent server + hub", () => {
     const [code] = (await once(ws, "close")) as [number];
     assert.equal(code, 4401);
     assert.equal(clients, 0);
+  });
+
+  it("tells an out-of-date panel to reload instead of forgetting its pairing", async () => {
+    const { ws, next } = await connect();
+    ws.send(JSON.stringify({ type: "hello", token: TOKEN, protocol: PROTOCOL_VERSION - 1 }));
+    const err = await next("error");
+    assert.equal(err.code, "protocol");
+    const [code, reason] = (await once(ws, "close")) as [number, Buffer];
+    assert.equal(code, CLOSE_PROTOCOL);
+    assert.notEqual(reason.toString(), "auth failed");
+    assert.equal(clients, 0);
+  });
+
+  it("sends the panel build in the welcome and pushes new builds", async () => {
+    const { ws, next } = await connect();
+    ws.send(JSON.stringify({ type: "hello", token: TOKEN, protocol: PROTOCOL_VERSION }));
+    const welcome = await next("welcome");
+    assert.equal(welcome.agent.build, "build-1");
+    hub.pushBuild("build-2");
+    const pushed = await next("build");
+    assert.equal(pushed.build, "build-2");
+    ws.close();
+    await once(ws, "close");
   });
 
   it("rejects actions before hello", async () => {

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { toPanelLayout, type Deck } from "../shared/deck.ts";
 import { ActionRegistry } from "./actions.ts";
+import { panelFingerprint, watchPanel } from "./build.ts";
 import { DECK_PATH, ROOT, loadDeck, loadSecrets, newToken, saveSecrets, watchDeck } from "./config.ts";
 import { Hub } from "./hub.ts";
 import { createLogger, setQuiet } from "./log.ts";
@@ -137,11 +138,15 @@ function setActive(next: boolean): void {
   }
 }
 
+const staticDir = join(ROOT, "panel", "static");
+const panelBuild = () => panelFingerprint(staticDir);
+
 const hub = new Hub({
   store,
   token: () => secrets.token,
   layout: () => toPanelLayout(deck),
   agent: { version, hostname: os.hostname(), platform: flags.demo ? "demo" : platform.name, demo: flags.demo },
+  build: panelBuild,
   runAction: (name, args) => actions.run(name, args),
   onClientsChanged: (count) => {
     if (idleTimer) clearTimeout(idleTimer);
@@ -153,7 +158,7 @@ const hub = new Hub({
 });
 
 const server = createServer({
-  staticDir: join(ROOT, "panel", "static"),
+  staticDir,
   hub,
   port: () => port,
   pairPage: () => pairPageHtml(secrets.token, port),
@@ -186,6 +191,12 @@ watchDeck(DECK_PATH, (result) => {
   if (restartOnly(before) !== restartOnly(deck)) {
     log.warn("server / obs.enabled / gpu / tiga.enabled changes apply after restarting the agent");
   }
+});
+
+// A rebuilt panel reloads every open phone, keeping its pairing.
+watchPanel(panelBuild, (build) => {
+  log.info("panel files changed: phones will reload");
+  hub.pushBuild(build);
 });
 
 server.on("error", (err: NodeJS.ErrnoException) => {

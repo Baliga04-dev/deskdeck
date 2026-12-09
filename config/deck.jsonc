@@ -12,7 +12,7 @@
 
   // Chat on the Stream page (read-only, no logins). Put your Twitch channel name and YouTube handle here;
   // leave one empty to turn it off. Messages that say your name (or a "highlight" word) light up.
-  "chat": { "twitch": "", "youtube": "", "highlight": [] },
+  "chat": { "twitch": "pD0t4", "youtube": "@pD0t4", "highlight": [] },
 
   // Shut down / restart / sign out wait this many seconds, with a Cancel button on the phone.
   "power": { "graceSeconds": 10 },

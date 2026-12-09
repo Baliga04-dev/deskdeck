@@ -2,6 +2,7 @@
 
 import {
   CLOSE_AUTH,
+  CLOSE_PROTOCOL,
   CLOSE_RATE_LIMITED,
   PROTOCOL_VERSION,
   WS_PATH,
@@ -10,7 +11,8 @@ import {
   type ServerMessage,
 } from "../../shared/protocol.ts";
 
-export type ConnStatus = "connecting" | "online" | "offline" | "unpaired";
+/** "outdated": the PC runs a newer DeskDeck; the page should reload (the pairing stays). */
+export type ConnStatus = "connecting" | "online" | "offline" | "unpaired" | "outdated";
 
 interface Options {
   token: string;
@@ -106,7 +108,13 @@ export class Connection {
         p.reject(new Error("Lost the connection to the PC"));
         this.#pending.delete(id);
       }
-      if (event.code === CLOSE_AUTH) {
+      if (event.code === CLOSE_PROTOCOL) {
+        this.#stopped = true;
+        this.#opts.onStatus("outdated");
+        return;
+      }
+      // Only a token the PC actually rejected means "not paired"; anything else is worth retrying.
+      if (event.code === CLOSE_AUTH && event.reason === "auth failed") {
         this.#stopped = true;
         this.#opts.onStatus("unpaired", event.reason);
         return;

@@ -11,6 +11,8 @@ export const WS_PATH = "/ws";
 export const CLOSE_AUTH = 4401;
 export const CLOSE_RATE_LIMITED = 4429;
 export const CLOSE_TIMEOUT = 4408;
+/** The phone's page is older than the PC's: it should reload, and keep its pairing. */
+export const CLOSE_PROTOCOL = 4426;
 
 export interface SystemState {
   hostname: string;
@@ -201,6 +203,8 @@ export interface AgentInfo {
   hostname: string;
   platform: string;
   demo: boolean;
+  /** Changes whenever the panel files on the PC change. A phone that sees a new one reloads itself. */
+  build?: string;
 }
 
 export type ActionArgs = Record<string, string | number | boolean>;
@@ -221,6 +225,8 @@ export type StateMessage = { [T in Topic]: { type: "state"; topic: T; data: Stat
 export type ServerMessage =
   | { type: "welcome"; layout: PanelLayout; state: Partial<StateMap>; agent: AgentInfo }
   | { type: "layout"; layout: PanelLayout }
+  /** The panel files on the PC changed: phones reload to pick them up. */
+  | { type: "build"; build: string }
   | StateMessage
   | { type: "result"; id: number; ok: boolean; error?: string }
   | { type: "error"; code: ErrorCode; message: string }

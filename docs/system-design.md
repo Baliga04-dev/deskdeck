@@ -100,13 +100,14 @@ Defined once in [`shared/protocol.ts`](../shared/protocol.ts) and imported by bo
 
 | Direction | Message | Notes |
 |-----------|---------|-------|
-| phone → PC | `hello {token, client}` | Must be the first frame, within 5 s, or the socket closes (4401) |
-| PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth |
+| phone → PC | `hello {token, protocol, client}` | Must be the first frame, within 5 s, or the socket closes (4401). A wrong token closes with 4401 `auth failed`, the only close that makes the phone forget its pairing. An older `protocol` closes with 4426: the phone reloads and keeps its pairing |
+| PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth; `agent.build` fingerprints the panel files |
 | PC → phone | `layout {layout}` | After a `deck.jsonc` reload |
+| PC → phone | `build {build}` | The panel files changed (checked every 2 s, sent once they hold still); phones reload themselves |
 | PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `tiga`, `chat` |
 | phone → PC | `action {id, action, args?}` | `id` correlates the result |
 | PC → phone | `result {id, ok, error?}` | |
-| PC → phone | `error {code, message}` | `auth_failed`, `rate_limited`, `bad_message` |
+| PC → phone | `error {code, message}` | `auth_failed`, `protocol`, `rate_limited`, `bad_message` |
 | both | `ping` / `pong` | Phone sends every 15 s; agent drops sessions silent for 45 s |
 
 HTTP: `GET /` panel files (no secrets in them). `GET /pair` shows a QR code and answers **only on
@@ -277,6 +278,7 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 | `nvidia-smi` missing | `gpu` is `null`; the widget says "No GPU data" |
 | Bad `deck.jsonc` edit | Logged with the path of the bad field; previous layout stays live |
 | Wi-Fi drop / agent restart | Panel shows a small "reconnecting" dot, keeps the last values, retries with backoff |
+| DeskDeck updated (new panel files or protocol) | The phone reloads itself and stays paired; it waits while you type, and asks for a manual reload instead of looping if it reloaded in the last 20 s |
 | Action fails | `result.ok=false` → toast on the phone |
 
 ### Security

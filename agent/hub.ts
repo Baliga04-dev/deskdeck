@@ -7,6 +7,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import type { PanelLayout } from "../shared/deck.ts";
 import {
   CLOSE_AUTH,
+  CLOSE_PROTOCOL,
   CLOSE_RATE_LIMITED,
   CLOSE_TIMEOUT,
   PROTOCOL_VERSION,
@@ -32,6 +33,8 @@ export interface HubOptions {
   token: () => string;
   layout: () => PanelLayout;
   agent: AgentInfo;
+  /** Fingerprint of the panel files; sent in the welcome so phones can tell when to reload. */
+  build?: () => string;
   runAction: (name: string, args: ActionArgs) => Promise<void>;
   /** Called with the number of authenticated phones whenever it changes. */
   onClientsChanged?: (count: number) => void;
@@ -162,6 +165,11 @@ export class Hub {
     this.#broadcast({ type: "layout", layout });
   }
 
+  /** The panel was rebuilt: connected phones reload themselves (and stay paired). */
+  pushBuild(build: string): void {
+    this.#broadcast({ type: "build", build });
+  }
+
   /** Disconnects every phone (for example after the pairing token changes). */
   disconnectAll(reason: string): void {
     for (const s of this.#sessions) s.ws.close(CLOSE_AUTH, reason);
@@ -230,8 +238,9 @@ export class Hub {
       return;
     }
     if (msg.protocol !== PROTOCOL_VERSION) {
-      this.#send(session, { type: "error", code: "protocol", message: "Panel and agent versions differ. Reload the page." });
-      session.ws.close(CLOSE_AUTH, "protocol mismatch");
+      // Not an auth failure: the phone keeps its pairing and reloads to get the PC's current panel.
+      this.#send(session, { type: "error", code: "protocol", message: "DeskDeck was updated. Reload the page." });
+      session.ws.close(CLOSE_PROTOCOL, "panel out of date");
       return;
     }
     clearTimeout(session.authTimer);
@@ -243,7 +252,7 @@ export class Hub {
       type: "welcome",
       layout: this.#opts.layout(),
       state: this.#opts.store.snapshot(),
-      agent: this.#opts.agent,
+      agent: { ...this.#opts.agent, build: this.#opts.build?.() },
     });
     this.#setAuthedCount(this.#authedCount + 1);
   }
