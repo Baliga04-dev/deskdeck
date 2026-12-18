@@ -15,6 +15,18 @@ const MEDIA_KEYS: Record<MediaCommand, number> = {
   stop: 0xb2,
 };
 
+/** Bigger covers than this are skipped: the phone shows them at 200 px or so. */
+const MAX_ART_BASE64 = 800_000;
+
+/** What kind of picture a base64 text is, from its first bytes. */
+export function imageType(base64: string): string | null {
+  if (base64.startsWith("/9j/")) return "image/jpeg";
+  if (base64.startsWith("iVBOR")) return "image/png";
+  if (base64.startsWith("UklGR")) return "image/webp";
+  if (base64.startsWith("Qk")) return "image/bmp";
+  return null;
+}
+
 const DIRECT_EXTENSIONS = new Set([".exe", ".com"]);
 
 /** Ending the session goes through shutdown.exe. No /f: apps with unsaved work still get to ask. */
@@ -126,6 +138,18 @@ export class WindowsPlatform implements Platform {
         reject(new Error(said || err.message));
       });
     });
+  }
+
+  async copyText(text: string): Promise<void> {
+    // Base64, so emoji survive whatever code page the helper's pipe uses.
+    await this.#host.request("copy", { b64: Buffer.from(text, "utf8").toString("base64") });
+  }
+
+  async artwork(): Promise<string | null> {
+    const b64 = await this.#host.request<string | null>("art");
+    if (!b64 || b64.length > MAX_ART_BASE64) return null;
+    const type = imageType(b64);
+    return type ? `data:${type};base64,${b64}` : null;
   }
 
   async snapshot(): Promise<HostSnapshot | null> {

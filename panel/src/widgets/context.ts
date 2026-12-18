@@ -13,6 +13,13 @@ export interface WidgetContext {
   settings: PanelSettings;
   /** Runs an action on the PC. Shows a toast and resolves false if it fails. */
   run(action: string, args?: ActionArgs): Promise<boolean>;
+  /** Same, without a toast: for things nobody tapped, like asking for the next preview picture. */
+  quiet(action: string, args?: ActionArgs): void;
+  toast(message: string): void;
+  /** Goes to another page. */
+  open(page: string): void;
+  /** The PC's name. */
+  host: string;
   sub<T extends Topic>(topic: T, fn: (data: StateMap[T] | undefined) => void): void;
   every(ms: number, fn: () => void): void;
 }
@@ -37,6 +44,11 @@ export function tile(def: WidgetDef, className: string, tag: "div" | "button" = 
   if (tag === "button") (node as HTMLButtonElement).type = "button";
   if (def.color) node.style.setProperty("--accent", def.color);
   return node;
+}
+
+/** On the page being looked at, with the phone's screen on. */
+export function isShown(node: HTMLElement): boolean {
+  return document.visibilityState === "visible" && node.isConnected && !node.closest("[inert]");
 }
 
 export const HOLD_MS = 650;

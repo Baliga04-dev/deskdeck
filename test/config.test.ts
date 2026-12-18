@@ -30,7 +30,9 @@ describe("validateDeck", () => {
     const result = loadDeck(DECK_PATH);
     assert.deepEqual(result.errors, []);
     assert.ok(result.deck);
-    assert.deepEqual(result.deck.pages.map((p) => p.id), ["desk", "stream", "tiga"]);
+    assert.deepEqual(result.deck.pages.map((p) => p.id), [
+      "home", "stream", "chat", "camera", "stream-sound", "titles", "pc", "pc-sound", "power", "apps", "tiga",
+    ]);
   });
 
   it("fills in defaults", () => {
@@ -110,6 +112,61 @@ describe("validateDeck", () => {
     assert.match(text, /widgets\[5\]\.action: needs a "scene"/);
     assert.match(text, /widgets\[6\]\.type: must be one of/);
     assert.doesNotMatch(text, /widgets\[4\]/);
+  });
+
+  it("checks doors point at a real page other than their own, and reads groups", () => {
+    const { deck, errors } = validateDeck({
+      pages: [
+        page([
+          { type: "door", x: 1, y: 1, page: "stream", fact: "stream" },
+          { type: "door", x: 2, y: 1, page: "nowhere" },
+          { type: "door", x: 3, y: 1, page: "p" },
+          { type: "door", x: 4, y: 1, page: "stream", fact: "weather" },
+        ]),
+        { id: "stream", title: "On air", group: "stream", columns: 1, rows: 1, widgets: [] },
+      ],
+    });
+    const text = errors.join("\n");
+    assert.match(text, /pages\[0\]\.widgets\[1\]\.page: no page with the id "nowhere"/);
+    assert.match(text, /pages\[0\]\.widgets\[2\]\.page: a door can't open its own page/);
+    assert.match(text, /pages\[0\]\.widgets\[3\]\.fact: must be one of: stream, pc, tiga/);
+    assert.doesNotMatch(text, /widgets\[0\]/);
+    assert.equal(deck, null);
+    const ok = validateDeck({ pages: [page([]), { id: "s", title: "S", group: "stream", columns: 1, rows: 1, widgets: [] }] });
+    assert.equal(ok.deck?.pages[1]?.group, "stream");
+  });
+
+  it("fills in the show settings and checks them", () => {
+    const { deck } = validateDeck({ pages: [page([])] });
+    assert.deepEqual(deck?.show, { enabled: true, name: "", mic: "Mic/Aux", startMinutes: 5, camera: "" });
+    const { errors } = validateDeck({ show: { startMinutes: 0 }, pages: [page([])] });
+    assert.match(errors.join("\n"), /show\.startMinutes: must be a whole number from 1 to 60/);
+  });
+
+  it("checks show and stream-detail actions like the built-ins", () => {
+    const { errors } = validateDeck({
+      actions: {
+        brb: { type: "show", command: "view", view: "brb" },
+        party: { type: "show", command: "view", view: "party" },
+        cam: { type: "show", command: "camera" },
+        corner: { type: "show", command: "camera", spot: "rightLow", size: "s" },
+        copy: { type: "kit", command: "copy", part: "twitchTags" },
+        restream: { type: "url", url: "https://app.restream.io/home" },
+      },
+      pages: [
+        page([
+          { type: "stream-kit", x: 1, y: 1, w: 2, h: 2, links: [{ label: "Open Restream", action: "restream" }, { label: "Bad", action: "nope" }] },
+          { type: "stream-kit", x: 3, y: 1, links: [1, 2, 3, 4] },
+          { type: "show-keys", x: 4, y: 1 },
+        ]),
+      ],
+    });
+    const text = errors.join("\n");
+    assert.match(text, /actions\.party: "view" must be one of: starting, game, clean, camera, brb, ending/);
+    assert.match(text, /actions\.cam: needs "on", "spot" or "size"/);
+    assert.match(text, /widgets\[0\]\.links\[1\]\.action: no action named "nope"/);
+    assert.match(text, /widgets\[1\]\.links: must be a list of up to 3/);
+    assert.doesNotMatch(text, /actions\.(brb|corner|copy|restream)|show-keys/);
   });
 
   it("rejects duplicate page ids and empty pages lists", () => {

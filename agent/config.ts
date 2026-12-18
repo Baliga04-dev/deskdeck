@@ -4,8 +4,10 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  DEFAULT_MIC_INPUT,
   DEFAULT_MIXER,
   DEFAULT_MOMENTS,
+  DOOR_FACTS,
   MEDIA_COMMANDS,
   MIC_COMMANDS,
   OBS_COMMANDS,
@@ -234,6 +236,19 @@ function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
       if (text.length > TIGA_MAX_TEXT) c.fail(`${path}.text`, `must be at most ${TIGA_MAX_TEXT} characters`);
       return { type, command, text };
     }
+    case "show":
+    case "kit": {
+      // Same names and checks as the built-ins, e.g. { "type": "show", "command": "view", "view": "brb" }.
+      const { type: _type, command: rawCommand, ...args } = o;
+      const command = c.str({ command: rawCommand }, "command", path);
+      if (!command) return null;
+      try {
+        return resolveBuiltin(`${type}.${command}`, args as ActionArgs);
+      } catch (err) {
+        c.fail(path, (err as Error).message);
+        return null;
+      }
+    }
     case "sequence": {
       const steps = o.steps;
       if (!Array.isArray(steps) || steps.length === 0 || steps.some((s) => typeof s !== "string")) {
@@ -245,7 +260,7 @@ function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
       return def;
     }
     default:
-      c.fail(`${path}.type`, "must be one of: launch, url, keys, media, volume, mic, obs, power, tiga, sequence");
+      c.fail(`${path}.type`, "must be one of: launch, url, keys, media, volume, mic, obs, show, kit, power, tiga, sequence");
       return null;
   }
 }
@@ -343,6 +358,23 @@ function checkWidget(c: Checker, raw: unknown, path: string, page: PageDef, acti
         c.optStr(ch, "label", `${path}.inputs[${i}]`);
       });
     }
+  } else if (type === "stream-kit" && o.links !== undefined) {
+    if (!Array.isArray(o.links) || o.links.length > 3) {
+      c.fail(`${path}.links`, 'must be a list of up to 3, e.g. [{ "label": "Open Restream", "action": "restream" }]');
+    } else {
+      o.links.forEach((raw, i) => {
+        const link = c.obj(raw, `${path}.links[${i}]`);
+        if (!link) return;
+        c.str(link, "label", `${path}.links[${i}]`);
+        checkActionRef(c, link.action, undefined, actions, `${path}.links[${i}].action`);
+      });
+    }
+  } else if (type === "door") {
+    c.str(o, "page", path); // checked against the page list once every page is read
+    c.optStr(o, "label", path);
+    c.optStr(o, "icon", path);
+    c.optStr(o, "note", path);
+    if (o.fact !== undefined) c.oneOf(o, "fact", path, DOOR_FACTS);
   } else if (type === "clock") {
     c.bool(o, "seconds", path, false);
   } else if (type === "disk") {
@@ -360,6 +392,7 @@ function checkPage(c: Checker, raw: unknown, path: string, actions: Record<strin
     title: c.str(o, "title", path, id),
     icon: c.optStr(o, "icon", path),
     accent: c.optStr(o, "accent", path),
+    group: c.optStr(o, "group", path),
     columns: c.int(o, "columns", path, 1, 12),
     rows: c.int(o, "rows", path, 1, 8),
     widgets: [],
@@ -401,6 +434,7 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
   const tiga = c.obj(root.tiga, "tiga") ?? {};
   const power = c.obj(root.power, "power") ?? {};
   const chat = c.obj(root.chat, "chat") ?? {};
+  const show = c.obj(root.show, "show") ?? {};
   const gpu = c.obj(root.gpu, "gpu") ?? {};
   const system = c.obj(root.system, "system") ?? {};
   const panel = c.obj(root.panel, "panel") ?? {};
@@ -472,6 +506,13 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
       ids.add(page.id);
       pages.push(page);
     });
+    pages.forEach((page, i) =>
+      page.widgets.forEach((w, j) => {
+        if (w.type !== "door") return;
+        if (!ids.has(w.page)) c.fail(`pages[${i}].widgets[${j}].page`, `no page with the id "${w.page}"`);
+        else if (w.page === page.id) c.fail(`pages[${i}].widgets[${j}].page`, "a door can't open its own page");
+      }),
+    );
   }
 
   const deck: Deck = {
@@ -482,6 +523,13 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
     obs: { enabled: c.bool(obs, "enabled", "obs", true), url: obsUrl },
     tiga: { enabled: c.bool(tiga, "enabled", "tiga", true), url: tigaUrl },
     chat: { twitch: twitch ?? "", youtube: youtube ?? "", highlight },
+    show: {
+      enabled: c.bool(show, "enabled", "show", true),
+      name: typeof show.name === "string" ? show.name.trim().slice(0, 40) : "",
+      mic: c.str(show, "mic", "show", DEFAULT_MIC_INPUT),
+      startMinutes: c.int(show, "startMinutes", "show", 1, 60, 5),
+      camera: typeof show.camera === "string" ? show.camera.trim() : "",
+    },
     power: { graceSeconds: c.int(power, "graceSeconds", "power", 0, 120, 10) },
     gpu: { enabled: c.bool(gpu, "enabled", "gpu", true) },
     system: { disks },
@@ -531,6 +579,8 @@ export interface Secrets {
   obsPassword: string;
   /** Tiga's phone pairing code. Empty = ask Tiga for it (works when Tiga runs on this PC). */
   tigaToken: string;
+  /** What CS2 sends along with its game state, so nothing else on this PC can pretend to be it. */
+  cs2Token: string;
 }
 
 export function newToken(): string {
@@ -555,13 +605,16 @@ export function loadSecrets(path = SECRETS_PATH): { secrets: Secrets; created: b
   }
   const filePassword = typeof raw.obsPassword === "string" ? raw.obsPassword : "";
   const tigaToken = typeof raw.tigaToken === "string" ? raw.tigaToken : "";
-  if (created) saveSecrets({ token, obsPassword: filePassword, tigaToken }, path);
+  let cs2Token = typeof raw.cs2Token === "string" && raw.cs2Token.length >= 32 ? raw.cs2Token : "";
+  const needsCs2 = !cs2Token;
+  if (needsCs2) cs2Token = newToken();
+  if (created || needsCs2) saveSecrets({ token, obsPassword: filePassword, tigaToken, cs2Token }, path);
   // The environment variable wins but is never written to disk.
-  const secrets: Secrets = { token, obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword, tigaToken };
+  const secrets: Secrets = { token, obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword, tigaToken, cs2Token };
   return { secrets, created };
 }
 
 export function saveSecrets(secrets: Secrets, path = SECRETS_PATH): void {
-  const onDisk = { token: secrets.token, obsPassword: secrets.obsPassword, tigaToken: secrets.tigaToken };
+  const onDisk = { token: secrets.token, obsPassword: secrets.obsPassword, tigaToken: secrets.tigaToken, cs2Token: secrets.cs2Token };
   writeFileSync(path, JSON.stringify(onDisk, null, 2) + "\n", { mode: 0o600 });
 }

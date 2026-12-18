@@ -21,6 +21,16 @@ export type ObsCommand =
 export type PowerCommand = "lock" | "sleep" | "screenOff" | "shutdown" | "restart" | "hibernate" | "signout" | "cancel";
 /** Power commands that end the Windows session, so they wait `power.graceSeconds` first. */
 export type DelayedPowerCommand = "shutdown" | "restart" | "hibernate" | "signout";
+/** What viewers see. Each view is one OBS scene; see agent/show/scenes.ts for what is in it. */
+export type ShowView = "starting" | "game" | "clean" | "camera" | "brb" | "ending";
+/** Where the camera sits over the game: clear of the radar, kill feed, health and ammo. */
+export type CameraSpot = "left" | "leftLow" | "right" | "rightLow";
+export type CameraSize = "s" | "m" | "l";
+/** How a game window that isn't 16:9 fills the stream. */
+export type GameFit = "fit" | "stretch";
+export type ShowCommand = "view" | "auto" | "back" | "camera" | "fit" | "setup" | "watch" | "pictures";
+export type KitCommand = "pick" | "title" | "copy";
+export type KitPart = "title" | "description" | "twitchTags" | "youtubeTags";
 export type TigaCommand = "ask" | "confirm" | "cancel" | "reminderDone" | "pause" | "resume" | "clear";
 
 export const MEDIA_COMMANDS: readonly MediaCommand[] = ["playpause", "next", "previous", "stop"];
@@ -43,6 +53,15 @@ export const OBS_COMMANDS: readonly ObsCommand[] = [
 export const POWER_COMMANDS: readonly PowerCommand[] = ["lock", "sleep", "screenOff", "shutdown", "restart", "hibernate", "signout", "cancel"];
 export const DELAYED_POWER_COMMANDS: readonly DelayedPowerCommand[] = ["shutdown", "restart", "hibernate", "signout"];
 export const TIGA_COMMANDS: readonly TigaCommand[] = ["ask", "confirm", "cancel", "reminderDone", "pause", "resume", "clear"];
+export const SHOW_VIEWS: readonly ShowView[] = ["starting", "game", "clean", "camera", "brb", "ending"];
+export const CAMERA_SPOTS: readonly CameraSpot[] = ["left", "leftLow", "right", "rightLow"];
+export const CAMERA_SIZES: readonly CameraSize[] = ["s", "m", "l"];
+export const GAME_FITS: readonly GameFit[] = ["fit", "stretch"];
+export const SHOW_COMMANDS: readonly ShowCommand[] = ["view", "auto", "back", "camera", "fit", "setup", "watch", "pictures"];
+export const KIT_COMMANDS: readonly KitCommand[] = ["pick", "title", "copy"];
+export const KIT_PARTS: readonly KitPart[] = ["title", "description", "twitchTags", "youtubeTags"];
+/** Views where you are away from the stream: the camera is off and the mic is muted. */
+export const AWAY_VIEWS: readonly ShowView[] = ["starting", "brb", "ending"];
 /** Longest command the phone can send to Tiga (Tiga's own phone API accepts 500). */
 export const TIGA_MAX_TEXT = 500;
 
@@ -66,6 +85,10 @@ export type ActionDef =
   | { type: "power"; command: PowerCommand }
   /** Talks to Tiga. "ask" sends `text` as if typed in Tiga's chat; confirm / cancel / reminderDone take an `id`. */
   | { type: "tiga"; command: TigaCommand; text?: string; id?: string }
+  /** What viewers see: pick a view, hand it to Auto, place the camera, build the OBS scenes. */
+  | { type: "show"; command: ShowCommand; view?: ShowView; on?: boolean; spot?: CameraSpot; size?: CameraSize; fit?: GameFit }
+  /** Stream details from config/stream.jsonc: pick a set or a title, or copy a part to the PC's clipboard. */
+  | { type: "kit"; command: KitCommand; set?: string; index?: number; part?: KitPart }
   | { type: "sequence"; steps: string[]; delayMs?: number };
 
 export type ActionType = ActionDef["type"];
@@ -156,8 +179,24 @@ export type WidgetDef = Placement &
       }
     | { type: "tiga-chat" }
     | { type: "tiga-status" }
+    /** A big key on the home screen that opens another page, with one live fact under its name. */
+    | { type: "door"; page: string; label?: string; icon?: string; fact?: DoorFact; note?: string }
+    /** A live picture of what viewers see, refreshed about once a second while you look at it. */
+    | { type: "show-preview" }
+    /** Auto plus one key per view. */
+    | { type: "show-keys" }
+    /** BRB / I'm back and the mic, as two keys you can't miss. */
+    | { type: "show-quick" }
+    /** Where the camera sits over the game, how big it is, and camera on or off. */
+    | { type: "show-camera" }
+    /** Ready-written titles, description and tags, copied to the PC with a tap. */
+    | { type: "stream-kit"; links?: { label: string; action: string }[] }
     | { type: "spacer" }
   );
+
+/** Which live fact a door shows. */
+export type DoorFact = "stream" | "pc" | "tiga";
+export const DOOR_FACTS: readonly DoorFact[] = ["stream", "pc", "tiga"];
 
 export type WidgetType = WidgetDef["type"];
 
@@ -182,6 +221,12 @@ export const WIDGET_TYPES: readonly WidgetType[] = [
   "power",
   "tiga-chat",
   "tiga-status",
+  "door",
+  "show-preview",
+  "show-keys",
+  "show-quick",
+  "show-camera",
+  "stream-kit",
   "spacer",
 ];
 
@@ -194,6 +239,8 @@ export interface PageDef {
   icon?: string;
   /** Accent colour for this page: tabs, highlights, the chat. */
   accent?: string;
+  /** Pages with the same group share a row of tabs and can be swiped between. */
+  group?: string;
   columns: number;
   rows: number;
   widgets: WidgetDef[];
@@ -220,6 +267,18 @@ export interface Deck {
     youtube: string;
     /** Words that light a message up (your name is always included). */
     highlight: string[];
+  };
+  /** What viewers see: OBS scenes, overlays and the CS2 link. */
+  show: {
+    enabled: boolean;
+    /** Your name on the stream's own screens. Empty = your Twitch channel name. */
+    name: string;
+    /** The OBS audio source that is your mic; muted on Starting, BRB and Ending. */
+    mic: string;
+    /** Countdown on the Starting screen. */
+    startMinutes: number;
+    /** Camera to use, as OBS lists it. Empty = the first real one. */
+    camera: string;
   };
   /** Seconds to wait (with a Cancel button on the phone) before shutting down, restarting or signing out. */
   power: { graceSeconds: number };

@@ -17,6 +17,11 @@ named "discrod"`) and keeps the previous layout.
 | `chat.twitch` | `""` | Twitch channel to read chat from (read-only, no login). `""` = off |
 | `chat.youtube` | `""` | YouTube handle (`"@yourname"`) or channel id (`"UC…"`). Chat shows while you're live. `""` = off |
 | `chat.highlight` | `[]` | Up to 10 extra words that light a chat message up (your channel names always do) |
+| `show.enabled` | `true` | The stream's scenes, Auto, the camera and the stream screens. Needs OBS. Restart to apply |
+| `show.name` | `""` | Your name on the stream screens. `""` = your Twitch channel name |
+| `show.mic` | `"Mic/Aux"` | The OBS audio source that is your mic: muted on Starting, BRB and Ending |
+| `show.startMinutes` | `5` | Countdown on the Starting screen, 1–60 |
+| `show.camera` | `""` | Camera to use, as OBS lists it (part of the name is enough). `""` = the first real camera |
 | `power.graceSeconds` | `10` | Countdown, with Cancel, before shut down / restart / sign out / hibernate. `0` = at once |
 | `gpu.enabled` | `true` | Reads the NVIDIA GPU with `nvidia-smi` while a phone is connected. Restart to apply |
 | `system.disks` | `["C:\\"]` | Drives the disk tile can show |
@@ -38,6 +43,8 @@ named "discrod"`) and keeps the previous layout.
 | `mic` | `command`: `toggle` `mute` `unmute` (Windows mic, not OBS) | |
 | `obs` | `command` (below); `scene` for `setScene` and `moment`; `input` for `toggleMute`, `setVolume` and `moment`; `value` (0–100) for `setVolume`; `mute` for `moment` | `{ "type": "obs", "command": "moment", "scene": "BRB", "input": "Mic/Aux", "mute": true }` |
 | `power` | `command`: `lock` `sleep` `screenOff` `shutdown` `restart` `hibernate` `signout` `cancel` | `{ "type": "power", "command": "screenOff" }` |
+| `show` | `command` (below) and its fields | `{ "type": "show", "command": "camera", "spot": "rightLow", "size": "s" }` |
+| `kit` | `command`: `pick` (`set`), `title` (`index`), `copy` (`part`: `title` `description` `twitchTags` `youtubeTags`) | `{ "type": "kit", "command": "copy", "part": "title" }` |
 | `tiga` | `text` (what you'd type in Tiga's chat, up to 500 characters), or `command`: `pause` `resume` `clear` | `{ "type": "tiga", "text": "who is waiting on me" }` |
 | `sequence` | `steps` (action names), optional `delayMs` | `{ "type": "sequence", "steps": ["brb-scene", "mute-mic"], "delayMs": 200 }` |
 
@@ -45,6 +52,14 @@ OBS commands: `toggleStream` `startStream` `stopStream` `toggleRecord` `toggleRe
 `saveReplay` `setScene` `toggleMute` `setVolume` (fader 0–100 = -60 dB … 0 dB, 0 = silent) `moment` (switch to
 `scene` and, with `input`, mute or unmute it in the same action: muting happens before the switch, unmuting
 after it) `launch` (opens OBS from its own folder; Windows only).
+
+Show commands: `view` (`view`, below) `auto` (Auto on, and
+show what it wants) `back` (leave BRB: to what Auto wants, or where you were) `camera` (`on`, `spot`: `left`
+`leftLow` `right` `rightLow`, `size`: `s` `m` `l`; at least one) `fit` (`fit`: `fit` keeps a 4:3 game's shape,
+`stretch` fills the screen) `setup` (build the scenes; safe to repeat) `pictures` (open the BRB pictures
+folder on the PC). Views: `starting`, `game` (game with the camera), `clean` (game only), `camera`, `brb`,
+`ending`. Picking `game`, `clean` or `camera` turns Auto off; `starting`, `brb` and `ending` leave it as it
+was, mute the mic first and unmute it when you leave.
 
 Key names for `combo`: `ctrl` `shift` `alt` `win`, `a`–`z`, `0`–`9`, `f1`–`f24`, `esc` `enter` `tab` `space`
 `backspace` `delete` `insert` `home` `end` `pageup` `pagedown` `left` `up` `right` `down` `printscreen`
@@ -61,7 +76,10 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 (args `{ "input": "…" }`) `obs.setVolume` (args `{ "input": "…", "value": 0–100 }`) `obs.moment` (args
 `{ "scene": "…" }`, optionally with `"input": "…", "mute": true/false`) `power.lock` `power.sleep` `power.screenOff` `power.shutdown` `power.restart`
 `power.hibernate` `power.signout` `power.cancel` `tiga.ask` (args `{ "text": "…" }`) `tiga.pause` `tiga.resume`
-`tiga.clear`. The Tiga tiles also use `tiga.confirm`, `tiga.cancel` and `tiga.reminderDone` with ids from Tiga.
+`tiga.clear` `show.view` (args `{ "view": "brb" }`) `show.auto` `show.back` `show.camera` (args
+`{ "on": false }` or `{ "spot": "right", "size": "l" }`) `show.fit` (args `{ "fit": "stretch" }`) `show.setup`
+`show.pictures` `kit.pick` (args `{ "set": "faceit" }`) `kit.title` (args `{ "index": 0 }`) `kit.copy` (args
+`{ "part": "description" }`). The Tiga tiles also use `tiga.confirm`, `tiga.cancel` and `tiga.reminderDone` with ids from Tiga.
 
 ## Pages and widgets
 
@@ -70,24 +88,35 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 ```
 
 `icon` (optional) shows on the page's tab; `accent` (optional) colours the tab, buttons without their own `color`,
-and the Tiga chat. Up to 12 columns × 8 rows. Each widget has `type`, `x` and `y` (1-based column and row), optional `w` and
+and the Tiga chat; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
+
+**Home and doors.** When the first page has `door` widgets it becomes the home screen: the phone opens on it,
+and each door opens its page together with the other pages of that page's `group` (tabs along the bottom, and
+a Home button; Android's back gesture also goes home). A page without a group opens on its own. Without doors,
+every page sits in one row you swipe through, as before. Each widget has `type`, `x` and `y` (1-based column and row), optional `w` and
 `h` (span, default 1), optional `title` and `color`. Widgets must not overlap or stick out of the grid. In
 portrait, a wide page is turned sideways automatically.
 
 | `type` | Extra fields | Shows |
 |--------|--------------|-------|
-| `clock` | `seconds` | Time and date |
+| `clock` | `seconds` | Time and date, big and thin |
+| `door` | `page`, `label`, `icon`, `fact`: `stream` `pc` `tiga`, `note` | A big tile on the home screen that opens `page`. `fact` adds one live line ("Live, 00:12:30", "CPU 23%, GPU 61%", "2 reminders due"); `note` is fixed text instead |
 | `cpu` | | CPU % with a one-minute graph |
 | `ram` | | Memory used |
 | `gpu` | | GPU %, temperature, VRAM |
 | `disk` | `drive` (e.g. `"D:"`) | Disk used and free |
 | `network` | | Download and upload speed |
 | `battery` | | Laptop battery and charging |
-| `media` | | Now playing, with previous / play-pause / next |
-| `volume` | | Master volume slider, ± buttons, speaker mute, mic mute |
+| `media` | | Now playing with the album cover, previous / play-pause / next and a volume fader. On the home screen the cover tints the glow behind it |
+| `volume` | | PC volume fader and the PC mic key |
 | `button` | `action`, `label`, `icon` (emoji or text), `args`, `hold`, `activeWhen` | Runs an action |
 | `stream-chat` | | Twitch + YouTube chat in one feed (channels in `chat`). Read-only. Best at 3×3 |
 | `obs-live` | `mic` (OBS input, default `"Mic/Aux"`) | Hold to go live / end, live timer, stream health in words, mic key, record. Best at 3×1 |
+| `show-preview` | | A small live picture of what viewers see (only while you look at it), or *Set up my scenes* until the scenes exist |
+| `show-keys` | | The Auto key with why it chose what it shows, then Game + cam, Game only, Camera, Starting, BRB (becomes *I'm back*) and Ending |
+| `show-quick` | | BRB and the OBS mic key, for next to the chat |
+| `show-camera` | | Where the camera sits over the game (tap one of four spots), Small / Medium / Large, camera on or off, keep a 4:3 game's shape or stretch it, BRB pictures, set up again |
+| `stream-kit` | `links`: up to 3 of `{ "label", "action" }` | Pick Premier / FACEIT / With friends and a title; copy the title, description, Twitch tags or YouTube tags to the PC's clipboard. Links open e.g. Restream |
 | `obs-moments` | `mic`, `moments`: up to 6 of `{ "label", "scene", "mic": "mute" \| "unmute" \| "keep", "icon" }` | Big keys that switch the scene and set the mic in one tap. Default: Starting / Live / BRB / Ending |
 | `obs-mixer` | `inputs`: up to 4 of `{ "input", "label" }` | Faders with mute. Default: Mic/Aux, Desktop Audio, Music |
 | `obs-status` | | Live / recording state, timer, bitrate, dropped frames; hold to go live or end; record |
@@ -102,11 +131,48 @@ portrait, a wide page is turned sideways automatically.
 `video` `game` `activity` `scissors` `folder` `monitor` `dashboard` `broadcast` `record` `replay` `openApp` `chat`
 `sun` `people` `mail` `timer` `bell` `eye` `list` `send` `check` `close` `lock` `sleep` `screenOff` `power`
 `restart` `signout` `hibernate` `play` `pause` `next` `previous` `mic` `micOff` `volume` `volumeOff` `plus` `minus`
-`coffee` `flag` `music`.
+`coffee` `flag` `music` `home` `apps` `camera` `auto` `gameCam` `crosshair` `title` `copy` `image` `sliders`
+`back`.
 
 `hold: true` makes a button need a press-and-hold (about 0.65 s), so it can't be tapped by accident.
 `activeWhen` lights the button while a state value is true, for example `"obs.recording"`,
 `"obs.replayBuffer"` or `"audio.micMuted"`.
+
+## `config/stream.jsonc`: your stream details
+
+Titles, description and tags, written ahead of time. On the phone: Stream → Titles. Saving the file updates the
+phone within a second; a mistake shows on the Titles page and the last good details stay.
+
+```jsonc
+{
+  "sets": [
+    {
+      "id": "premier",             // used by kit.pick
+      "label": "Premier",          // the tab on the phone
+      "rank": "15K",               // fills in {rank}; "" removes it, with its space
+      "titles": ["🔴 CS2 LIVE | Premier {rank} | One more win, then I sleep"],
+      "description": ["First line", "", "A blank entry is a blank line", "#cs2 #cs2live"],
+      "twitchTags": ["Hindi", "English", "CS2"],
+      "youtubeTags": ["cs2 live", "cs2"]
+    }
+  ]
+}
+```
+
+Checked on load: titles up to 100 characters (YouTube's limit, stricter than Twitch's 140), description up to
+5000, up to 10 Twitch tags of up to 25 letters and digits (no spaces), YouTube tags up to 500 characters in all.
+
+To use them: start Restream's *Update titles* (or the Twitch dashboard), tap **Title** on the phone, paste with
+Ctrl+V on the PC, then **Description**, paste; **Twitch tags** go in Twitch's tag box one by one or pasted.
+
+## Other files
+
+- `config/local.json`: written by DeskDeck. Auto on or off, the chosen stream details, and what to return to after
+  BRB. Not in git; delete it to start fresh.
+- `media/brb/`: your own BRB pictures (`.jpg` `.png` `.webp` `.gif`, up to 40, in name order). Not in git. The
+  phone's *Add BRB pictures* opens the folder.
+- CS2's `csgo/cfg/gamestate_integration_deskdeck.cfg`: written by *Set up my scenes*. It tells CS2 to report
+  the match to DeskDeck; delete it to stop. CS2 reads it when it starts.
 
 ## Recipes
 
@@ -118,15 +184,18 @@ portrait, a wide page is turned sideways automatically.
 { "type": "button", "x": 4, "y": 3, "label": "Discord", "icon": "🎧", "action": "discord-mute" }
 ```
 
-**A "Be right back" button** that switches scene and toggles your OBS mic in one press:
+**A "Be right back" button** anywhere (mic and camera off, slideshow on; tap *I'm back* on the Stream page to
+return):
 
 ```jsonc
-"actions": {
-  "brb-scene": { "type": "obs", "command": "setScene", "scene": "BRB" },
-  "mic-toggle": { "type": "obs", "command": "toggleMute", "input": "Mic/Aux" },
-  "brb":       { "type": "sequence", "steps": ["brb-scene", "mic-toggle"] }
-},
-{ "type": "button", "x": 3, "y": 3, "label": "BRB", "icon": "☕", "action": "brb", "color": "#ffb020" }
+{ "type": "button", "x": 3, "y": 3, "label": "BRB", "icon": "coffee", "action": "show.view", "args": { "view": "brb" } }
+```
+
+**Camera to the bottom right, small, in one tap:**
+
+```jsonc
+"actions": { "cam-corner": { "type": "show", "command": "camera", "spot": "rightLow", "size": "s" } },
+{ "type": "button", "x": 4, "y": 3, "label": "Cam corner", "icon": "camera", "action": "cam-corner" }
 ```
 
 **A "Going to bed" button** that pauses music, then sleeps the PC:

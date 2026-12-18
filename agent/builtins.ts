@@ -3,18 +3,27 @@
 // two namespaces cannot collide.
 
 import {
+  CAMERA_SIZES,
+  CAMERA_SPOTS,
+  GAME_FITS,
+  KIT_COMMANDS,
+  KIT_PARTS,
   MEDIA_COMMANDS,
   MIC_COMMANDS,
   OBS_COMMANDS,
   POWER_COMMANDS,
+  SHOW_COMMANDS,
+  SHOW_VIEWS,
   TIGA_COMMANDS,
   TIGA_MAX_TEXT,
   VOLUME_COMMANDS,
   type ActionDef,
+  type KitCommand,
   type MediaCommand,
   type MicCommand,
   type ObsCommand,
   type PowerCommand,
+  type ShowCommand,
   type TigaCommand,
   type VolumeCommand,
 } from "../shared/deck.ts";
@@ -37,6 +46,12 @@ export function stringArg(args: ActionArgs, key: string, max = MAX_NAME): string
 function idArg(args: ActionArgs, key: string): string {
   const value = typeof args[key] === "number" ? String(args[key]) : stringArg(args, key, 100);
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(value)) throw new Error(`"${key}" is not a valid id`);
+  return value;
+}
+
+function choiceArg<T extends string>(args: ActionArgs, key: string, options: readonly T[]): T {
+  const value = args[key];
+  if (typeof value !== "string" || !includes(options, value)) throw new Error(`"${key}" must be one of: ${options.join(", ")}`);
   return value;
 }
 
@@ -100,6 +115,24 @@ export function resolveBuiltin(name: string, args: ActionArgs = {}): ActionDef |
       if (command === "confirm" || command === "cancel" || command === "reminderDone") return { type: "tiga", command, id: idArg(args, "id") };
       return { type: "tiga", command };
     }
+    case "show":
+      if (!includes<ShowCommand>(SHOW_COMMANDS, command)) throw unknown();
+      if (command === "view") return { type: "show", command, view: choiceArg(args, "view", SHOW_VIEWS) };
+      if (command === "fit") return { type: "show", command, fit: choiceArg(args, "fit", GAME_FITS) };
+      if (command === "camera") {
+        const def: ActionDef = { type: "show", command };
+        if (args.on !== undefined) def.on = booleanArg(args, "on");
+        if (args.spot !== undefined) def.spot = choiceArg(args, "spot", CAMERA_SPOTS);
+        if (args.size !== undefined) def.size = choiceArg(args, "size", CAMERA_SIZES);
+        if (def.on === undefined && !def.spot && !def.size) throw new Error('needs "on", "spot" or "size"');
+        return def;
+      }
+      return { type: "show", command };
+    case "kit":
+      if (!includes<KitCommand>(KIT_COMMANDS, command)) throw unknown();
+      if (command === "pick") return { type: "kit", command, set: stringArg(args, "set", 40) };
+      if (command === "title") return { type: "kit", command, index: Math.round(numberArg(args, "index", 0, 50)) };
+      return { type: "kit", command, part: choiceArg(args, "part", KIT_PARTS) };
     default:
       throw unknown();
   }
@@ -122,6 +155,13 @@ export const BUILTIN_EXAMPLES = [
   "obs.setVolume {input, value}",
   "obs.moment {scene, input?, mute?}",
   "obs.launch",
+  "show.view {view}",
+  "show.auto",
+  "show.back",
+  "show.camera {on?, spot?, size?}",
+  "show.fit {fit}",
+  "show.setup",
+  "kit.copy {part}",
   "power.lock",
   "power.sleep",
   "power.shutdown",

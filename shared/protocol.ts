@@ -1,7 +1,7 @@
 // The WebSocket protocol between the phone panel and the PC agent.
 // JSON text frames. See docs/system-design.md §3.
 
-import type { DelayedPowerCommand, PanelLayout } from "./deck.ts";
+import type { CameraSize, CameraSpot, DelayedPowerCommand, GameFit, PanelLayout, ShowView } from "./deck.ts";
 
 /** 3: chat topic, OBS volumes and stream health, stream page widgets. 2: power and tiga. */
 export const PROTOCOL_VERSION = 3;
@@ -138,6 +138,83 @@ export interface ChatState {
   messages: ChatMessage[];
 }
 
+/** What Counter-Strike 2 says it is doing (Valve's Game State Integration). */
+export interface Cs2State {
+  /** off: not running, or not linked yet. */
+  status: "off" | "menu" | "match";
+  /** The settings file is in CS2's cfg folder. */
+  linked: boolean;
+  /** "Mirage", or null outside a match. */
+  map: string | null;
+  mode: string | null;
+  /** Rounds won: yours first when the side is known. */
+  score: { us: number; them: number } | null;
+  stats: { kills: number; deaths: number; assists: number } | null;
+}
+
+export interface ShowState {
+  /** What viewers see, or null when OBS shows a scene that isn't one of DeskDeck's. */
+  view: ShowView | null;
+  /** Epoch ms since this view is up. */
+  since: number;
+  /** DeskDeck switches between game and camera by itself. */
+  auto: boolean;
+  /** Why Auto shows what it shows, e.g. "In a match on Mirage". */
+  reason: string;
+  /** Views whose OBS scene is missing or empty. */
+  missing: ShowView[];
+  /** The scene builder is at work. */
+  busy: boolean;
+  /** How the last setup went, until the next one. */
+  note: { ok: boolean; text: string } | null;
+  camera: { on: boolean; spot: CameraSpot | null; size: CameraSize | null } | null;
+  fit: GameFit | null;
+  cs2: Cs2State;
+}
+
+/** What the stream's own screens (Starting, BRB, Ending, the camera frame) are given. Stays on the PC. */
+export interface OverlayData {
+  view: ShowView | null;
+  since: number;
+  startMinutes: number;
+  name: string;
+  title: string;
+  /** Twitch channel name, or "". */
+  twitch: string;
+  /** YouTube handle with its @, or "". */
+  youtube: string;
+  /** Where the camera is over the game, as shares of the picture; null when it is off. */
+  camera: { x: number; y: number; w: number; h: number } | null;
+  cs2: Cs2State;
+  /** File names of your own BRB pictures. */
+  pictures: string[];
+}
+
+/** A small picture of the stream, sent only while a phone is looking at it. */
+export interface PreviewState {
+  image: string;
+}
+
+/** One ready-written set of stream details, with the rank already filled in. */
+export interface KitSet {
+  id: string;
+  label: string;
+  titles: string[];
+  description: string;
+  twitchTags: string[];
+  youtubeTags: string[];
+}
+
+export interface KitState {
+  sets: KitSet[];
+  /** Id of the chosen set. */
+  set: string;
+  /** Index of the chosen title in that set. */
+  title: number;
+  /** Why config/stream.jsonc couldn't be read. */
+  error: string | null;
+}
+
 export interface PowerState {
   /** A shutdown / restart / sign-out counting down; the phone shows it with a Cancel button. */
   pending: { command: DelayedPowerCommand; secondsLeft: number } | null;
@@ -194,11 +271,16 @@ export interface StateMap {
   power: PowerState | null;
   tiga: TigaState | null;
   chat: ChatState | null;
+  show: ShowState | null;
+  preview: PreviewState | null;
+  kit: KitState | null;
+  /** Cover of what is playing, as a data: URL. */
+  art: string | null;
 }
 
 export type Topic = keyof StateMap;
 
-export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "tiga", "chat"];
+export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "tiga", "chat", "show", "preview", "kit", "art"];
 
 export interface AgentInfo {
   version: string;

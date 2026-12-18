@@ -1,10 +1,10 @@
-// Now playing + transport controls, and the master volume tile.
+// Now playing (cover, controls, volume) and the PC's sound: speakers and mic.
 
 import { el, setText } from "../dom.ts";
-import { icon, setIcon } from "../icons.ts";
+import { icon, setIcon, type IconName } from "../icons.ts";
 import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
 
-function iconButton(name: Parameters<typeof icon>[0], label: string, className = ""): { btn: HTMLButtonElement; svg: SVGSVGElement } {
+function iconButton(name: IconName, label: string, className = ""): { btn: HTMLButtonElement; svg: SVGSVGElement } {
   const svg = icon(name);
   const btn = el("button", `icon-btn ${className}`.trim(), svg);
   btn.type = "button";
@@ -12,116 +12,118 @@ function iconButton(name: Parameters<typeof icon>[0], label: string, className =
   return { btn, svg };
 }
 
+const SEND_EVERY_MS = 120;
+
+/** The PC's master volume: a mute key, a fader and its number. */
+function volumeFader(ctx: WidgetContext): HTMLElement {
+  const mute = iconButton("volume", "Mute speakers", "vol-mute");
+  const range = el("input", "fader");
+  range.type = "range";
+  range.min = "0";
+  range.max = "100";
+  range.setAttribute("aria-label", "Volume");
+  const value = el("span", "fader-value", "—");
+  const root = el("div", "vol", mute.btn, range, value);
+  pressable(mute.btn, { onPress: () => ctx.run("volume.toggleMute") });
+
+  let dragging = false;
+  let holdUntil = 0; // ignore echoes from the PC just after a drag
+  let timer: number | undefined;
+  let sent = -1;
+  const show = (v: number) => {
+    range.style.setProperty("--fill", `${v}%`);
+    setText(value, String(v));
+  };
+  const send = () => {
+    const v = Number(range.value);
+    if (v === sent) return;
+    sent = v;
+    void ctx.run("volume.set", { level: v });
+  };
+  range.addEventListener("input", () => {
+    show(Number(range.value));
+    if (timer !== undefined) return;
+    send();
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      send();
+    }, SEND_EVERY_MS);
+  });
+  range.addEventListener("pointerdown", () => (dragging = true));
+  const release = () => {
+    if (dragging) holdUntil = Date.now() + 900;
+    dragging = false;
+    send();
+  };
+  range.addEventListener("pointerup", release);
+  range.addEventListener("pointercancel", release);
+
+  ctx.sub("audio", (a) => {
+    const off = a?.volume === null || a?.volume === undefined;
+    root.classList.toggle("muted", a?.muted === true);
+    mute.btn.disabled = range.disabled = off;
+    setIcon(mute.svg, a?.muted ? "volumeOff" : "volume");
+    mute.btn.setAttribute("aria-label", a?.muted ? "Unmute speakers" : "Mute speakers");
+    if (off) return setText(value, "—");
+    if (dragging || Date.now() < holdUntil) return;
+    sent = a!.volume!;
+    range.value = String(sent);
+    show(sent);
+  });
+  return root;
+}
+
 export function mediaWidget(def: Def<"media">, ctx: WidgetContext): HTMLElement {
   const root = tile(def, "media");
-  const label = el("div", "label", def.title ?? "Now playing");
+  const cover = el("img", "cover");
+  cover.alt = "";
+  const blank = el("div", "cover blank", icon("music"));
+  const app = el("div", "app");
   const title = el("div", "title", "Nothing playing");
   const artist = el("div", "artist");
   const prev = iconButton("previous", "Previous");
-  const play = iconButton("play", "Play or pause", "play");
+  const play = iconButton("play", "Play", "play");
   const next = iconButton("next", "Next");
-  root.append(label, el("div", "main", el("div", "track", title, artist), el("div", "controls", prev.btn, play.btn, next.btn)));
+  root.append(
+    el("div", "now", cover, blank, el("div", "track", app, title, artist)),
+    el("div", "controls", prev.btn, play.btn, next.btn, volumeFader(ctx)),
+  );
 
   pressable(prev.btn, { onPress: () => ctx.run("media.previous") });
   pressable(play.btn, { onPress: () => ctx.run("media.playpause") });
   pressable(next.btn, { onPress: () => ctx.run("media.next") });
 
+  ctx.sub("art", (art) => {
+    if (art) cover.src = art;
+    cover.hidden = !art;
+    blank.hidden = !!art;
+  });
   ctx.sub("media", (m) => {
-    if (!m) {
-      setText(label, def.title ?? "Now playing");
-      setText(title, "Nothing playing");
-      setText(artist, "");
-      setIcon(play.svg, "play");
-      return;
-    }
-    setText(label, [m.app, m.status === "playing" ? "Playing" : m.status === "paused" ? "Paused" : ""].filter(Boolean).join(" · "));
-    setText(title, m.title || "Unknown title");
-    setText(artist, m.artist);
-    setIcon(play.svg, m.status === "playing" ? "pause" : "play");
+    const playing = m?.status === "playing";
+    root.classList.toggle("idle", !m);
+    setText(app, m?.app ?? "");
+    setText(title, m ? m.title || "Unknown title" : "Nothing playing");
+    setText(artist, m ? m.artist : "Play something on your PC");
+    setIcon(play.svg, playing ? "pause" : "play");
+    play.btn.setAttribute("aria-label", playing ? "Pause" : "Play");
   });
   return root;
 }
 
-const SEND_EVERY_MS = 120;
-
 export function volumeWidget(def: Def<"volume">, ctx: WidgetContext): HTMLElement {
   const root = tile(def, "volume");
-  const mute = iconButton("volume", "Mute speakers");
-  const mic = iconButton("mic", "Mute microphone");
-  const down = iconButton("minus", "Volume down");
-  const up = iconButton("plus", "Volume up");
-  const fill = el("div", "fill");
-  const pct = el("div", "pct", "—");
-  const slider = el("div", "slider", fill, pct);
-  root.append(
-    el("div", "head", el("div", "label", def.title ?? "Volume"), mute.btn, mic.btn),
-    el("div", "main", down.btn, slider, up.btn),
-  );
-
-  pressable(mute.btn, { onPress: () => ctx.run("volume.toggleMute") });
-  pressable(mic.btn, { onPress: () => ctx.run("mic.toggle") });
-  pressable(down.btn, { onPress: () => ctx.run("volume.down") });
-  pressable(up.btn, { onPress: () => ctx.run("volume.up") });
-
-  let dragging = false;
-  let holdUntil = 0; // ignore echoes from the PC just after a drag
-  let lastSent = 0;
-  let pendingLevel: number | null = null;
-  let sendTimer: number | undefined;
-
-  const render = (level: number | null) => {
-    fill.style.width = `${level ?? 0}%`;
-    setText(pct, level === null ? "—" : `${level}%`);
-  };
-
-  const send = (level: number) => {
-    pendingLevel = level;
-    const wait = Math.max(0, lastSent + SEND_EVERY_MS - Date.now());
-    clearTimeout(sendTimer);
-    sendTimer = window.setTimeout(() => {
-      if (pendingLevel === null) return;
-      lastSent = Date.now();
-      void ctx.run("volume.set", { level: pendingLevel });
-      pendingLevel = null;
-    }, wait);
-  };
-
-  const levelAt = (e: PointerEvent) => {
-    const rect = slider.getBoundingClientRect();
-    return Math.round(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * 100);
-  };
-
-  slider.addEventListener("pointerdown", (e) => {
-    dragging = true;
-    slider.classList.add("dragging");
-    slider.setPointerCapture(e.pointerId);
-    const level = levelAt(e);
-    render(level);
-    send(level);
-  });
-  slider.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    const level = levelAt(e);
-    render(level);
-    send(level);
-  });
-  const stop = () => {
-    if (!dragging) return;
-    dragging = false;
-    slider.classList.remove("dragging");
-    holdUntil = Date.now() + 900;
-  };
-  slider.addEventListener("pointerup", stop);
-  slider.addEventListener("pointercancel", stop);
-
+  const mic = el("button", "key key-mic", icon("mic"), el("span", "lbl", "Mic"));
+  mic.type = "button";
+  const svg = mic.querySelector("svg")!;
+  pressable(mic, { onPress: () => ctx.run("mic.toggle") });
+  root.append(el("div", "label", def.title ?? "PC volume"), volumeFader(ctx), mic);
   ctx.sub("audio", (a) => {
-    root.classList.toggle("muted", a?.muted === true);
-    mute.btn.classList.toggle("on", a?.muted === true);
-    setIcon(mute.svg, a?.muted ? "volumeOff" : "volume");
-    mic.btn.classList.toggle("on", a?.micMuted === true);
-    setIcon(mic.svg, a?.micMuted ? "micOff" : "mic");
-    mic.btn.disabled = a?.micMuted === null || a === undefined || a === null;
-    if (!dragging && Date.now() > holdUntil) render(a?.volume ?? null);
+    const muted = a?.micMuted === true;
+    mic.disabled = a?.micMuted === null || !a;
+    mic.classList.toggle("muted", muted);
+    mic.setAttribute("aria-pressed", String(muted));
+    setIcon(svg, muted ? "micOff" : "mic");
+    setText(mic.querySelector(".lbl")!, muted ? "PC mic is off" : "PC mic is on");
   });
   return root;
 }

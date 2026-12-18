@@ -23,6 +23,10 @@ export interface Platform {
   mic(command: MicCommand): Promise<void>;
   /** Locks, sleeps, shuts down... right now. The countdown before shutting down lives in PowerControl. */
   power(command: Exclude<PowerCommand, "cancel">): Promise<void>;
+  /** Puts text on the PC's clipboard. */
+  copyText(text: string): Promise<void>;
+  /** The cover of what is playing, as a data: URL, or null. */
+  artwork(): Promise<string | null>;
   /** Media, audio, network counters and battery in one call, or null if unsupported. */
   snapshot(): Promise<HostSnapshot | null>;
 }

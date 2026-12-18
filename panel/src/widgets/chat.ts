@@ -12,7 +12,7 @@ const STATUS_WORD: Record<ChatSource["status"], string> = {
   waiting: "not live",
   error: "problem",
 };
-const ROLE_TAG: Record<NonNullable<ChatMessage["role"]>, string> = { owner: "HOST", mod: "MOD", vip: "VIP", member: "SUB" };
+const ROLE_TAG: Record<NonNullable<ChatMessage["role"]>, string> = { owner: "You", mod: "Mod", vip: "VIP", member: "Sub" };
 
 /** YouTube has no name colours; give each viewer a steady one from a palette that reads on black. */
 const PALETTE = ["#7cc4ff", "#ffb86b", "#9be38b", "#f59ae6", "#ffd866", "#8be9fd", "#c3a6ff", "#ff9e9e"];
@@ -37,8 +37,8 @@ export function readableColor(hex: string | null, name: string): string {
 function messageNode(m: ChatMessage): HTMLElement {
   const li = el("li", `c-msg ${m.platform}${m.kind === "event" ? " event" : ""}${m.mention ? " mention" : ""}${m.paid ? " paid" : ""}${m.first ? " first" : ""}`);
   li.append(el("span", "sr-only", `${PLATFORM[m.platform]}: `));
-  if (m.first) li.append(el("span", "c-tag first", "FIRST"));
-  if (m.role) li.append(el("span", `c-tag ${m.role}`, m.role === "member" && m.platform === "youtube" ? "MEMBER" : ROLE_TAG[m.role]));
+  if (m.first) li.append(el("span", "c-tag first", "First time"));
+  if (m.role) li.append(el("span", `c-tag ${m.role}`, m.role === "member" && m.platform === "youtube" ? "Member" : ROLE_TAG[m.role]));
   if (m.kind === "event") {
     li.append(el("span", "c-text", m.text));
     return li;
@@ -53,7 +53,7 @@ function messageNode(m: ChatMessage): HTMLElement {
 
 function sourcePill(s: ChatSource): HTMLElement {
   const word = STATUS_WORD[s.status];
-  const pill = el("span", "c-src", el("span", "c-dot"), PLATFORM[s.platform], word ? el("span", "c-state", ` · ${word}`) : null);
+  const pill = el("span", "c-src", el("span", "c-dot"), PLATFORM[s.platform], word ? el("span", "c-state", ` ${word}`) : null);
   pill.dataset.platform = s.platform;
   pill.dataset.status = s.status;
   pill.title = s.detail ?? `${PLATFORM[s.platform]} ${s.channel}`;

@@ -66,6 +66,14 @@ export class LinuxPlatform implements Platform {
     throw new UnsupportedError("Power control", this.name);
   }
 
+  async copyText(_text: string): Promise<void> {
+    throw new UnsupportedError("Copying to the clipboard", this.name);
+  }
+
+  async artwork(): Promise<string | null> {
+    return null;
+  }
+
   async snapshot(): Promise<HostSnapshot | null> {
     let netBytes: HostSnapshot["netBytes"] = null;
     try {

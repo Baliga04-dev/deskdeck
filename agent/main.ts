@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import { toPanelLayout, type Deck } from "../shared/deck.ts";
 import { ActionRegistry } from "./actions.ts";
 import { panelFingerprint, watchPanel } from "./build.ts";
-import { DECK_PATH, ROOT, loadDeck, loadSecrets, newToken, saveSecrets, watchDeck } from "./config.ts";
+import { CONFIG_DIR, DECK_PATH, ROOT, loadDeck, loadSecrets, newToken, saveSecrets, watchDeck } from "./config.ts";
 import { Hub } from "./hub.ts";
 import { createLogger, setQuiet } from "./log.ts";
 import { lanAddresses, pairPageHtml, pairUrl, terminalQr } from "./pairing.ts";
@@ -18,17 +18,22 @@ import type { Platform } from "./platform/types.ts";
 import { WindowsPlatform } from "./platform/windows.ts";
 import { DemoChatFeed } from "./chat/demo.ts";
 import { ChatProvider } from "./providers/chat.ts";
-import { DemoWorld } from "./providers/demo.ts";
+import { DEMO_CS2_TOKEN, DemoWorld } from "./providers/demo.ts";
 import { GpuProvider } from "./providers/gpu.ts";
 import { findObs, obsOfflineHint } from "./obs/local.ts";
 import { PowerControl } from "./power.ts";
 import { HostProvider } from "./providers/host.ts";
 import { ObsProvider, type ObsControl } from "./providers/obs.ts";
+import { ShowProvider, type ObsLink } from "./providers/show.ts";
 import type { Provider } from "./providers/provider.ts";
 import { SystemProvider } from "./providers/system.ts";
 import { TigaProvider } from "./providers/tiga.ts";
 import { PairedTiga, TigaClient } from "./tiga/client.ts";
 import { DemoTigaBackend } from "./tiga/demo.ts";
+import { findCs2Cfg, isLinked, linkCs2 } from "./show/cs2.ts";
+import { StreamKit } from "./show/kit.ts";
+import { LocalStore } from "./show/local.ts";
+import { OverlayFeed } from "./show/overlay.ts";
 import { createServer } from "./server.ts";
 import { StateStore } from "./state.ts";
 
@@ -61,6 +66,7 @@ const port = flags.port ? Number(flags.port) : deck.server.port;
 const store = new StateStore();
 let platform: Platform;
 let obsControl: ObsControl | null = null;
+let obsLink: ObsLink | null = null;
 let tiga: TigaProvider | null = null;
 const providers: Provider[] = [];
 
@@ -68,6 +74,7 @@ if (flags.demo) {
   const world = new DemoWorld(store);
   platform = world;
   obsControl = world;
+  obsLink = world;
   providers.push(world);
   if (deck.tiga.enabled) tiga = new TigaProvider(store, new DemoTigaBackend());
 } else {
@@ -99,6 +106,7 @@ if (flags.demo) {
         : null,
     );
     obsControl = obs;
+    obsLink = obs;
     providers.push(obs);
   }
   if (deck.tiga.enabled) {
@@ -118,11 +126,48 @@ const chat = flags.demo
   : new ChatProvider(store, () => deck.chat);
 providers.push(chat);
 
+// What viewers see. Demo mode keeps its choices in memory and has no CS2 to link.
+const local = new LocalStore(flags.demo ? null : join(CONFIG_DIR, "local.json"));
+const kit = new StreamKit({ store, local, platform, path: join(CONFIG_DIR, "stream.jsonc") });
+kit.watch();
+const picturesDir = join(ROOT, "media", "brb");
+let show: ShowProvider | null = null;
+if (obsLink && deck.show.enabled) {
+  const cfgDir = flags.demo || process.platform !== "win32" ? null : findCs2Cfg();
+  show = new ShowProvider({
+    store,
+    obs: obsLink,
+    local,
+    deck: () => deck,
+    overlayUrl: (page) => `http://127.0.0.1:${port}/overlay.html?screen=${page}`,
+    picturesDir,
+    openFolder: (path) => platform.openUrl(path),
+    cs2: flags.demo
+      ? { linked: () => true, link: () => ({ linked: true, changed: false }), token: DEMO_CS2_TOKEN }
+      : { linked: () => isLinked(cfgDir, port, secrets.cs2Token), link: () => linkCs2(cfgDir, port, secrets.cs2Token), token: secrets.cs2Token },
+    title: () => kit.title,
+  });
+  providers.push(show);
+  if (flags.demo) (obsLink as DemoWorld).playCs2((body) => void show!.receiveCs2(body));
+}
+const overlay = show ? new OverlayFeed(() => show!.overlay(), picturesDir) : null;
+show?.onOverlay(() => overlay!.push());
+kit.onChange(() => overlay?.push());
+
 const power = new PowerControl(store, () => platform, () => deck.power.graceSeconds);
-const actions = new ActionRegistry({ platform, obs: obsControl, power, tiga, deck: () => deck });
+const actions = new ActionRegistry({ platform, obs: obsControl, power, tiga, show, kit, deck: () => deck });
 
 let active = false;
 let idleTimer: NodeJS.Timeout | null = null;
+
+/** Pauses once nobody is looking, unless a stream or recording is running: Auto must keep following the game. */
+function goIdle(): void {
+  idleTimer = null;
+  if (hub.clientCount > 0) return;
+  const obs = store.get("obs");
+  if (obs?.streaming || obs?.recording) idleTimer = setTimeout(goIdle, IDLE_GRACE_MS);
+  else setActive(false);
+}
 
 function setActive(next: boolean): void {
   if (next === active) return;
@@ -132,7 +177,7 @@ function setActive(next: boolean): void {
     platform.start();
     for (const p of providers) p.start();
   } else {
-    log.info("no phones connected: pausing live data");
+    log.info("no phones connected and not live: pausing live data");
     for (const p of providers) p.stop();
     platform.stop();
   }
@@ -153,7 +198,7 @@ const hub = new Hub({
     idleTimer = null;
     if (count > 0) setActive(true);
     // A short grace period so a page reload or Wi-Fi blip does not restart everything.
-    else idleTimer = setTimeout(() => setActive(false), IDLE_GRACE_MS);
+    else idleTimer = setTimeout(goIdle, IDLE_GRACE_MS);
   },
 });
 
@@ -175,6 +220,8 @@ const server = createServer({
     hub.disconnectAll("pairing reset");
     log.info("pairing reset: every phone must scan the new QR code");
   },
+  overlay,
+  cs2: show ? (body) => show!.receiveCs2(body) : null,
 });
 
 watchDeck(DECK_PATH, (result) => {
@@ -187,9 +234,9 @@ watchDeck(DECK_PATH, (result) => {
   hub.pushLayout(toPanelLayout(deck));
   chat.reconfigure();
   log.info(`deck.jsonc reloaded (${deck.pages.length} pages, ${Object.keys(deck.actions).length} actions)`);
-  const restartOnly = (d: Deck) => JSON.stringify([d.server, d.obs.enabled, d.gpu, d.tiga.enabled]);
+  const restartOnly = (d: Deck) => JSON.stringify([d.server, d.obs.enabled, d.gpu, d.tiga.enabled, d.show.enabled]);
   if (restartOnly(before) !== restartOnly(deck)) {
-    log.warn("server / obs.enabled / gpu / tiga.enabled changes apply after restarting the agent");
+    log.warn("server / obs.enabled / gpu / tiga.enabled / show.enabled changes apply after restarting the agent");
   }
 });
 
@@ -223,6 +270,7 @@ function shutdown(): void {
   power.dispose();
   setActive(false);
   hub.close();
+  overlay?.close();
   server.close();
   setTimeout(() => process.exit(0), 300).unref();
 }

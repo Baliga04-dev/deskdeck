@@ -1,0 +1,159 @@
+// Counter-Strike 2's Game State Integration: the game POSTs what is happening to a local address, which
+// is Valve's official way to read it (nothing touches the game itself). A small settings file in CS2's cfg
+// folder turns it on; CS2 reads that file when it starts.
+
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { win32 } from "node:path";
+import type { Cs2State } from "../../shared/protocol.ts";
+import { tokensMatch } from "../hub.ts";
+
+/** CS2 sends a heartbeat every 10 s; silence for this long means it was closed. */
+export const CS2_TIMEOUT_MS = 30_000;
+export const CFG_NAME = "gamestate_integration_deskdeck.cfg";
+const CFG_FOLDER = ["steamapps", "common", "Counter-Strike Global Offensive", "game", "csgo", "cfg"];
+
+export const CS2_OFF: Cs2State = { status: "off", linked: false, map: null, mode: null, score: null, stats: null };
+
+export function cfgText(port: number, token: string): string {
+  return `"DeskDeck"
+{
+  "uri"       "http://127.0.0.1:${port}/cs2"
+  "timeout"   "2.0"
+  "buffer"    "0.1"
+  "throttle"  "0.5"
+  "heartbeat" "10.0"
+  "auth"
+  {
+    "token" "${token}"
+  }
+  "data"
+  {
+    "provider"           "1"
+    "map"                "1"
+    "round"              "1"
+    "player_id"          "1"
+    "player_state"       "1"
+    "player_match_stats" "1"
+  }
+}
+`;
+}
+
+export interface Files {
+  exists(path: string): boolean;
+  read(path: string): string;
+  write(path: string, text: string): void;
+}
+
+const disk: Files = { exists: existsSync, read: (p) => readFileSync(p, "utf8"), write: (p, t) => writeFileSync(p, t) };
+
+/** Steam's library folders, from its libraryfolders.vdf (games can live on any drive). */
+export function parseLibraryFolders(vdf: string): string[] {
+  return [...vdf.matchAll(/"path"\s+"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!.replace(/\\\\/g, "\\"));
+}
+
+/** CS2's cfg folder, or null when the game isn't installed. */
+export function findCs2Cfg(env: Record<string, string | undefined> = process.env, files: Files = disk): string | null {
+  const steam = win32.join(env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Steam");
+  const vdf = win32.join(steam, "steamapps", "libraryfolders.vdf");
+  const libraries = [steam];
+  try {
+    if (files.exists(vdf)) libraries.push(...parseLibraryFolders(files.read(vdf)));
+  } catch {
+    // the default library is still worth a try
+  }
+  return libraries.map((dir) => win32.join(dir, ...CFG_FOLDER)).find((dir) => files.exists(dir)) ?? null;
+}
+
+/** Writes the settings file when it is missing or out of date. Returns whether CS2 is linked. */
+export function linkCs2(cfgDir: string | null, port: number, token: string, files: Files = disk): { linked: boolean; changed: boolean } {
+  if (!cfgDir) return { linked: false, changed: false };
+  const path = win32.join(cfgDir, CFG_NAME);
+  const text = cfgText(port, token);
+  if (files.exists(path) && files.read(path) === text) return { linked: true, changed: false };
+  files.write(path, text);
+  return { linked: true, changed: true };
+}
+
+export function isLinked(cfgDir: string | null, port: number, token: string, files: Files = disk): boolean {
+  if (!cfgDir) return false;
+  const path = win32.join(cfgDir, CFG_NAME);
+  try {
+    return files.exists(path) && files.read(path) === cfgText(port, token);
+  } catch {
+    return false;
+  }
+}
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** "de_mirage" → "Mirage", "workshop/123/de_thing" → "Thing". */
+export function mapName(raw: string): string {
+  const base = raw.split("/").pop()!.replace(/^(de|cs|ar|gd|dz)_/, "").replace(/_/g, " ").trim();
+  return base.charAt(0).toUpperCase() + base.slice(1, 40);
+}
+
+const MODES: Record<string, string> = {
+  competitive: "Competitive",
+  premier: "Premier",
+  casual: "Casual",
+  deathmatch: "Deathmatch",
+  scrimcomp2v2: "Wingman",
+  gungameprogressive: "Arms Race",
+  gungametrbomb: "Demolition",
+};
+
+/** Reads one GSI message. Returns null when it doesn't carry our token. */
+export function parseGsi(body: unknown, token: string): Omit<Cs2State, "linked"> | null {
+  const root = obj(body);
+  const given = obj(root.auth).token;
+  if (typeof given !== "string" || !tokensMatch(given, token)) return null;
+
+  const map = obj(root.map);
+  const name = typeof map.name === "string" ? map.name : "";
+  // A map means a match. Player activity is no guide: opening the menu mid-round reports "menu" too.
+  if (!name) return { status: "menu", map: null, mode: null, score: null, stats: null };
+
+  const player = obj(root.player);
+  const mine = obj(root.provider).steamid !== undefined && player.steamid === obj(root.provider).steamid;
+  const ct = num(obj(map.team_ct).score);
+  const t = num(obj(map.team_t).score);
+  const onT = player.team === "T";
+  const stats = obj(player.match_stats);
+  const kills = num(stats.kills);
+  return {
+    status: "match",
+    map: mapName(name),
+    mode: typeof map.mode === "string" ? (MODES[map.mode] ?? null) : null,
+    score: ct === null || t === null ? null : onT ? { us: t, them: ct } : { us: ct, them: t },
+    // While dead, CS2 reports whoever you are watching: only your own numbers count.
+    stats: mine && kills !== null ? { kills, deaths: num(stats.deaths) ?? 0, assists: num(stats.assists) ?? 0 } : null,
+  };
+}
+
+/** Holds the latest game state and notices when CS2 goes quiet. */
+export class Cs2Link {
+  #state: Omit<Cs2State, "linked"> = CS2_OFF;
+  #heardAt = 0;
+  #now: () => number;
+
+  constructor(now: () => number = Date.now) {
+    this.#now = now;
+  }
+
+  receive(body: unknown, token: string): boolean {
+    const next = parseGsi(body, token);
+    if (!next) return false;
+    // Keep your own last numbers while you watch a teammate.
+    if (next.status === "match" && this.#state.status === "match" && next.map === this.#state.map) next.stats ??= this.#state.stats;
+    this.#state = next;
+    this.#heardAt = this.#now();
+    return true;
+  }
+
+  get current(): Omit<Cs2State, "linked"> {
+    return this.#now() - this.#heardAt > CS2_TIMEOUT_MS ? CS2_OFF : this.#state;
+  }
+}

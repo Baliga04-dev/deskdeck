@@ -1,13 +1,15 @@
 {
   "name": "deskdeck",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Turn your phone into a desk panel, stream deck (OBS, Twitch + YouTube chat) and Tiga remote for your Windows PC.",
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "build": "esbuild panel/src/main.ts --bundle --format=esm --target=chrome90,safari15 --sourcemap --minify --outfile=panel/static/app.js",
-    "dev:panel": "esbuild panel/src/main.ts --bundle --format=esm --target=chrome90,safari15 --sourcemap --outfile=panel/static/app.js --watch",
+    "build": "esbuild app=panel/src/main.ts overlay=panel/src/overlay.ts --bundle --format=esm --target=chrome90,safari15 --sourcemap --minify --outdir=panel/static",
+    "dev:panel": "esbuild app=panel/src/main.ts overlay=panel/src/overlay.ts --bundle --format=esm --target=chrome90,safari15 --sourcemap --outdir=panel/static --watch",
     "start": "npm run build && node agent/main.ts",
     "demo": "npm run build && node agent/main.ts --demo",
     "win": "npm run build && bash scripts/win.sh",

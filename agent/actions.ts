@@ -9,7 +9,9 @@ import { parseCombo } from "./platform/keys.ts";
 import type { Platform } from "./platform/types.ts";
 import type { PowerControl } from "./power.ts";
 import type { ObsControl } from "./providers/obs.ts";
+import type { ShowControl } from "./providers/show.ts";
 import type { TigaControl } from "./providers/tiga.ts";
+import type { KitControl } from "./show/kit.ts";
 
 const log = createLogger("action");
 const MAX_SEQUENCE_DEPTH = 4;
@@ -19,6 +21,8 @@ export interface ActionContext {
   obs: ObsControl | null;
   power: Pick<PowerControl, "run">;
   tiga: TigaControl | null;
+  show?: ShowControl | null;
+  kit?: KitControl | null;
   deck: () => Deck;
 }
 
@@ -45,7 +49,8 @@ export class ActionRegistry {
     const def = this.resolve(name, args);
     // What someone asks Tiga stays out of the log; Tiga keeps its own history.
     const shown = def.type === "tiga" && def.command === "ask" ? "" : Object.keys(args).length ? " " + JSON.stringify(args) : "";
-    log.info(`${name}${shown}`);
+    // Sent every few seconds while a phone looks at the preview: not worth a log line.
+    if (name !== "show.watch") log.info(`${name}${shown}`);
     await this.#execute(def, depth);
   }
 
@@ -72,6 +77,12 @@ export class ActionRegistry {
       case "tiga":
         if (!tiga) throw new Error('Tiga is turned off ("tiga.enabled" in deck.jsonc)');
         return tiga.run(def);
+      case "show":
+        if (!this.#ctx.show) throw new Error('Stream scenes are turned off ("show.enabled" and "obs.enabled" in deck.jsonc)');
+        return this.#ctx.show.run(def);
+      case "kit":
+        if (!this.#ctx.kit) throw new Error("There are no stream details on this PC (config/stream.jsonc)");
+        return this.#ctx.kit.run(def);
       case "sequence":
         if (depth >= MAX_SEQUENCE_DEPTH) throw new Error("sequences are nested too deeply");
         for (const [i, step] of def.steps.entries()) {

@@ -3,12 +3,23 @@
 import type { ObsCommand } from "../../shared/deck.ts";
 import type { ObsState } from "../../shared/protocol.ts";
 import { createLogger, errorMessage } from "../log.ts";
-import { EVENTS_GENERAL, EVENTS_INPUTS, EVENTS_OUTPUTS, EVENTS_SCENES, ObsClient } from "../obs/client.ts";
+import {
+  EVENTS_GENERAL,
+  EVENTS_INPUTS,
+  EVENTS_ITEM_TRANSFORMS,
+  EVENTS_OUTPUTS,
+  EVENTS_SCENES,
+  EVENTS_SCENE_ITEMS,
+  ObsClient,
+  type ObsCall,
+} from "../obs/client.ts";
 import { assessHealth, dbToFader, faderToDb, trimSamples, type HealthSample } from "../obs/health.ts";
 import type { StateStore } from "../state.ts";
 import type { Provider } from "./provider.ts";
+import type { ObsLink, ObsListener } from "./show.ts";
 
 const log = createLogger("obs");
+const EVENTS = EVENTS_GENERAL | EVENTS_SCENES | EVENTS_INPUTS | EVENTS_OUTPUTS | EVENTS_SCENE_ITEMS | EVENTS_ITEM_TRANSFORMS;
 const RECONNECT_MS = 3000;
 const STATUS_POLL_MS = 2000;
 /** How long OBS gets to report that a stream is starting before DeskDeck says it didn't. */
@@ -99,12 +110,13 @@ export interface ObsSettings {
   canLaunch?: boolean;
 }
 
-export class ObsProvider implements Provider, ObsControl {
+export class ObsProvider implements Provider, ObsControl, ObsLink {
   readonly name = "obs";
   #store: StateStore;
   #settings: () => ObsSettings;
   #launch: (() => Promise<void>) | null;
   #client = new ObsClient();
+  #listeners: ObsListener[] = [];
   #state: ObsState = { ...OFFLINE_OBS };
   #running = false;
   #reconnect: NodeJS.Timeout | null = null;
@@ -121,11 +133,15 @@ export class ObsProvider implements Provider, ObsControl {
     this.#store = store;
     this.#settings = settings;
     this.#launch = launch;
-    this.#client.on("event", (type, data) => this.#onEvent(type, data));
+    this.#client.on("event", (type, data) => {
+      this.#onEvent(type, data);
+      for (const l of this.#listeners) l.event(type, data);
+    });
     this.#client.on("close", (reason) => {
       this.#endStartWatch(null);
       log.info(`disconnected: ${reason}`);
       this.#publish({ ...OFFLINE_OBS, error: reason });
+      for (const l of this.#listeners) l.gone();
       this.#stopPolling();
       this.#scheduleReconnect();
     });
@@ -144,6 +160,18 @@ export class ObsProvider implements Provider, ObsControl {
     this.#stopPolling();
     this.#endStartWatch(null);
     this.#client.close();
+  }
+
+  // ---- ObsLink: what the show (scenes, camera, Auto) needs from OBS ----
+
+  get connected(): boolean {
+    return this.#client.connected;
+  }
+
+  readonly call: ObsCall = (requestType, requestData) => this.#client.call(requestType, requestData);
+
+  listen(listener: ObsListener): void {
+    this.#listeners.push(listener);
   }
 
   status(): string {
@@ -188,7 +216,13 @@ export class ObsProvider implements Provider, ObsControl {
         await c.call("ToggleReplayBuffer");
         break;
       case "saveReplay":
-        if (!this.#state.replayBuffer) throw new Error("Replay buffer is off: start it in OBS first");
+        if (this.#state.replayBuffer === null) {
+          throw new Error("OBS can't clip yet. Close and reopen OBS once; if it still can't, turn on Settings → Output → Replay Buffer");
+        }
+        if (!this.#state.replayBuffer) {
+          await c.call("StartReplayBuffer");
+          throw new Error("Clips were off. They're on now: tap again after the next good moment");
+        }
         await c.call("SaveReplayBuffer");
         break;
       case "setScene":
@@ -227,10 +261,11 @@ export class ObsProvider implements Provider, ObsControl {
     if (!this.#running) return;
     const { url, password, offlineHint, canLaunch } = this.#settings();
     try {
-      await this.#client.connect(url, password, EVENTS_GENERAL | EVENTS_SCENES | EVENTS_INPUTS | EVENTS_OUTPUTS);
+      await this.#client.connect(url, password, EVENTS);
       this.#lastLoggedError = "";
       log.info(`connected to ${url}`);
       await this.#refreshAll();
+      for (const l of this.#listeners) l.ready();
     } catch (err) {
       let message = errorMessage(err);
       if (offlineHint && message.startsWith("OBS is not running")) message = offlineHint;

@@ -1,0 +1,118 @@
+// Your stream details, written ahead of time. On the phone: Stream → Titles. Pick a set, tap a title, copy.
+// Save this file and the phone updates within a second. Why it says what it says: docs/research/cs2-streaming.md
+//
+//   rank     Fills in {rank}, e.g. "15K" for Premier or "Level 8" for FACEIT. Leave it "" and {rank} disappears.
+//   titles   100 characters at most (YouTube). The first 50 are what people see, so "CS2 LIVE" comes first.
+//   description   One line per entry. The first three hashtags show next to the title on YouTube.
+//   twitchTags    Up to 10, letters and digits only. The first five matter most.
+//
+// Viewers often ask for settings. Add a line like "Settings: 1280x960 stretched, 800 DPI, sens 1.1" if you like.
+{
+  "sets": [
+    {
+      "id": "premier",
+      "label": "Premier",
+      "rank": "",
+      "titles": [
+        "🔴 CS2 LIVE | Premier {rank} | One more win, then I sleep",
+        "🔴 CS2 LIVE India | Premier {rank} | Road to the next colour",
+        "🔴 CS2 LIVE | Premier {rank} with randoms, send help",
+        "CS2 LIVE | Premier {rank} | Hindi + English, come hang out",
+        "Counter-Strike 2 LIVE | Premier {rank} | No eco, only hope"
+      ],
+      "description": [
+        "Counter-Strike 2 live, playing Premier {rank}. I talk in Hindi and English, so write in whichever you like.",
+        "",
+        "Aaj Premier chalega. Chat mein aao, strat batao, ya bas baith ke dekho.",
+        "",
+        "I read chat between rounds. If I miss you in a clutch, ask again when the round ends.",
+        "Subscribe if you want to know when the next stream starts.",
+        "",
+        "Twitch: https://www.twitch.tv/pD0t4",
+        "YouTube: https://www.youtube.com/@pD0t4",
+        "",
+        "Chat rules",
+        "1. No hate, no slurs, no spam.",
+        "2. No stream sniping.",
+        "3. No links to cheats, boosting or skin gambling.",
+        "",
+        "#cs2 #cs2live #counterstrike2 #cs2premier #premier #cs2india #livestream #gaming #fps"
+      ],
+      "twitchTags": ["Hindi", "English", "CS2", "Premier", "India", "Ranked", "FPS", "CounterStrike2", "Competitive", "Chill"],
+      "youtubeTags": [
+        "cs2 live", "cs2", "counter strike 2", "cs2 gameplay", "cs2 premier", "cs2 premier live", "cs2 live india",
+        "cs2 hindi", "cs2 livestream", "counter strike 2 live", "counter strike", "gaming live", "cs2 ranked"
+      ]
+    },
+    {
+      "id": "faceit",
+      "label": "FACEIT",
+      "rank": "",
+      "titles": [
+        "🔴 CS2 LIVE | FACEIT {rank} | ELO up or ELO gone",
+        "🔴 CS2 FACEIT LIVE {rank} | Playing till the next level",
+        "🔴 CS2 LIVE India | FACEIT {rank} | Hard lobbies, loud comms",
+        "CS2 LIVE | FACEIT solo queue {rank} | Hindi + English",
+        "Counter-Strike 2 FACEIT LIVE {rank} | Five strangers, one plan"
+      ],
+      "description": [
+        "Counter-Strike 2 live on FACEIT {rank}. I talk in Hindi and English, so write in whichever you like.",
+        "",
+        "Aaj FACEIT chalega. ELO upar jaayega ya neeche, dono live dikhega.",
+        "",
+        "I read chat between rounds. If I miss you in a clutch, ask again when the round ends.",
+        "Subscribe if you want to know when the next stream starts.",
+        "",
+        "Twitch: https://www.twitch.tv/pD0t4",
+        "YouTube: https://www.youtube.com/@pD0t4",
+        "",
+        "Chat rules",
+        "1. No hate, no slurs, no spam.",
+        "2. No stream sniping.",
+        "3. No links to cheats, boosting or skin gambling.",
+        "",
+        "#cs2 #cs2live #faceit #counterstrike2 #cs2faceit #cs2india #livestream #gaming #fps"
+      ],
+      "twitchTags": ["Hindi", "English", "CS2", "FACEIT", "India", "Ranked", "FPS", "CounterStrike2", "Competitive", "SoloQueue"],
+      "youtubeTags": [
+        "cs2 live", "cs2 faceit", "cs2", "faceit live", "counter strike 2", "cs2 gameplay", "cs2 faceit live", "cs2 live india",
+        "cs2 hindi", "faceit cs2", "cs2 livestream", "counter strike", "gaming live"
+      ]
+    },
+    {
+      "id": "friends",
+      "label": "With friends",
+      "rank": "",
+      "titles": [
+        "🔴 CS2 LIVE | Five friends, zero strats",
+        "🔴 CS2 LIVE with the squad | Nobody bought a kit",
+        "🔴 CS2 LIVE India | Competitive with friends | Hindi + English",
+        "CS2 LIVE | Squad night, bring snacks",
+        "Counter-Strike 2 LIVE with friends | Good vibes, bad smokes"
+      ],
+      "description": [
+        "Counter-Strike 2 live with friends: Competitive, Casual, whatever the squad feels like. We talk in Hindi and English.",
+        "",
+        "Aaj doston ke saath CS2. Jeetna zaroori nahi, bezzati pakki hai.",
+        "",
+        "I read chat between rounds. If I miss you in a clutch, ask again when the round ends.",
+        "Subscribe if you want to know when the next stream starts.",
+        "",
+        "Twitch: https://www.twitch.tv/pD0t4",
+        "YouTube: https://www.youtube.com/@pD0t4",
+        "",
+        "Chat rules",
+        "1. No hate, no slurs, no spam.",
+        "2. No stream sniping.",
+        "3. No links to cheats, boosting or skin gambling.",
+        "",
+        "#cs2 #cs2live #counterstrike2 #cs2india #cs2funny #livestream #gaminglive #gaming #fps"
+      ],
+      "twitchTags": ["Hindi", "English", "CS2", "WithFriends", "India", "Chill", "FPS", "CounterStrike2", "Funny", "Casual"],
+      "youtubeTags": [
+        "cs2 live", "cs2", "counter strike 2", "cs2 with friends", "cs2 funny", "cs2 gameplay", "cs2 live india", "cs2 hindi",
+        "cs2 moments", "cs2 livestream", "counter strike", "gaming live"
+      ]
+    }
+  ]
+}

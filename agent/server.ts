@@ -6,6 +6,7 @@ import { createServer as createHttpServer, type IncomingMessage, type Server, ty
 import { extname, join } from "node:path";
 import { WS_PATH } from "../shared/protocol.ts";
 import type { Hub } from "./hub.ts";
+import type { OverlayFeed } from "./show/overlay.ts";
 import { createLogger, errorMessage } from "./log.ts";
 
 const log = createLogger("http");
@@ -20,6 +21,7 @@ const MIME: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
 };
 
 const PANEL_CSP =
@@ -36,6 +38,28 @@ export interface ServerOptions {
   pairPage: () => Promise<string>;
   health: () => Record<string, unknown>;
   resetPairing: () => void;
+  /** Feeds the stream's own screens in OBS. */
+  overlay?: OverlayFeed | null;
+  /** A game state message from CS2. False when it doesn't carry our token. */
+  cs2?: ((body: unknown) => boolean) | null;
+}
+
+/** CS2's messages are a few KB; anything bigger isn't CS2. */
+const MAX_BODY_BYTES = 256 * 1024;
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return null;
+  }
 }
 
 export function isLoopback(req: IncomingMessage): boolean {
@@ -65,7 +89,7 @@ export function createServer(opts: ServerOptions): Server {
     try {
       const url = new URL(req.url ?? "/", "http://placeholder");
       const path = url.pathname;
-      const pcOnly = path === "/pair" || path === "/pair/reset" || path === "/health";
+      const pcOnly = path === "/pair" || path === "/pair/reset" || path === "/health" || path === "/cs2" || path.startsWith("/overlay/");
 
       if (pcOnly) {
         if (!isLoopback(req) || !isLocalHostHeader(req, opts.port())) {
@@ -83,6 +107,15 @@ export function createServer(opts: ServerOptions): Server {
           opts.resetPairing();
           res.writeHead(303, { Location: "/pair" });
           res.end();
+        } else if (path === "/cs2" && req.method === "POST") {
+          const ok = opts.cs2?.(await readJson(req)) ?? false;
+          send(res, ok ? 200 : 403, "", "text/plain; charset=utf-8");
+        } else if (path === "/overlay/events" && req.method === "GET" && opts.overlay) {
+          opts.overlay.open(res);
+        } else if (path.startsWith("/overlay/pictures/") && req.method === "GET" && opts.overlay) {
+          const picture = await opts.overlay.picture(decodeURIComponent(path.slice("/overlay/pictures/".length)));
+          if (picture) send(res, 200, picture.body, picture.type);
+          else send(res, 404, "Not found", "text/plain; charset=utf-8");
         } else if (path === "/health" && req.method === "GET") {
           send(res, 200, JSON.stringify(opts.health(), null, 2), MIME[".json"]!);
         } else {

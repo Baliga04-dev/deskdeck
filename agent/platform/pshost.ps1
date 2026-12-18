@@ -1,7 +1,8 @@
 # DeskDeck Windows helper.
 # Started once by the agent. Reads one JSON request per line on stdin and writes one JSON reply
 # per line on stdout:   {"id":1,"cmd":"snapshot"}  ->  {"id":1,"ok":true,"result":{...}}
-# Commands: snapshot, keys {vks:int[]}, volume {command,value}, mic {command}, power {command: lock|sleep|screenOff}
+# Commands: snapshot, keys {vks:int[]}, volume {command,value}, mic {command}, power {command: lock|sleep|screenOff},
+#           copy {b64: UTF-8 text in base64}, art
 
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -184,6 +185,7 @@ try {
     })[0]
   [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
   [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+  [void][Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
   $script:mediaManager = $null
 } catch {
   [Console]::Error.WriteLine("media session API unavailable: $($_.Exception.Message)")
@@ -220,6 +222,35 @@ function Get-Media {
   } catch {
     return $null
   }
+}
+
+# The cover of what is playing, as base64, or $null. Apps hand it out as a stream.
+function Get-Art {
+  try {
+    $manager = Get-MediaManager
+    if ($null -eq $manager) { return $null }
+    $session = $manager.GetCurrentSession()
+    if ($null -eq $session) { return $null }
+    $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+    if ($null -eq $props.Thumbnail) { return $null }
+    $stream = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+    $memory = New-Object System.IO.MemoryStream
+    try {
+      [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream).CopyTo($memory)
+      return [Convert]::ToBase64String($memory.ToArray())
+    } finally {
+      $memory.Dispose()
+      $stream.Dispose()
+    }
+  } catch {
+    return $null
+  }
+}
+
+function Set-ClipboardText($req) {
+  $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$req.b64))
+  # Another app may hold the clipboard for a moment: try for half a second.
+  [System.Windows.Forms.Clipboard]::SetDataObject($text, $true, 10, 50)
 }
 
 function Get-Battery {
@@ -302,6 +333,8 @@ while ($true) {
       'volume'   { Invoke-Volume $req.args }
       'mic'      { Invoke-Mic $req.args }
       'power'    { Invoke-Power $req.args }
+      'copy'     { Set-ClipboardText $req.args }
+      'art'      { $result = Get-Art }
       'ping'     { $result = 'pong' }
       default    { throw "unknown command '$($req.cmd)'" }
     }

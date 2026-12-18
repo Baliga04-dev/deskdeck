@@ -28,7 +28,7 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
   const go = el("button", "live-go", el("span", "hold-fill"), icon("broadcast"), goText, el("span", "hold-hint", "Hold"));
   go.type = "button";
 
-  const pill = el("span", "pill", "OFFLINE");
+  const pill = el("span", "pill", "Offline");
   const tc = el("span", "live-tc");
   const health = el("p", "live-health");
   const announce = el("span", "sr-only");
@@ -65,7 +65,7 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
     go.setAttribute("aria-label", live ? "End the stream (press and hold)" : "Go live (press and hold)");
 
     pill.classList.toggle("live", live);
-    setText(pill, !connected ? "OBS OFF" : !live ? "OFFLINE" : stream?.reconnecting ? "RECONNECTING" : "LIVE");
+    setText(pill, !connected ? "OBS off" : !live ? "Offline" : stream?.reconnecting ? "Reconnecting" : "Live");
     setText(tc, live ? stream?.timecode ?? "00:00:00" : "");
 
     // A failed go-live stays on the tile until the next try, so a glance shows you're not on air.
@@ -78,10 +78,10 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
     } else if (failed) {
       setText(health, `Not live: ${failed}`);
     } else if (!live) {
-      setText(health, o.scene ? `Ready · scene ${o.scene}` : "Ready");
+      setText(health, o.scene ? `Ready, ${o.scene} is up` : "Ready");
     } else if (stream) {
-      const facts = `${bitrate(stream.kbps)} · ${stream.droppedPct}% dropped`;
-      setText(health, stream.issue ? `${stream.issue} · ${facts}` : `Stable · ${facts}`);
+      const facts = `${bitrate(stream.kbps)}, ${stream.droppedPct}% dropped`;
+      setText(health, stream.issue ? `${stream.issue}. ${facts}` : `Stable, ${facts}`);
     }
     const issue = live && stream?.issue ? `Stream problem: ${stream.issue}` : failed ? `Couldn't go live: ${failed}` : null;
     if (issue !== lastIssue) {

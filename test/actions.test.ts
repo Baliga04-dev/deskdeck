@@ -23,6 +23,8 @@ function fakes() {
     volume: async (c, v) => void calls.push(`volume ${c}${v === undefined ? "" : " " + v}`),
     mic: async (c) => void calls.push(`mic ${c}`),
     power: async (c) => void calls.push(`platform-power ${c}`),
+    copyText: async (text) => void calls.push(`copy ${text}`),
+    artwork: async () => null,
     snapshot: async () => null,
   };
   const obs: ObsControl = { run: async (c, o) => void calls.push(`obs ${c}${o.scene ? " " + o.scene : ""}${o.input ? " " + o.input : ""}`) };

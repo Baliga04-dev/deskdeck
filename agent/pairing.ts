@@ -62,7 +62,7 @@ export async function pairPageHtml(token: string, port: number): Promise<string>
   );
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pair a phone · DeskDeck</title>
+<title>Pair a phone with DeskDeck</title>
 <style>
   :root { color-scheme: dark; font-family: system-ui, "Segoe UI", sans-serif; background: #0b0c0f; color: #e8eaf0; }
   body { max-width: 980px; margin: 40px auto; padding: 0 24px; }

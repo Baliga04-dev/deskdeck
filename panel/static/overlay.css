@@ -1,0 +1,332 @@
+/* The stream's own screens, shown by OBS's browser sources at canvas size. 1rem = 10px on a 1920 canvas,
+   so everything scales with it. They share the panel's typeface, and borrow CS2's words for the wait:
+   warmup, tactical timeout, GG. */
+
+@font-face {
+  font-family: "Saira";
+  src: url("/saira.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+}
+
+:root {
+  --ink: #f1f3f6;
+  --muted: #a3abb9;
+  --tone: #7fb4c9;
+  font-size: calc(100vw / 192);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink);
+  font-family: "Saira", "Segoe UI", sans-serif;
+  font-size: 2.8rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+#screen {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------- full screens ---------- */
+
+body[data-screen="starting"],
+body[data-screen="brb"],
+body[data-screen="ending"] {
+  background: #080b0f;
+}
+
+body[data-screen="brb"] {
+  --tone: #ffb224;
+}
+
+body[data-screen="ending"] {
+  --tone: #8ea3c4;
+}
+
+/* A smoke, going off slowly behind the words. Only transforms move, so it costs OBS next to nothing. */
+.smoke {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.smoke i {
+  position: absolute;
+  width: 120rem;
+  height: 90rem;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 26%, transparent), transparent);
+  animation: drift 46s ease-in-out infinite alternate;
+}
+
+.smoke i:nth-child(1) {
+  right: -30rem;
+  bottom: -45rem;
+}
+
+.smoke i:nth-child(2) {
+  right: 20rem;
+  bottom: -60rem;
+  animation-duration: 61s;
+  animation-direction: alternate-reverse;
+  opacity: 0.7;
+}
+
+.smoke i:nth-child(3) {
+  right: -50rem;
+  top: -40rem;
+  animation-duration: 74s;
+  opacity: 0.45;
+}
+
+@keyframes drift {
+  to {
+    transform: translate(-18rem, -10rem) scale(1.25);
+  }
+}
+
+.words {
+  position: absolute;
+  left: 12rem;
+  right: 12rem;
+  top: 11rem;
+  bottom: 11rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.words h1 {
+  font-size: 9rem;
+  font-weight: 600;
+  font-stretch: 112%;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.plain {
+  margin-top: 1.8rem;
+  font-size: 3.6rem;
+  color: var(--muted);
+}
+
+.clock {
+  margin-top: auto;
+  margin-left: -1.6rem;
+  font-size: 34rem;
+  font-weight: 200;
+  line-height: 0.82;
+  letter-spacing: -0.03em;
+  color: var(--tone);
+}
+
+.clock.done {
+  margin-left: 0;
+  font-size: 12rem;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.foot {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6rem;
+}
+
+.foot .tonight {
+  max-width: 100rem;
+  font-size: 3.8rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.links {
+  flex: none;
+  font-size: 2.8rem;
+  line-height: 1.5;
+  text-align: right;
+  color: var(--muted);
+}
+
+.links b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.gg {
+  margin: auto 0;
+  font-size: 46rem;
+  font-weight: 700;
+  font-stretch: 125%;
+  line-height: 0.8;
+  letter-spacing: -0.03em;
+  color: var(--tone);
+}
+
+/* ---------- BRB slides ---------- */
+
+.slides {
+  position: absolute;
+  left: 12rem;
+  right: 12rem;
+  top: 34rem;
+  bottom: 11rem;
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+.slide.on {
+  opacity: 1;
+}
+
+.slide h2 {
+  font-size: 3.2rem;
+  font-weight: 500;
+  color: var(--tone);
+}
+
+.slide p {
+  margin-top: 1rem;
+  max-width: 130rem;
+  font-size: 8rem;
+  font-weight: 300;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+}
+
+.slide .small {
+  font-size: 3.6rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.slide .score {
+  font-size: 24rem;
+  font-weight: 200;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+/* Your own pictures fill the screen; the words step back into a strip under them. */
+.slide.picture {
+  position: fixed;
+  inset: 0;
+  background: #080b0f;
+}
+
+.slide.picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+body.on-picture .words {
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: 0;
+  padding: 2.4rem 5rem;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 2.4rem;
+  background: rgb(8 11 15 / 0.82);
+  z-index: 2;
+}
+
+body.on-picture .words h1 {
+  font-size: 4.4rem;
+}
+
+body.on-picture .plain {
+  margin: 0;
+  font-size: 3rem;
+}
+
+/* ---------- camera ---------- */
+
+/* Like a player card on a match broadcast: the picture, then name and kills on a bar under it. */
+.frame {
+  position: absolute;
+  transition: left 0.35s ease, top 0.35s ease, width 0.35s ease, height 0.35s ease;
+  outline: 0.3rem solid rgb(8 11 15 / 0.9);
+}
+
+.frame .bar {
+  position: absolute;
+  left: -0.3rem;
+  right: -0.3rem;
+  top: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.6rem;
+  height: 4rem;
+  padding: 0 1.4rem;
+  background: rgb(8 11 15 / 0.9);
+  font-size: 2.3rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.frame .bar span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.frame .kd {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.tag {
+  position: absolute;
+  left: 7rem;
+  bottom: 7rem;
+  max-width: 110rem;
+  padding: 2.4rem 3.4rem 2.6rem;
+  background: rgb(8 11 15 / 0.84);
+}
+
+.tag h1 {
+  font-size: 5.6rem;
+  font-weight: 600;
+  font-stretch: 112%;
+  line-height: 1.05;
+}
+
+.tag p {
+  margin-top: 0.6rem;
+  font-size: 2.8rem;
+  color: var(--muted);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smoke i {
+    animation: none;
+  }
+}

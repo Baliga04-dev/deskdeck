@@ -1,6 +1,12 @@
 node_modules/
 panel/static/app.js
 panel/static/app.js.map
+panel/static/overlay.js
+panel/static/overlay.js.map
 config/secrets.json
+config/local.json
+# Your own BRB pictures stay on your PC.
+media/brb/*
+!media/brb/README.md
 *.log
 .DS_Store

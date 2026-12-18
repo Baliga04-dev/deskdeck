@@ -16,6 +16,12 @@ export const EVENTS_GENERAL = 1 << 0;
 export const EVENTS_SCENES = 1 << 2;
 export const EVENTS_INPUTS = 1 << 3;
 export const EVENTS_OUTPUTS = 1 << 6;
+export const EVENTS_SCENE_ITEMS = 1 << 7;
+/** Not in OBS's default set: only sent when asked for. */
+export const EVENTS_ITEM_TRANSFORMS = 1 << 19;
+
+/** One request to OBS. Scene code takes this rather than the client, so it can run against a stand-in. */
+export type ObsCall = <T = Record<string, unknown>>(requestType: string, requestData?: Record<string, unknown>) => Promise<T>;
 
 const CLOSE_REASONS: Record<number, string> = {
   4009: "OBS rejected the password: set obsPassword in config/secrets.json to the one in OBS → Tools → WebSocket Server Settings",

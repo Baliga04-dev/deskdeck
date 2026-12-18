@@ -24,7 +24,14 @@ travels over the wire, and what to revisit as it grows.
 | F14 | Twitch + YouTube chat in one read-only feed on the Stream page, no logins; mentions, first-timers, paid messages marked | 3 |
 | F15 | Starting / Live / BRB / Ending keys: scene + mic in one tap; mic key; faders with mute for OBS audio | 3 |
 | F16 | Stream health in words (network, encoder, GPU, reconnecting) next to the live timer | 3 |
-| F10 | Native Android wrapper (auto-start, keep awake) | 3 |
+| F17 | A home screen first (clock, now playing, four doors with one live fact each); each door opens a focused section with tabs and a Home button; Android's back gesture goes home | 4 |
+| F18 | The stream's scenes built in OBS from the phone, safely repeatable; CS2 captured by its window | 4 |
+| F19 | Auto: the camera big in the CS2 menu, the game with the camera in a corner during a match, from CS2's own game state; any shot key takes over | 4 |
+| F20 | Camera over the game in four spots clear of CS2's HUD, three sizes, on or off; 4:3 games kept in shape or stretched | 4 |
+| F21 | Starting, BRB and Ending screens served by DeskDeck into OBS; BRB turns the mic and camera off and runs a slideshow (match score, your pictures, links) | 4 |
+| F22 | Stream details written ahead of time (titles, description, Twitch and YouTube tags, three sets for CS2), copied to the PC's clipboard from the phone | 4 |
+| F23 | A small live picture of what viewers see, only while someone looks at it; album art with a matching glow on the home screen; a red (live) or amber (away) frame around the phone screen | 4 |
+| F10 | Native Android wrapper (auto-start, keep awake) | later |
 
 ### Non-functional
 
@@ -94,6 +101,35 @@ phone with Chrome or Samsung Internet; single user; home network; OBS Studio 28+
 3. **Layout.** `deck.jsonc` changes on disk → `config.ts` re-validates → on success the hub pushes
    `{type:"layout"}`; on failure the old layout stays and the error is logged.
 
+### The show (version 0.4)
+
+What viewers see is built from three inputs: the phone's keys, CS2's game state, and OBS. Everything stays on
+this PC; nothing new talks to the internet.
+
+```
+  phone ── show.* / kit.* actions ──▶ hub ──▶ ShowProvider ◀── CS2 ── POST /cs2 (loopback, token) ── cs2.exe
+                                               │   ▲                    Game State Integration file in
+                                               │   │ events             csgo/cfg, written by "Set up"
+                                   requests    ▼   │
+                                          OBS WebSocket ── scenes: Starting Soon, Live, Game, Camera, BRB, Ending
+                                               │
+                     browser sources load      ▼
+  OBS ── http://127.0.0.1:8765/overlay.html?screen=… ◀── GET /overlay/events (server-sent events, loopback)
+                                                          OverlayFeed ◀── ShowProvider.overlay() + StreamKit.title
+```
+
+- **ShowProvider** (`agent/providers/show.ts`) owns the `show` and `preview` topics. It switches scenes, mutes
+  and unmutes the mic around away screens, toggles and moves the camera, sets the game's fit, runs Auto every
+  500 ms, and builds the scenes on request.
+- **Director** (`agent/show/director.ts`) is the pure Auto rule: a function of (Auto on, current view, camera on,
+  CS2 status, time) that returns a view or nothing.
+- **Cs2Link** (`agent/show/cs2.ts`) parses CS2's messages and notices when the game goes quiet.
+- **Scene builder** (`agent/show/scenes.ts`) adds only what is missing and never touches a scene that holds a
+  source it didn't make.
+- **OverlayFeed** (`agent/show/overlay.ts`) pushes `OverlayData` to the stream screens when it changes.
+- **StreamKit** (`agent/show/kit.ts`) reads `config/stream.jsonc`, owns the `kit` topic, copies parts to the
+  clipboard through the PowerShell helper.
+
 ## 3. API contract (WebSocket, JSON text frames)
 
 Defined once in [`shared/protocol.ts`](../shared/protocol.ts) and imported by both sides.
@@ -104,14 +140,26 @@ Defined once in [`shared/protocol.ts`](../shared/protocol.ts) and imported by bo
 | PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth; `agent.build` fingerprints the panel files |
 | PC → phone | `layout {layout}` | After a `deck.jsonc` reload |
 | PC → phone | `build {build}` | The panel files changed (checked every 2 s, sent once they hold still); phones reload themselves |
-| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `tiga`, `chat` |
+| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `tiga`, `chat`, `show`, `preview`, `kit`, `art` |
 | phone → PC | `action {id, action, args?}` | `id` correlates the result |
 | PC → phone | `result {id, ok, error?}` | |
 | PC → phone | `error {code, message}` | `auth_failed`, `protocol`, `rate_limited`, `bad_message` |
 | both | `ping` / `pong` | Phone sends every 15 s; agent drops sessions silent for 45 s |
 
-HTTP: `GET /` panel files (no secrets in them). `GET /pair` shows a QR code and answers **only on
-loopback**, so only someone at the PC can see the token.
+HTTP: `GET /` panel files (no secrets in them). The routes below answer **only to the PC itself**: the
+connection must come from loopback *and* the `Host` header must be `127.0.0.1`, `localhost` or `[::1]` with
+DeskDeck's port (a DNS-rebinding page fails the second check).
+
+| Route | What |
+|-------|------|
+| `GET /pair` | QR code with the pairing link |
+| `POST /cs2` | CS2's game state. 200 when it carries the CS2 token, else 403. Bodies over 256 KB are dropped unread |
+| `GET /overlay/events` | Server-sent events: one `OverlayData` JSON per change, `retry: 2000`, a comment every 20 s |
+| `GET /overlay/pictures/<name>` | A BRB picture, only if `<name>` is in the folder's own listing |
+| `GET /health` | Provider status |
+
+`overlay.html`, `overlay.js`, `overlay.css` and `saira.woff2` are ordinary panel files: harmless without the
+event feed, which only the PC can read.
 
 ## 4. Data model
 
@@ -119,38 +167,46 @@ loopback**, so only someone at the PC can see the token.
 
 ```jsonc
 {
-  "server":  { "host": "0.0.0.0", "port": 8765 },
-  "obs":     { "enabled": true, "url": "ws://127.0.0.1:4455" },
-  "gpu":     { "enabled": true },
-  "system":  { "disks": ["C:\\"] },
-  "panel":   { "pixelShift": true, "dimAfterMinutes": 0, "clock24h": false },
-  "actions": {                                   // name → what the PC does
-    "youtube":  { "type": "url",    "url": "https://youtube.com" },
-    "steam":    { "type": "url",    "url": "steam://open/main" },
-    "taskmgr":  { "type": "keys",   "combo": "ctrl+shift+esc" },
-    "notepad":  { "type": "launch", "path": "notepad.exe", "args": [] }
-  },
+  "server": { "host": "0.0.0.0", "port": 8765 },
+  "chat":   { "twitch": "pD0t4", "youtube": "@pD0t4" },
+  "show":   { "name": "pD0t4", "mic": "Mic/Aux", "startMinutes": 5, "camera": "" },
+  "actions": { "cs2": { "type": "url", "url": "steam://rungameid/730" } },
   "pages": [
-    { "id": "desk", "title": "Desk", "columns": 6, "rows": 3,
-      "widgets": [
-        { "type": "clock",  "x": 1, "y": 1, "w": 2, "h": 1 },
-        { "type": "button", "x": 1, "y": 3, "label": "YouTube", "icon": "▶", "action": "youtube" },
-        { "type": "button", "x": 2, "y": 3, "label": "Go live", "action": "obs.toggleStream",
-          "hold": true, "activeWhen": "obs.streaming" }
-      ] }
+    // The first page is home when it has doors. A door opens a page; pages with the same group share tabs.
+    { "id": "home", "title": "Home", "columns": 4, "rows": 5, "widgets": [
+        { "type": "clock", "x": 1, "y": 1, "w": 2, "h": 3, "seconds": true },
+        { "type": "door", "x": 1, "y": 4, "h": 2, "page": "stream", "label": "Stream", "icon": "video", "fact": "stream" } ] },
+    { "id": "stream", "title": "On air", "group": "stream", "columns": 6, "rows": 4, "widgets": [
+        { "type": "show-preview", "x": 1, "y": 1, "w": 3, "h": 3 },
+        { "type": "show-keys", "x": 4, "y": 1, "w": 3, "h": 4 } ] }
   ]
 }
 ```
 
-Action types: `launch {path, args?}`, `url {url}`, `keys {combo}`, `media {command}`,
-`volume {command, step?}`, `obs {command, scene?, input?}`, `sequence {steps: [name...], delayMs?}`.
+Action types: `launch`, `url`, `keys`, `media`, `volume`, `mic`, `obs`, `show`, `kit`, `power`, `tiga`,
+`sequence`. Widget types and every field: [CONFIG.md](CONFIG.md).
 
-Widget types: `clock`, `cpu`, `ram`, `gpu`, `network`, `disk`, `battery`, `media`, `volume`,
-`button`, `obs-status`, `obs-scenes`, `obs-mute`, `spacer`.
+### `config/stream.jsonc` (user-editable, committed)
+
+The stream details: `sets[]` of `{id, label, rank, titles[], description (text or list of lines),
+twitchTags[], youtubeTags[]}`. `{rank}` is filled from `rank`, or removed with its space when `rank` is empty.
+Checked against the platforms' limits on load (title 100, description 5000, Twitch 10 tags of up to 25 letters
+and digits, YouTube tags 500 characters in total); a bad edit keeps the last good details and says why on the
+Titles page. Hot-reloaded like `deck.jsonc`.
+
+### `config/local.json` (written by DeskDeck, git-ignored)
+
+Choices worth keeping across restarts: `{auto, micWasMuted, previous, kitSet, kitTitle}`. Demo mode keeps them
+in memory.
+
+### `media/brb/` (yours, git-ignored apart from its README)
+
+Up to 40 `.jpg`, `.png`, `.webp` or `.gif` files, shown between the BRB slides in name order.
 
 ### `config/secrets.json` (generated on first run, git-ignored)
 
-`{ "token": "<32 random bytes, base64url>", "obsPassword": "" }`
+`{ "token": "<32 random bytes, base64url>", "cs2Token": "<another 32>", "tigaToken": "…", "obsPassword": "" }`. The CS2
+token also lives in CS2's own cfg folder, in the Game State Integration file; never in the repo.
 
 ### State topics
 
@@ -166,11 +222,98 @@ Widget types: `clock`, `cpu`, `ram`, `gpu`, `network`, `disk`, `battery`, `media
 | `chat` | `sources[{platform, channel, status, detail}], messages[{platform, kind, author, color, text, role, paid, first, mention}]` (last 60) | Twitch IRC + YouTube polling, published at most every 250 ms |
 | `power` | `pending {command, secondsLeft}` or null, `error` | `PowerControl`, every second during a countdown |
 | `tiga` | `connected, error, paused, busy, messages[{from, text, actions[{pendingId, summary, outcome}]}], reminders[]` | Tiga's phone API, 5 s poll + each command |
+| `show` | `view, since, auto, reason, missing[], busy, note, camera {on, spot, size}, fit, cs2 {status, linked, map, mode, score, stats}` | ShowProvider: OBS events, CS2 messages, a 500 ms tick |
+| `preview` | `{image}` (JPEG data URL, 640×360) or null | `GetSourceScreenshot` every second while a phone says it is looking (`show.watch`, held 7 s) |
+| `kit` | `sets[], set, title, error` | StreamKit, on load and on each pick |
+| `art` | JPEG/PNG data URL or null | The helper reads the cover of what is playing 0, 2 and 5 s after the track changes; covers over 800 KB (base64) are skipped |
 
-Protocol version 3 (chat, OBS volumes and health; 2 added power and Tiga). A panel and agent with different versions refuse each other with
+Protocol version 3 (chat, OBS volumes and health; 2 added power and Tiga). Version 0.4's topics are
+additions, so it stays 3: an older panel ignores topics it doesn't know. A panel and agent with different versions refuse each other with
 "Reload the page"; the panel is served with `no-store`, so a reload always fixes it.
 
 ## 5. Deep dive
+
+### Navigation (`panel/src/nav.ts`, `panel/src/main.ts`)
+
+`homeOf(layout)` is the first page if it has a door. `sectionOf(layout, page)` is the home page alone, or the
+pages that share the opened page's `group`, or that page alone. Only the current section is in the DOM, so a
+closed section costs nothing and its widgets unsubscribe. Leaving home pushes a history entry, so Android's
+back gesture (and Escape) returns home; the open page survives a reload through `sessionStorage`, while a fresh
+start opens home. A deck with no doors keeps the old behaviour: every page in one swipeable row.
+
+### Scenes (`agent/show/scenes.ts`, `agent/show/geometry.ts`)
+
+| View | Scene | Holds, bottom first |
+|------|-------|---------------------|
+| starting | Starting Soon | background, Starting screen |
+| game | Live | background, CS2, Webcam (corner), camera frame |
+| clean | Game | background, CS2 |
+| camera | Camera | background, Webcam (full), name tag |
+| brb | BRB | background, BRB screen |
+| ending | Ending | background, Ending screen |
+
+- **CS2** is a `window_capture` of `cs2.exe` (Windows Graphics Capture, match by exe, no cursor, client area),
+  because OBS's game capture can't hook CS2. Matching by exe means nothing else can end up on stream.
+- **Webcam** is a `dshow_input` with *deactivate when not showing*: on BRB, Starting and Ending the camera is
+  released and its light goes out. Setup picks the camera named in `show.camera`, else the first one whose name
+  doesn't contain "virtual" (OBS's own virtual camera would film itself).
+- **Background** is a solid colour under every screen, so a page that fails to load shows a calm colour instead
+  of black.
+- **Building is idempotent.** Missing scenes are created; an existing input is reused when its kind matches
+  (versioned kinds compared loosely) and refused with a readable error when it doesn't; a scene holding any
+  source DeskDeck didn't make is left alone and reported. Setup also raises OBS to 60 fps when it is at 30 or
+  less (only when not live or recording), turns on the replay buffer setting (counts from the next OBS start),
+  and writes CS2's settings file.
+- **Camera spots** (`shared/camera.ts`) are shares of the canvas: width 17 / 22 / 28 %, 16:9, 1.25 % margin;
+  the upper spots start at 34 % of the height (below the radar and kill feed), the lower ones end at 86 %
+  (above health and ammo). The phone draws the same rectangles, so what you tap is what viewers see.
+
+### Switching and the mic (`ShowProvider.#go`)
+
+1. Into an away view (Starting, BRB, Ending) from a playing one: remember the view and, for BRB only, whether
+   the mic was already muted by hand. Mute **before** the scene changes.
+2. Change the scene.
+3. Out of an away view: unmute **after** the scene changes, unless the mic had been muted by hand.
+4. A mic problem (no input with that name) is reported after the switch, so the picture still changes.
+
+A shot key (Game + cam, Game only, Camera) turns Auto off; away keys leave Auto as it was. "I'm back" returns to
+what Auto wants, or to the remembered view when Auto is off. Turning the camera off disables it in both scenes
+that use it and leaves the Camera shot for the game.
+
+### Auto (`agent/show/director.ts`)
+
+`wantedView = (cs2 is "match" or camera off) ? game : camera`. Auto acts only while on game, clean or camera,
+treats clean as game, and waits before acting: 800 ms into the game, 4 s back to the camera, restarting the wait
+whenever the wanted view changes. That rides out loading screens and a menu opened mid-round. It never leaves
+an away screen.
+
+### CS2 game state (`agent/show/cs2.ts`)
+
+Valve's Game State Integration: a `gamestate_integration_deskdeck.cfg` in `csgo/cfg` makes CS2 POST JSON to
+`http://127.0.0.1:<port>/cs2` with an auth token (throttle 0.5 s, heartbeat 10 s). CS2 reads the file when it
+starts. `findCs2Cfg` looks in Steam's default library and every library in `libraryfolders.vdf`.
+
+- **A map present means a match.** Player activity is unreliable: opening the menu mid-round reports "menu".
+- **Score from your side**: CT or T score depending on your team.
+- **Your own stats only**: kills, deaths and assists count only when the player's steamid is the provider's;
+  while you spectate, your last numbers stay (same map).
+- **Silence for 30 s** means CS2 closed: status off.
+
+### Stream screens (`panel/src/overlay.ts`, `agent/show/overlay.ts`)
+
+One small bundle, five screens chosen by `?screen=`: `starting` (countdown from when Starting went up, title,
+links), `frame` (a player card under the camera: name and K/D), `camera` (name tag), `brb` (slides every 9 s:
+this match, tonight's title, where to find you, your pictures in between), `ending` ("GG", name, links). Sized
+in `rem` = 1/192 of the width, so they are the same at 720p and 1080p. The OBS browser sources shut down when
+not visible and restart when shown, so a screen always starts fresh. On every OBS connect the sources are
+pointed at the current address and reloaded (they go blank when OBS started before DeskDeck).
+
+### Stream details (`agent/show/kit.ts`)
+
+Three sets (Premier, FACEIT, With friends) with five titles each, a description, and tags for both platforms.
+The phone picks a set and a title; each copy button puts one part on the PC's clipboard (base64 over the helper,
+so emoji survive), ready to paste into Restream's *Update titles*. The chosen title also feeds the Starting
+screen and the name tag. Why the words are what they are: [research/cs2-streaming.md](research/cs2-streaming.md).
 
 ### Tiga (`agent/tiga/`, `agent/providers/tiga.ts`)
 
@@ -281,6 +424,15 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 | Go live with no stream service / key in OBS | Refused before OBS is asked, with the fix ("Settings → Stream → Restream.io → Connect Account") as the toast and on the Go Live tile |
 | OBS starts but can't connect (wrong key, server down), or never starts | `obs.streamError` from the stream events (starting → stopped), or after 10 s with no start; the Go Live tile turns red and says why until the next try |
 | DeskDeck updated (new panel files or protocol) | The phone reloads itself and stays paired; it waits while you type, and asks for a manual reload instead of looping if it reloaded in the last 20 s |
+| Stream scenes missing or empty | `show.missing` lists them; the preview tile becomes *Set up my scenes*; switching to a missing view says to set up first |
+| A scene already holds your own sources | Left alone; the setup note names it |
+| An OBS source with one of DeskDeck's names but another kind | Setup stops: "rename it in OBS, then try again" |
+| No camera found | Scenes are built anyway; the note says to plug one in and set up again |
+| CS2 not linked, not running, or the file is new | `show.reason` says *Waiting for CS2* / *CS2 isn't running*; the setup note asks for one CS2 restart |
+| Mic input missing | The scene still switches; the toast says the mic may still be on and names the input |
+| Clip it before the replay buffer exists | Toast: close and reopen OBS once (setup turned the setting on); if it exists but is off, it is started and you're told to tap again |
+| `stream.jsonc` broken | The Titles page shows the first error; the last good details stay |
+| Overlay page loses DeskDeck | `EventSource` retries every 2 s; the screen keeps the last data |
 | Action fails | `result.ok=false` → toast on the phone |
 
 ### Security
@@ -294,7 +446,12 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 - **Pairing token.** 256-bit random, compared in constant time. Delivered in the URL *fragment*
   (`#k=`), which browsers never send to servers or proxies. Stored in the phone's `localStorage`.
 - **Bad-token throttling.** 10 failures per IP per 10 minutes → 10-minute block.
-- **Loopback-only `/pair`.** The QR code is only visible from the PC itself.
+- **PC-only routes.** `/pair`, `/cs2`, `/overlay/*` and `/health` need a loopback connection *and* a localhost
+  `Host` header, so neither the Wi-Fi nor a DNS-rebinding web page can read the overlay feed or forge game
+  state. `/cs2` also needs the CS2 token (constant-time compare) and drops bodies over 256 KB.
+- **BRB pictures** are served only by names from the folder's own listing; a name with a path in it is simply
+  not in the list.
+- **Clipboard.** The phone can only copy parts of `stream.jsonc` (`kit.copy {part}`), never arbitrary text.
 - **Static files.** Allow-listed names only (no path joins), `Content-Security-Policy: default-src 'self'`.
 - **Known limit.** Wi-Fi traffic is plain HTTP / WS in Phase 1: someone sniffing the same Wi-Fi
   could read the token. Fine on a home network; USB mode (`adb reverse`, localhost) avoids it.
@@ -305,7 +462,9 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 - **Load.** One or two phones, about 5 small messages per second (< 2 KB/s). One Node process is
   ample. No horizontal scaling question.
 - **Idle cost.** Providers start when the first phone authenticates and stop when the last one
-  leaves, so the agent idles at ≈ 0 % CPU and the RTX GPU can sleep.
+  leaves, so the agent idles at ≈ 0 % CPU and the RTX GPU can sleep. Exception: while OBS is streaming or
+  recording everything stays on, so Auto keeps following the game with the phone asleep.
+- **Preview cost.** One 640×360 JPEG a second, only while a phone has said in the last 7 s that it is looking.
 - **Observability.** Structured console log lines (`[obs] connected`, `[hub] phone paired from
   192.168.1.23`). `GET /health` on loopback returns provider status. No metrics stack needed.
 - **AMOLED burn-in.** The panel shifts all content by up to 2 px every 3 minutes, and can dim after
@@ -324,6 +483,12 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 | YouTube chat via the website's own feed | An official, stable API | No Google Cloud key, no daily quota running out mid-stream |
 | Restream for multistreaming | Restream's limits on the free plan; per-platform live status | One OBS output and one Go live key; half the upload of streaming twice |
 | Whole chat list per update (throttled) | A few KB more per frame | No delta protocol; a reconnecting phone is never out of sync |
+| Home screen with doors instead of one long row of pages | One swipe to anything | Each screen does one job; nothing is dumped on one page |
+| Auto from CS2's game state only | Switching on things CS2 doesn't report (a death cam, a clutch) | No image recognition, no game hooks; Valve's own supported feed |
+| Overlays as DeskDeck pages in OBS browser sources | A little CPU in OBS while a screen is visible | Live score, title and countdown without editing scenes; one place to restyle |
+| Server-sent events for overlays instead of the WebSocket | A second transport | Read-only, no pairing token inside OBS, auto-reconnect for free |
+| Copy-to-clipboard for titles instead of setting them through the platforms' APIs | One paste in Restream per stream | No OAuth, no tokens to keep; Restream sets both platforms at once |
+| Building scenes in the user's OBS | Their scene collection changes | Going live never streams black; repeatable and leaves their own scenes alone |
 
 ## 8. What to revisit as it grows
 
@@ -336,3 +501,10 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
    official API with a key.
 6. **Viewer counts** per platform (Twitch Helix needs an app token; YouTube's watch page has "watching now").
 7. **Plugin widgets** (drop a file in `panel/src/widgets/`, auto-registered) if widget count passes ~30.
+8. **Set the title through the APIs** (Twitch Helix `channels`, YouTube `liveBroadcasts`) if pasting into Restream
+   each stream gets old; that brings OAuth and token storage.
+9. **More Auto triggers** from CS2's data: a round-end replay, freeze-time camera, a "death cam" shot. Only if
+   viewers ask; every trigger is a chance to switch at the wrong moment.
+10. **Other games.** The director takes a status; a second game needs its own link (or none: Auto off).
+11. **Measure the stream details.** After 5–10 streams, compare titles in YouTube Studio and Twitch analytics and
+   prune the losers (see the research note's gaps).

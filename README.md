@@ -2,25 +2,31 @@
 
 Your phone as a desk panel, stream deck and Tiga remote for your Windows PC.
 
-- **Desk page:** clock, CPU, RTX GPU, RAM, disk, network, battery, now playing, volume and mic, shortcut buttons,
-  and **Power**: lock, sleep, restart and shut down. Restart and shut down need a press-and-hold, then count down
-  10 seconds on the phone with a big *Cancel* button.
-- **Stream page**, built to be read at arm's length mid-game:
-  - **Chat** from Twitch and YouTube in one feed (read-only, no logins). Messages that say your name light up;
-    first-time chatters, mods, subs / members, Bits and Super Chats are marked.
-  - **Go live / End** (press and hold), live timer, and **stream health**: bitrate and dropped frames, and in
-    plain words what's wrong when the stream struggles (network, encoder, GPU, reconnecting).
-  - A **mic key** you can't miss, and **Starting / Live / BRB / Ending** keys that switch the scene *and* mute
-    or unmute the mic in one tap.
-  - **Mixer**: faders with mute for mic, desktop audio and music. **Clip it** saves a replay. If OBS is closed,
-    *Open OBS*.
-- **Tiga page:** talk to Tiga (the assistant running in WSL) from the phone. Type, or use the keyboard's microphone; tap
-  *Confirm* / *Cancel* when Tiga wants your OK; see due reminders; pause and resume Tiga; one-tap requests
-  (briefing, who's waiting, inbox, focus, reminders, look at my screen).
+It opens on a **home screen**: a big clock, what's playing (with its cover), and four doors, each with one live
+fact. Tap a door to go in; *Home* (or Android's back gesture) comes back.
+
+- **Stream**, built for a Counter-Strike 2 stream on Twitch and YouTube at once:
+  - **On air**: a small live picture of what viewers see, *Go live* (press and hold) with stream health in plain
+    words, and keys for every shot. **Auto** puts your camera up big while you're in the CS2 menu and switches
+    to the game, with you in a corner, when a match starts. Tap any shot to take over.
+  - **BRB** turns your mic and camera off and shows a slideshow: the match score, tonight's title, where to
+    find you, and your own pictures. *I'm back* undoes it all.
+  - **Chat** from Twitch and YouTube in one feed (read-only, no logins), next to BRB, the mic and *Clip it*.
+  - **Camera**: where you sit over the game (four spots clear of CS2's radar, kill feed, health and ammo),
+    how big, on or off, and whether a 4:3 game keeps its shape or stretches.
+  - **Sound**: OBS faders. **Titles**: ready-written stream titles, description and hashtags for Premier,
+    FACEIT and games with friends; copy each to the PC with one tap and paste into Restream.
+  - **Set up my scenes** builds everything in OBS for you: Starting Soon, Live, Game, Camera, BRB and Ending.
+- **PC**: CPU, RTX GPU, memory, network, disk and battery; now playing and volume; **Power**: lock, screen off,
+  sleep, and (press and hold, then a 10-second countdown with *Cancel*) sign out, restart and shut down.
+- **Apps**: CS2, Steam, YouTube, YouTube Studio, Twitch, Restream, Snip, Files, Task Manager.
+- **Tiga**: talk to Tiga (the assistant running in WSL). Type, or use the keyboard's microphone; tap
+  *Confirm* / *Cancel* when Tiga wants your OK; see due reminders; pause and resume; one-tap requests.
 - No app store, no account, no cloud. The PC serves the panel; the phone opens it in its browser.
 
-Design: [ADR-0001](docs/adr/0001-stack-and-delivery.md) · [System design](docs/system-design.md) ·
-Config reference: [docs/CONFIG.md](docs/CONFIG.md)
+Design: [ADR-0001](docs/adr/0001-stack-and-delivery.md), [system design](docs/system-design.md).
+Config reference: [docs/CONFIG.md](docs/CONFIG.md). Why the stream titles say what they say:
+[docs/research/cs2-streaming.md](docs/research/cs2-streaming.md).
 
 ## Start it
 
@@ -46,43 +52,59 @@ The agent prints the phone address and a QR code. It also serves a pairing page 
    while charging). To unlock Developer options: Settings → About phone → Software information → tap
    *Build number* seven times.
 
-Swipe left and right, or tap the page names at the bottom, to switch pages.
+The phone opens on Home. Tap a door to go in; inside, swipe or tap the names at the bottom to move between that
+section's pages, and tap *Home* (or use the back gesture) to come back.
 
 You pair once. When DeskDeck is updated the phone reloads itself and stays paired; only *Unpair all phones* on the
 pair page makes it ask again.
 
 ## Set up OBS for streaming (one time)
 
-The Stream page stays grey until OBS is installed and its WebSocket server is on. The Stream tile says which
-step is missing.
+The Stream pages stay grey until OBS is installed and its WebSocket server is on; they say which step is
+missing.
 
-1. Install OBS Studio: `winget install OBSProject.OBSStudio` (or from obsproject.com). Open it once and let the
-   auto-configuration wizard pick settings for streaming.
-2. In OBS: **Tools → WebSocket Server Settings** → tick *Enable WebSocket server* → *OK*. That's all: DeskDeck
-   reads the password from OBS's own settings on this PC. (To set it by hand, put it in `config/secrets.json`
-   as `"obsPassword"`.)
+1. Install OBS Studio: `winget install OBSProject.OBSStudio` (or from obsproject.com).
+2. In OBS: **Tools → WebSocket Server Settings** → tick *Enable WebSocket server* → *OK*. DeskDeck reads the
+   password from OBS's own settings on this PC. (To set it by hand, put it in `config/secrets.json` as
+   `"obsPassword"`.)
 3. **Stream to Twitch and YouTube at once with Restream** (free for two platforms): sign up at restream.io and
-   add your Twitch and YouTube channels there. In OBS: **Settings → Stream → Service: Restream.io** → *Connect
-   Account* (or paste the stream key from Restream's dashboard). OBS then sends one stream to Restream, which
-   forwards it to both, so *Go live* on the phone is one key. To stream to one site only, pick Twitch or
-   YouTube as the service instead. Until this is done, *Go live* on the phone says "OBS has nowhere to stream to
-   yet" instead of starting.
-4. Scenes: the Stream page's keys use **Starting Soon**, **Live**, **BRB** and **Ending**. Put your game capture
-   and webcam in *Live*, and a picture or text in the others. Different names? Change them in
-   `config/deck.jsonc` (`obs-moments`).
-5. Chat: put your channels in `config/deck.jsonc`:
-   `"chat": { "twitch": "yourname", "youtube": "@yourname" }`. Twitch chat shows as soon as the panel is open;
-   YouTube chat appears when your stream is live (DeskDeck checks every 30 seconds).
-6. Optional, for a *Music* fader: add your music app as an audio source named **Music** in OBS
-   (Sources → + → Application Audio Capture). For *Clip it*: **Settings → Output → Replay Buffer** → enable,
-   then start the replay buffer in OBS.
+   add both channels there. In OBS: **Settings → Stream → Service: Restream.io** → *Connect Account* (or paste
+   the stream key). Until this is done, *Go live* says "OBS has nowhere to stream to yet" instead of starting.
+4. On the phone: **Stream → Set up my scenes**. DeskDeck builds the six scenes with your camera, CS2's window
+   and its own Starting, BRB and Ending screens, switches OBS to 60 fps, turns on the replay buffer for
+   *Clip it* (from the next time OBS opens) and links CS2 (from the next time CS2 starts). It's safe to press
+   again; a scene with your own sources in it is left alone.
+5. Chat: your channels go in `config/deck.jsonc`: `"chat": { "twitch": "yourname", "youtube": "@yourname" }`.
+   Twitch chat shows as soon as the panel is open; YouTube chat appears once you're live.
 
-When OBS is closed, the Stream page shows *Open OBS*. The mic key and faders look for OBS's default inputs,
-`Mic/Aux` and `Desktop Audio`; rename them in `config/deck.jsonc` if yours differ.
+The mic key and faders look for OBS's default inputs, `Mic/Aux` and `Desktop Audio`; if yours are named
+differently, change `show.mic` (and the mixer's inputs) in `config/deck.jsonc`.
 
 YouTube has no key-free chat API, so DeskDeck reads chat the way youtube.com's own pop-out chat does. If
 YouTube changes its pages, YouTube chat may stop until `agent/chat/youtube.ts` is updated; Twitch chat uses
 Twitch's documented anonymous chat login.
+
+## Streaming CS2
+
+**Before you go live:** Stream → Titles. Pick *Premier*, *FACEIT* or *With friends* and a title. In Restream,
+open *Update titles*, then on the phone tap **Title**, paste on the PC (Ctrl+V); **Description**, paste;
+*Update all*. For Twitch's tags, tap **Twitch tags** to copy the list and add them in the Twitch dashboard
+(Stream Manager → Edit stream info → Tags); Twitch keeps them for later streams. Put your rank in
+`config/stream.jsonc` (`"rank": "15K"`) and every title picks it up; edit anything else there too.
+
+**Going live:** OBS rests on *Starting Soon* (mic muted, camera off, a countdown on screen). Hold *Go live*, and
+when you're ready tap **Auto**: the mic comes on, and from then on DeskDeck follows CS2: camera big in the
+menu, the game with you in a corner during a match.
+
+**Taking over:** *Game + cam*, *Game only* and *Camera* switch at once and turn Auto off; tap Auto again to
+hand back. **BRB** mutes the mic before the screen changes, lets the camera go dark, and runs the slideshow;
+**I'm back** returns and unmutes (unless you had muted yourself). **Ending** says GG with your links.
+
+**Your BRB pictures:** Stream → Camera → *Add BRB pictures* opens `media/brb` on the PC; drop in any
+`.jpg`/`.png`. They show between the score and title slides.
+
+How Auto knows: CS2's own Game State Integration (Valve's supported feed; nothing touches the game). It needs a
+small file in CS2's cfg folder, which *Set up my scenes* writes; restart CS2 once after that.
 
 ## Connect Tiga (one time)
 
@@ -124,19 +146,22 @@ npm run check        # typecheck + tests + build
 agent/            PC side (Node 24 runs the .ts files directly)
   main.ts         wiring, start-up, pairing banner
   hub.ts          WebSocket sessions, auth, state broadcast, actions
-  server.ts       panel files, /pair, /health
+  server.ts       panel files, /pair, /health, /cs2, /overlay/*
   actions.ts      action name → what happens on the PC
   power.ts        lock / sleep now; shut down / restart after a cancellable countdown
   config.ts       deck.jsonc loading and validation, secrets.json
-  providers/      system, gpu (nvidia-smi), host (helper), obs, tiga, demo
+  providers/      system, gpu (nvidia-smi), host (helper), obs, show, tiga, demo
+  show/           scenes, Auto, CS2 link, camera layout, stream screens feed, stream details
   platform/       Windows (PowerShell helper with C#), Linux, key names
-  obs/            OBS WebSocket v5 client; finding OBS and its password on this PC
+  obs/            OBS WebSocket v5 client, an in-memory OBS for demo and tests; finding OBS on this PC
   tiga/           Tiga phone-API client and pairing; pretend Tiga for demo mode
 panel/            phone side (vanilla TypeScript, bundled by esbuild)
-  static/         index.html, styles.css, manifest
+  static/         index.html, styles.css, overlay.html (the stream screens), Saira font
+  src/            main.ts (home, doors, sections), overlay.ts, nav.ts
   src/widgets/    one file per group of tiles
 shared/           protocol and config types used by both sides
-config/           deck.jsonc (yours to edit), secrets.json (private, not in git)
+config/           deck.jsonc and stream.jsonc (yours to edit), secrets.json and local.json (private, not in git)
+media/brb/        your BRB pictures (not in git)
 test/             node --test suites
 ```
 
@@ -145,6 +170,7 @@ test/             node --test suites
 The phone can only *name* actions that `deck.jsonc` defines, plus a few built-ins with checked arguments; it can
 never send a command to run. A paired phone can lock or shut down the PC and talk to Tiga, so pair only your own
 phone. Pairing uses a 256-bit code delivered in the QR link's `#fragment`, checked in
-constant time, with wrong guesses rate-limited per IP. `/pair` and `/health` only answer on `127.0.0.1`. Wi-Fi
+constant time, with wrong guesses rate-limited per IP. `/pair`, `/health`, CS2's `/cs2` and the stream screens'
+feed only answer on `127.0.0.1`. Wi-Fi
 traffic is plain HTTP inside your home network; don't use it on public Wi-Fi. *Unpair all phones* on the pair
 page makes a new code.

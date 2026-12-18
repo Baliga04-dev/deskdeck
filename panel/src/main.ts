@@ -1,10 +1,12 @@
-// DeskDeck panel entry: pairing, rendering pages, swiping, AMOLED care, wake lock.
+// DeskDeck panel entry: pairing, the home screen and the pages behind its doors, swiping, AMOLED care, wake lock.
 
-import type { PanelLayout, WidgetDef } from "../../shared/deck.ts";
+import { AWAY_VIEWS, type PageDef, type PanelLayout, type WidgetDef } from "../../shared/deck.ts";
 import type { ServerMessage } from "../../shared/protocol.ts";
 import { Connection, type ConnStatus } from "./connection.ts";
-import { el, setText } from "./dom.ts";
+import { ambientColor } from "./ambient.ts";
+import { el, setText, vibrate } from "./dom.ts";
 import { icon, isIconName } from "./icons.ts";
+import { homeOf, sectionOf } from "./nav.ts";
 import { Store } from "./store.ts";
 import { Scope, type WidgetContext } from "./widgets/context.ts";
 import { createWidget } from "./widgets/index.ts";
@@ -16,7 +18,10 @@ const $ = (id: string) => document.getElementById(id)!;
 const pagesEl = $("pages");
 const tabsEl = $("tabs");
 const connEl = $("conn");
-const hostEl = $("host");
+const homeEl = $("home");
+const airEl = $("air");
+const barTimeEl = $("bar-time");
+const glowEl = $("glow");
 const noticeEl = $("notice");
 const toastEl = $("toast");
 const dimEl = $("dim");
@@ -24,6 +29,7 @@ const shiftEl = $("shift");
 
 const store = new Store();
 let layout: PanelLayout | null = null;
+let host = "";
 let scope = new Scope();
 let connection: Connection | null = null;
 
@@ -97,6 +103,7 @@ function makeContext(): WidgetContext {
   return {
     store,
     settings: layout!.panel,
+    host,
     run: async (action, args) => {
       try {
         if (!connection) throw new Error("Not connected to the PC");
@@ -107,6 +114,9 @@ function makeContext(): WidgetContext {
         return false;
       }
     },
+    quiet: (action, args) => void connection?.action(action, args).catch(() => {}),
+    toast: (message) => toast(message, "info"),
+    open: (page) => openPage(page),
     sub: (topic, fn) => scope.add(store.subscribe(topic, fn)),
     every: (ms, fn) => {
       const id = window.setInterval(fn, ms);
@@ -115,55 +125,122 @@ function makeContext(): WidgetContext {
   };
 }
 
+// ---------------------------------------------------------------- pages
+// Only the section you are in is on screen: the home screen, or the pages behind one of its doors.
+
+/** The page the user chose (door, tab or finished swipe). Not read from scrollLeft, which is
+ *  mid-animation during a smooth scroll and would send a resize back to the old page. */
+let pageId = sessionStorage.getItem(PAGE_KEY) ?? "";
+let section: PageDef[] = [];
+
+const pageIndex = () => Math.max(0, section.findIndex((p) => p.id === pageId));
+
+function buildPage(page: PageDef, ctx: WidgetContext): HTMLElement {
+  const portrait = isPortrait();
+  const isHome = page === homeOf(layout!);
+  const transpose = portrait && !isHome && page.columns > page.rows;
+  const node = el("section", `page${isHome ? " home" : ""}`);
+  node.id = `page-${page.id}`;
+  node.setAttribute("role", "tabpanel");
+  node.setAttribute("aria-label", page.title);
+  if (page.accent) node.style.setProperty("--page-accent", page.accent);
+  node.style.setProperty("--cols", String(transpose ? page.rows : page.columns));
+  node.style.setProperty("--rows", String(transpose ? page.columns : page.rows));
+  for (const def of page.widgets) {
+    const tile = createWidget(def, ctx);
+    // The home screen has its own upright layout in the stylesheet: wide things on top, doors two by two.
+    if (!(isHome && portrait)) {
+      const { col, row } = placement(def, transpose);
+      tile.style.gridColumn = col;
+      tile.style.gridRow = row;
+    }
+    node.append(tile);
+  }
+  return node;
+}
+
 function render(): void {
   if (!layout) return;
   scope.dispose();
   scope = new Scope();
   const ctx = makeContext();
-  const portrait = isPortrait();
+  const home = homeOf(layout);
+  if (!layout.pages.some((p) => p.id === pageId)) pageId = (home ?? layout.pages[0]!).id;
+  section = sectionOf(layout, pageId);
+  const atHome = section[0] === home;
 
-  const pages = layout.pages.map((page, i) => {
-    const transpose = portrait && page.columns > page.rows;
-    const section = el("section", "page");
-    section.dataset.page = page.id;
-    section.id = `page-${i}`;
-    section.setAttribute("role", "tabpanel");
-    section.setAttribute("aria-label", page.title);
-    if (page.accent) section.style.setProperty("--page-accent", page.accent);
-    section.style.setProperty("--cols", String(transpose ? page.rows : page.columns));
-    section.style.setProperty("--rows", String(transpose ? page.columns : page.rows));
-    for (const def of page.widgets) {
-      const node = createWidget(def, ctx);
-      const { col, row } = placement(def, transpose);
-      node.style.gridColumn = col;
-      node.style.gridRow = row;
-      section.append(node);
-    }
-    return section;
-  });
-  pagesEl.replaceChildren(...pages);
-
+  pagesEl.replaceChildren(...section.map((page) => buildPage(page, ctx)));
   tabsEl.replaceChildren(
-    ...layout.pages.map((page, i) => {
+    ...section.map((page) => {
       const tab = el("button", "tab", isIconName(page.icon) ? icon(page.icon) : null, el("span", "", page.title));
       tab.type = "button";
       tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", `page-${i}`);
+      tab.setAttribute("aria-controls", `page-${page.id}`);
       if (page.accent) tab.style.setProperty("--page-accent", page.accent);
-      tab.addEventListener("click", () => goToPage(i, true));
+      tab.addEventListener("click", () => openPage(page.id));
       return tab;
     }),
   );
-  tabsEl.hidden = layout.pages.length < 2;
-
-  const saved = layout.pages.findIndex((p) => p.id === localStorage.getItem(PAGE_KEY));
-  goToPage(Math.max(0, saved), false);
+  tabsEl.classList.toggle("only", section.length < 2);
+  homeEl.hidden = !home;
+  document.body.classList.toggle("at-home", atHome);
+  document.body.style.setProperty("--page-accent", section[pageIndex()]?.accent ?? "");
+  goToPage(pageIndex(), false);
+  watchAir(ctx);
   setupAmoledCare();
 }
 
-/** The page the user chose (tab tap or finished swipe). Not read from scrollLeft, which is
- *  mid-animation during a smooth scroll and would send a resize back to the old page. */
-let pageIndex = 0;
+/** Opens a page. From the home screen it goes on the history, so the phone's back gesture returns home. */
+function openPage(id: string, opts: { fromHistory?: boolean } = {}): void {
+  if (!layout?.pages.some((p) => p.id === id) || id === pageId) return;
+  const home = homeOf(layout);
+  const from = pageId;
+  if (!opts.fromHistory) {
+    if (from === home?.id) {
+      history.pushState({ page: id }, "");
+      cameFromHome = true;
+    } else {
+      history.replaceState({ page: id }, "");
+    }
+  }
+  const sameSection = section.some((p) => p.id === id);
+  pageId = id;
+  if (sameSection) {
+    goToPage(pageIndex(), true);
+  } else {
+    render();
+    pagesEl.classList.remove("enter", "leave");
+    void pagesEl.offsetWidth; // restarts the animation
+    pagesEl.classList.add(id === home?.id ? "leave" : "enter");
+  }
+}
+
+function goHome(): void {
+  const home = layout && homeOf(layout);
+  if (!home) return;
+  vibrate(8);
+  // Going back keeps the history tidy; after a reload there is nothing to go back to.
+  if (cameFromHome) history.back();
+  else if (pageId !== home.id) {
+    history.replaceState(null, "");
+    openPage(home.id, { fromHistory: true });
+  }
+}
+
+/** The history entry before this one is the home screen. */
+let cameFromHome = false;
+window.addEventListener("popstate", (e) => {
+  cameFromHome = false;
+  const home = layout && homeOf(layout);
+  const page = (e.state as { page?: string } | null)?.page ?? home?.id;
+  if (page) openPage(page, { fromHistory: true });
+});
+
+homeEl.append(icon("home"), el("span", "", "Home"));
+homeEl.addEventListener("click", goHome);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !isTyping()) goHome();
+});
 
 function currentPageIndex(): number {
   return Math.round(pagesEl.scrollLeft / Math.max(1, pagesEl.clientWidth));
@@ -175,15 +252,45 @@ function goToPage(index: number, smooth: boolean): void {
 }
 
 function markTab(index: number): void {
-  pageIndex = index;
+  const page = section[index];
+  if (!page) return;
+  pageId = page.id;
   [...tabsEl.children].forEach((tab, i) => {
     tab.classList.toggle("active", i === index);
     tab.setAttribute("aria-selected", String(i === index));
     tab.setAttribute("tabindex", i === index ? "0" : "-1");
   });
-  [...pagesEl.children].forEach((page, i) => page.toggleAttribute("inert", i !== index));
-  const page = layout?.pages[index];
-  if (page) localStorage.setItem(PAGE_KEY, page.id);
+  [...pagesEl.children].forEach((node, i) => node.toggleAttribute("inert", i !== index));
+  // Kept for this visit only: an updated page reloads where you were, a fresh start begins at home.
+  sessionStorage.setItem(PAGE_KEY, page.id);
+}
+
+// ---------------------------------------------------------------- the tally light
+// Like the red lamp on a studio camera: the edge of the phone says whether you are on air.
+
+function watchAir(ctx: WidgetContext): void {
+  const update = () => {
+    const o = store.get("obs");
+    const view = store.get("show")?.view ?? null;
+    const live = o?.connected === true && o.streaming;
+    const away = live && view !== null && AWAY_VIEWS.includes(view);
+    document.body.dataset.air = !live ? "" : away ? "away" : "live";
+    airEl.hidden = !live;
+    setText(airEl, live ? `${away ? "Away" : "Live"} ${o.stream?.timecode ?? ""}`.trim() : "");
+  };
+  ctx.sub("obs", update);
+  ctx.sub("show", update);
+
+  const time = () =>
+    setText(barTimeEl, new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: !ctx.settings.clock24h }));
+  time();
+  ctx.every(5000, time);
+
+  // The home screen's glow takes its colour from the cover of what is playing.
+  ctx.sub("art", (art) => {
+    if (!art) glowEl.style.removeProperty("--glow");
+    else void ambientColor(art).then((c) => c && glowEl.style.setProperty("--glow", c));
+  });
 }
 
 let scrollTimer: number | undefined;
@@ -201,20 +308,20 @@ window.addEventListener("resize", () => {
     lastPortrait = isPortrait();
     render();
   }
-  goToPage(pageIndex, false);
+  goToPage(pageIndex(), false);
 });
 
 // Arrow keys move between tabs, as in any tab list.
 tabsEl.addEventListener("keydown", (e) => {
-  const count = layout?.pages.length ?? 0;
+  const count = section.length;
   if (!count || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-  const next = (pageIndex + (e.key === "ArrowRight" ? 1 : count - 1)) % count;
+  const next = (pageIndex() + (e.key === "ArrowRight" ? 1 : count - 1)) % count;
   goToPage(next, true);
   (tabsEl.children[next] as HTMLElement | undefined)?.focus();
 });
 // Entering full screen (first tap) cancels a smooth scroll that is under way, sometimes without
 // any resize event; put the chosen page back in view.
-document.addEventListener("fullscreenchange", () => goToPage(pageIndex, false));
+document.addEventListener("fullscreenchange", () => goToPage(pageIndex(), false));
 
 // ---------------------------------------------------------------- AMOLED care: pixel shift and dimming
 
@@ -331,7 +438,7 @@ function checkBuild(build: string | undefined): void {
 }
 
 function setStatus(status: ConnStatus, detail?: string): void {
-  connEl.className = status;
+  document.body.dataset.conn = status;
   connEl.title = STATUS_TEXT[status];
   connEl.setAttribute("aria-label", `Connection: ${STATUS_TEXT[status]}`);
   document.body.classList.toggle("offline", status === "offline" || status === "connecting");
@@ -351,9 +458,9 @@ function onMessage(msg: ServerMessage): void {
       hideNotice();
       store.replace(msg.state);
       layout = msg.layout;
+      host = msg.agent.demo ? `${msg.agent.hostname} (demo)` : msg.agent.hostname;
       render();
-      document.title = `DeskDeck · ${msg.agent.hostname}`;
-      setText(hostEl, msg.agent.demo ? `${msg.agent.hostname} · demo` : msg.agent.hostname);
+      document.title = `DeskDeck on ${msg.agent.hostname}`;
       if (msg.agent.demo) toast("Demo mode: everything here is pretend data", "info");
       checkBuild(msg.agent.build);
       break;
@@ -380,7 +487,7 @@ function boot(): void {
   const token = readToken();
   if (!token) {
     showNotice("Pair this phone with your PC", pairHelp());
-    connEl.className = "unpaired";
+    document.body.dataset.conn = "unpaired";
     return;
   }
   showNotice("Connecting to your PC…");

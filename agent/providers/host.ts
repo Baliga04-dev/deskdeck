@@ -7,6 +7,8 @@ import { Poller, type Provider } from "./provider.ts";
 
 const log = createLogger("host");
 const STALE_AFTER_FAILURES = 5;
+/** Seconds after a track starts to ask for its cover: some apps set it late, or leave the old one up at first. */
+const ART_TRIES = [0, 2, 5];
 
 export class HostProvider implements Provider {
   readonly name = "host";
@@ -16,6 +18,8 @@ export class HostProvider implements Provider {
   #lastNet: { rx: number; tx: number; at: number } | null = null;
   #failures = 0;
   #lastError = "";
+  #track = "";
+  #trackAge = 0;
 
   constructor(store: StateStore, platform: Platform) {
     this.#store = store;
@@ -24,6 +28,7 @@ export class HostProvider implements Provider {
 
   start(): void {
     this.#lastNet = null;
+    this.#track = "";
     this.#poller.start();
   }
 
@@ -46,7 +51,7 @@ export class HostProvider implements Provider {
       this.#lastError = errorMessage(err);
       if (this.#failures === 1) log.warn(`snapshot failed: ${this.#lastError}`);
       if (this.#failures === STALE_AFTER_FAILURES) {
-        for (const topic of ["media", "audio", "net", "battery"] as const) this.#store.set(topic, null);
+        for (const topic of ["media", "audio", "net", "battery", "art"] as const) this.#store.set(topic, null);
       }
       return;
     }
@@ -55,6 +60,7 @@ export class HostProvider implements Provider {
     this.#store.set("media", snap.media);
     this.#store.set("audio", snap.audio);
     this.#store.set("battery", snap.battery);
+    await this.#updateArt(snap.media ? `${snap.media.app}|${snap.media.title}|${snap.media.artist}` : "");
 
     if (snap.netBytes) {
       const now = Date.now();
@@ -67,5 +73,15 @@ export class HostProvider implements Provider {
         this.#store.set("net", { rx: rate(snap.netBytes.rx, last.rx), tx: rate(snap.netBytes.tx, last.tx) });
       }
     }
+  }
+
+  async #updateArt(track: string): Promise<void> {
+    if (track !== this.#track) {
+      this.#track = track;
+      this.#trackAge = 0;
+      if (!track) this.#store.set("art", null);
+    }
+    if (track && ART_TRIES.includes(this.#trackAge)) this.#store.set("art", await this.#platform.artwork().catch(() => null));
+    this.#trackAge++;
   }
 }

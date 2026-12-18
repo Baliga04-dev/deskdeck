@@ -4,13 +4,42 @@
 import type { MediaCommand, MicCommand, ObsCommand, PowerCommand } from "../../shared/deck.ts";
 import type { MediaState, ObsState } from "../../shared/protocol.ts";
 import { createLogger } from "../log.ts";
+import { MemoryObs } from "../obs/memory.ts";
 import type { HostSnapshot, Platform } from "../platform/types.ts";
+import { buildScenes, viewOfScene } from "../show/scenes.ts";
 import type { StateStore } from "../state.ts";
 import { OFFLINE_OBS, missingScene, type ObsControl, type ObsOptions } from "./obs.ts";
 import { Poller, type Provider } from "./provider.ts";
+import type { ObsLink, ObsListener } from "./show.ts";
 
 const log = createLogger("demo");
 const GB = 1024 ** 3;
+export const DEMO_CS2_TOKEN = "demo";
+
+const svg = (body: string, w = 640, h = 360) =>
+  "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${body}</svg>`);
+
+/** Stand-ins for what OBS would show. */
+const DEMO_GAME =
+  '<rect width="640" height="360" fill="#8d7a5c"/><path d="M0 150 150 120v240H0zM640 130 470 110v250h170z" fill="#6d5b42"/>' +
+  '<path d="M230 118h180v120H230z" fill="#a8926d"/><path d="M290 140h60v98h-60z" fill="#3b3226"/><path d="M0 250h640v110H0z" fill="#7a6850"/>' +
+  '<path d="m380 360 70-120 26 10-46 110z" fill="#23262b"/><circle cx="50" cy="46" r="34" fill="#12161c" opacity=".75"/>' +
+  '<path d="M316 180h8M320 176v8" stroke="#3dff7a" stroke-width="2"/>';
+const DEMO_FACE = (x: number, y: number, w: number) =>
+  `<g transform="translate(${x} ${y}) scale(${w / 160})"><rect width="160" height="90" fill="#2c3440"/><circle cx="80" cy="42" r="19" fill="#c99b76"/>` +
+  '<path d="M44 90c2-18 16-26 36-26s34 8 36 26z" fill="#16202c"/><path d="M60 40a20 20 0 0 1 40 0v5h-5v-9H65v9h-5z" fill="#0d1116"/></g>';
+const DEMO_TEXT = (text: string) =>
+  `<rect width="640" height="360" fill="#080b0f"/><text x="40" y="200" font-family="sans-serif" font-weight="700" font-size="54" fill="#f1f3f6">${text}</text>`;
+
+function demoCover(i: number): string {
+  const [a, b, c] = [["#ff6b5e", "#7b2ff7", "#ffd05a"], ["#12c2a9", "#1b4965", "#ffe7c2"], ["#f2a65a", "#58355e", "#f4f1de"]][i % 3]!;
+  return svg(
+    `<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
+      `<rect width="200" height="200" fill="url(#g)"/><circle cx="100" cy="92" r="46" fill="${c}"/><path d="M0 130h200v70H0z" fill="#0008"/>`,
+    200,
+    200,
+  );
+}
 
 const TRACKS: Omit<MediaState, "status">[] = [
   { title: "Midnight Drive", artist: "Neon Coast", album: "Afterglow", app: "Spotify" },
@@ -33,7 +62,7 @@ function timecode(seconds: number): string {
   return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-export class DemoWorld implements Platform, ObsControl, Provider {
+export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   readonly name = "demo";
   #store: StateStore;
   #poller = new Poller(1000, () => this.#tick());
@@ -43,11 +72,15 @@ export class DemoWorld implements Platform, ObsControl, Provider {
   #volume = 42;
   #muted = false;
   #micMuted = false;
+  #mem = new MemoryObs();
+  #listeners: ObsListener[] = [];
+  #built: Promise<void> | null = null;
+  #cs2: ((body: unknown) => void) | null = null;
   #obs: ObsState = {
     ...OFFLINE_OBS,
     connected: true,
-    scene: "Live",
-    scenes: ["Starting Soon", "Live", "Just Chatting", "BRB", "Ending"],
+    scene: null,
+    scenes: [],
     inputs: [
       { name: "Mic/Aux", muted: false, volume: 88 },
       { name: "Desktop Audio", muted: false, volume: 64 },
@@ -61,11 +94,73 @@ export class DemoWorld implements Platform, ObsControl, Provider {
 
   constructor(store: StateStore) {
     this.#store = store;
+    const mem = this.#mem;
+    for (const i of this.#obs.inputs) mem.inputs.set(i.name, { kind: "wasapi_input_capture", settings: {}, muted: i.muted });
+    mem.screenshot = () => this.#screenshot();
+    mem.onEvent((type, data) => {
+      if (type === "CurrentProgramSceneChanged") this.#obs = { ...this.#obs, scene: data.sceneName as string };
+      if (type === "SceneCreated") this.#obs = { ...this.#obs, scenes: [...mem.scenes.keys()] };
+      if (type === "InputMuteStateChanged") {
+        this.#obs = { ...this.#obs, inputs: this.#obs.inputs.map((i) => (i.name === data.inputName ? { ...i, muted: data.inputMuted === true } : i)) };
+      }
+      for (const l of this.#listeners) l.event(type, data);
+    });
+  }
+
+  // ---- ObsLink ----
+  readonly connected = true;
+  readonly call: ObsLink["call"] = async (type, data) => {
+    const result = await this.#mem.call(type, data);
+    if (type === "SetCurrentProgramScene" || type === "SetInputMute") this.#tick();
+    return result as never;
+  };
+  listen(listener: ObsListener): void {
+    this.#listeners.push(listener);
+  }
+
+  /** A pretend CS2 that goes in and out of a match, so Auto has something to follow. */
+  playCs2(send: (body: unknown) => void): void {
+    this.#cs2 = send;
+  }
+
+  #screenshot(): string {
+    const view = viewOfScene(this.#mem.program);
+    if (view === "camera") return svg(DEMO_FACE(0, 0, 640));
+    if (view === "game" || view === "clean") {
+      const cam = this.#mem.scenes.get("Live")?.find((i) => i.sourceName === "Webcam");
+      const t = (cam?.transform ?? {}) as { positionX?: number; positionY?: number; boundsWidth?: number };
+      const k = 640 / 1920;
+      return svg(DEMO_GAME + (view === "game" && cam?.sceneItemEnabled ? DEMO_FACE((t.positionX ?? 0) * k, (t.positionY ?? 0) * k, (t.boundsWidth ?? 0) * k) : ""));
+    }
+    return svg(DEMO_TEXT(view === "brb" ? "Back soon" : view === "ending" ? "Thanks for watching" : "Starting soon"));
+  }
+
+  #cs2Tick(t: number): void {
+    if (!this.#cs2 || t % 2) return;
+    const step = t % 150;
+    const inMatch = step > 20;
+    const round = Math.floor((step - 20) / 12);
+    this.#cs2({
+      auth: { token: DEMO_CS2_TOKEN },
+      provider: { steamid: "1" },
+      player: { steamid: "1", team: "CT", match_stats: { kills: round * 2 + 1, deaths: round, assists: Math.floor(round / 2) } },
+      ...(inMatch ? { map: { name: "de_mirage", mode: "premier", team_ct: { score: Math.ceil(round * 0.6) }, team_t: { score: Math.floor(round * 0.4) } } } : {}),
+    });
   }
 
   // ---- Provider ----
   start(): void {
+    // The demo is both the platform and a provider, so it is started twice in a row.
+    if (this.#poller.running) return;
     this.#poller.start();
+    this.#built ??= this.#build().catch((err) => log.warn(`demo scenes: ${(err as Error).message}`));
+    void this.#built.then(() => this.#listeners.forEach((l) => l.ready()));
+  }
+
+  /** The demo's OBS starts with its scenes already built. */
+  async #build(): Promise<void> {
+    await buildScenes(this.#mem.call, { overlayUrl: (page) => `about:blank#${page}`, camera: "" });
+    await this.#mem.call("SetCurrentProgramScene", { sceneName: "Live" });
   }
   stop(): void {
     this.#poller.stop();
@@ -76,6 +171,7 @@ export class DemoWorld implements Platform, ObsControl, Provider {
 
   #tick(): void {
     const t = this.#t++;
+    this.#cs2Tick(t);
     const gaming = this.#obs.streaming;
     const cores = Array.from({ length: 16 }, (_, i) => pct(wave(t + i * 3, 23 + i, gaming ? 35 : 5, gaming ? 85 : 40, 12)));
     this.#store.set("system", {
@@ -96,6 +192,7 @@ export class DemoWorld implements Platform, ObsControl, Provider {
       power: Math.round(wave(t, 30, gaming ? 70 : 4, gaming ? 95 : 12) * 10) / 10,
     });
     this.#store.set("media", { ...TRACKS[this.#track]!, status: this.#playing ? "playing" : "paused" });
+    this.#store.set("art", demoCover(this.#track));
     this.#store.set("audio", { volume: this.#volume, muted: this.#muted, micMuted: this.#micMuted });
     this.#store.set("net", {
       rx: Math.round(wave(t, 9, 20_000, 2_400_000, 300_000)),
@@ -114,7 +211,7 @@ export class DemoWorld implements Platform, ObsControl, Provider {
             reconnecting: false,
             // A rough patch every couple of minutes, to show what the health strip does.
             ...(Math.floor((now - this.#liveSince) / 1000) % 120 > 105
-              ? { health: "warn" as const, issue: "Network dropping frames · lower bitrate" }
+              ? { health: "warn" as const, issue: "Network is dropping frames: lower the bitrate" }
               : { health: "good" as const, issue: null }),
           }
         : null,
@@ -154,6 +251,12 @@ export class DemoWorld implements Platform, ObsControl, Provider {
   async power(command: Exclude<PowerCommand, "cancel">): Promise<void> {
     log.info(`would ${command} the PC (pretend)`);
   }
+  async copyText(text: string): Promise<void> {
+    log.info(`would copy ${text.length} characters`);
+  }
+  async artwork(): Promise<string | null> {
+    return null;
+  }
   async snapshot(): Promise<HostSnapshot | null> {
     return null;
   }
@@ -188,11 +291,11 @@ export class DemoWorld implements Platform, ObsControl, Provider {
         break;
       case "setScene":
         if (!o.scenes.includes(options.scene ?? "")) throw new Error(`no scene named "${options.scene}"`);
-        this.#obs = { ...o, scene: options.scene ?? o.scene };
+        await this.#mem.call("SetCurrentProgramScene", { sceneName: options.scene });
         break;
       case "toggleMute":
         if (!o.inputs.some((i) => i.name === options.input)) throw new Error(`no OBS input named "${options.input}"`);
-        this.#obs = { ...o, inputs: o.inputs.map((i) => (i.name === options.input ? { ...i, muted: !i.muted } : i)) };
+        await this.#mem.call("SetInputMute", { inputName: options.input, inputMuted: !o.inputs.find((i) => i.name === options.input)!.muted });
         break;
       case "setVolume":
         if (!o.inputs.some((i) => i.name === options.input)) throw new Error(`no OBS input named "${options.input}"`);
@@ -200,11 +303,10 @@ export class DemoWorld implements Platform, ObsControl, Provider {
         break;
       case "moment": {
         if (!o.scenes.includes(options.scene ?? "")) throw missingScene(options.scene);
-        const inputs =
-          options.input === undefined || options.mute === undefined
-            ? o.inputs
-            : o.inputs.map((i) => (i.name === options.input ? { ...i, muted: options.mute! } : i));
-        this.#obs = { ...o, scene: options.scene ?? o.scene, inputs };
+        if (options.input !== undefined && options.mute !== undefined) {
+          await this.#mem.call("SetInputMute", { inputName: options.input, inputMuted: options.mute });
+        }
+        await this.#mem.call("SetCurrentProgramScene", { sceneName: options.scene });
         break;
       }
     }

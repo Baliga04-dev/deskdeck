@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import WebSocket, { WebSocketServer } from "ws";
@@ -12,6 +14,7 @@ import { Hub } from "../agent/hub.ts";
 import { setQuiet } from "../agent/log.ts";
 import { authResponse, ObsClient } from "../agent/obs/client.ts";
 import { createServer } from "../agent/server.ts";
+import { OverlayFeed } from "../agent/show/overlay.ts";
 import { StateStore } from "../agent/state.ts";
 import { CLOSE_PROTOCOL, PROTOCOL_VERSION, type ServerMessage } from "../shared/protocol.ts";
 
@@ -48,6 +51,11 @@ describe("agent server + hub", () => {
   let port = 0;
   let hub: Hub;
   let server: ReturnType<typeof createServer>;
+  const cs2Bodies: unknown[] = [];
+  const pictures = join(mkdtempSync(join(tmpdir(), "deskdeck-brb-")), "brb");
+  mkdirSync(pictures);
+  writeFileSync(join(pictures, "cat.jpg"), "not really a jpeg");
+  const overlay = new OverlayFeed(() => ({ view: "brb", name: "pD0t4" }) as never, pictures);
 
   before(async () => {
     hub = new Hub({
@@ -69,6 +77,11 @@ describe("agent server + hub", () => {
       pairPage: async () => "<html>pair</html>",
       health: () => ({ ok: true }),
       resetPairing: () => {},
+      overlay,
+      cs2: (body) => {
+        cs2Bodies.push(body);
+        return (body as { auth?: { token?: string } } | null)?.auth?.token === "good";
+      },
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -76,9 +89,33 @@ describe("agent server + hub", () => {
   });
 
   after(() => {
+    overlay.close();
     hub.close();
     server.close();
   });
+
+  /** A raw request, so the Host header can be anything (fetch() won't set it). */
+  const raw = (path: string, init: { host?: string; method?: string; body?: string } = {}) =>
+    new Promise<{ status: number; type: string; body: string }>((resolve, reject) => {
+      const req = request(
+        { host: "127.0.0.1", port, path, method: init.method ?? "GET", headers: { Host: init.host ?? `127.0.0.1:${port}`, "Content-Type": "application/json" } },
+        (res) => {
+          let body = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk: string) => {
+            body += chunk;
+            // An event stream never ends: the first message is enough.
+            if (res.headers["content-type"] === "text/event-stream" && body.includes("\n\n")) {
+              resolve({ status: res.statusCode ?? 0, type: String(res.headers["content-type"]), body });
+              req.destroy();
+            }
+          });
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, type: String(res.headers["content-type"]), body }));
+        },
+      );
+      req.on("error", (err) => (err.message.includes("socket hang up") ? undefined : reject(err)));
+      req.end(init.body);
+    });
 
   const connect = async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
@@ -108,6 +145,35 @@ describe("agent server + hub", () => {
       req.end();
     });
     assert.equal(status, 403);
+  });
+
+  it("takes CS2's messages only from this PC, and only with the token", async () => {
+    assert.equal((await raw("/cs2", { method: "POST", body: JSON.stringify({ auth: { token: "good" } }) })).status, 200);
+    assert.equal((await raw("/cs2", { method: "POST", body: JSON.stringify({ auth: { token: "bad" } }) })).status, 403);
+    assert.equal((await raw("/cs2", { method: "POST", body: "not json" })).status, 403);
+    const before = cs2Bodies.length;
+    assert.equal((await raw("/cs2", { method: "POST", host: `evil.example:${port}`, body: JSON.stringify({ auth: { token: "good" } }) })).status, 403);
+    assert.equal(cs2Bodies.length, before, "a rebinding page never reaches the handler");
+    assert.equal((await raw("/cs2", { method: "POST", body: JSON.stringify({ pad: "x".repeat(300 * 1024) }) })).status, 403);
+    assert.equal(cs2Bodies.at(-1), null, "an oversized body is dropped unread");
+  });
+
+  it("feeds the stream screens to this PC only", async () => {
+    const events = await raw("/overlay/events");
+    assert.equal(events.status, 200);
+    assert.equal(events.type, "text/event-stream");
+    assert.match(events.body, /^retry: 2000\ndata: \{"view":"brb","name":"pD0t4"\}\n\n/);
+    assert.equal((await raw("/overlay/events", { host: `evil.example:${port}` })).status, 403);
+
+    const picture = await raw("/overlay/pictures/cat.jpg");
+    assert.equal(picture.status, 200);
+    assert.equal(picture.type, "image/jpeg");
+    assert.equal((await raw("/overlay/pictures/..%2Fcat.jpg")).status, 404);
+    assert.equal((await raw("/overlay/pictures/cat.jpg", { host: `evil.example:${port}` })).status, 403);
+
+    const page = await fetch(`http://127.0.0.1:${port}/overlay.html`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-security-policy") ?? "", /connect-src 'self'/);
   });
 
   it("rejects a wrong token and closes", async () => {
