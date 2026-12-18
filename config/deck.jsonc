@@ -12,7 +12,7 @@
 
   // Chat on the Chat page (read-only, no logins). Put your Twitch channel name and YouTube handle here;
   // leave one empty to turn it off. Messages that say your name (or a "highlight" word) light up.
-  "chat": { "twitch": "pD0t4", "youtube": "@pD0t4", "highlight": [] },
+  "chat": { "twitch": "pD0t4", "youtube": "@3Tiga", "highlight": [] },
 
   // What viewers see. DeskDeck builds these OBS scenes for you (Stream → On air → Set up my scenes) and Auto
   // follows CS2: game with your camera in a match, camera alone in the menu.

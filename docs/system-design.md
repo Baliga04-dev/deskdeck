@@ -168,7 +168,7 @@ event feed, which only the PC can read.
 ```jsonc
 {
   "server": { "host": "0.0.0.0", "port": 8765 },
-  "chat":   { "twitch": "pD0t4", "youtube": "@pD0t4" },
+  "chat":   { "twitch": "pD0t4", "youtube": "@3Tiga" },
   "show":   { "name": "pD0t4", "mic": "Mic/Aux", "startMinutes": 5, "camera": "" },
   "actions": { "cs2": { "type": "url", "url": "steam://rungameid/730" } },
   "pages": [
