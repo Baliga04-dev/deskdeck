@@ -30,16 +30,34 @@ Config reference: [docs/CONFIG.md](docs/CONFIG.md). Why the stream titles say wh
 
 ## Start it
 
-On Windows you need **Node.js 24+** (already installed on this laptop).
+On Windows you need **Node.js 24+** (already installed on this laptop). Then, once:
 
 | From | Do this |
 |------|---------|
-| WSL terminal (VS Code) | `npm run win`: builds the panel and starts the agent with Windows' Node |
-| Windows Explorer | Double-click `DeskDeck.cmd` in this folder |
-| Anywhere, pretend data | `npm run demo`, then open the printed address. No Windows, OBS or Tiga needed |
+| WSL terminal (VS Code) | `npm run win` |
+| Windows terminal | `npm install`, `npm run build`, then `node agent/install.ts` |
 
-The agent prints the phone address and a QR code. It also serves a pairing page at
-<http://127.0.0.1:8765/pair> (only on the PC itself).
+That copies DeskDeck to `%LOCALAPPDATA%\DeskDeck` on Windows, starts it without a window, and starts it again each
+time you sign in. It doesn't need WSL or a terminal after that, and if it ever stops it restarts itself within
+seconds. Run the same command again after changing anything here; phones reload by themselves and stay paired.
+
+- **What it's doing:** `%LOCALAPPDATA%\DeskDeck\logs\deskdeck.log`.
+- **Not at sign-in:** switch *DeskDeck* off in Windows Settings → Apps → Startup, or run `npm run win:uninstall`.
+- **While the PC sleeps** the deck can't answer; it's back when the PC wakes.
+
+To run it in a terminal instead: `npm run win:dev -- --port 8770` (from WSL) or double-click `DeskDeck.cmd`.
+To look around with pretend data, without Windows, OBS or Tiga: `npm run demo`.
+
+### Keep the same address
+
+The phone remembers the PC by its address, like `http://192.168.0.102:8765`. Your router gives that address out and
+may change it, so tell it once to always give this PC the same one:
+
+1. Open the router's page (usually <http://192.168.0.1>) and sign in.
+2. Find **DHCP → Address reservation** (also called *static lease* or *IP binding*).
+3. Add this PC with the address it has now, and save.
+
+If the address changes anyway, open <http://127.0.0.1:8765/pair> on the PC and scan the code again.
 
 ## Connect the Samsung phone
 
@@ -128,16 +146,19 @@ turns the screen off, as the power button does.
 ## Change it
 
 Almost everything lives in **`config/deck.jsonc`**: pages, tile positions, buttons and what they do. Save the
-file and the phone updates within a second; a mistake is reported in the agent's window and the old layout
-stays. See [docs/CONFIG.md](docs/CONFIG.md) for every option, or just ask Claude to change it.
+file, run `npm run win`, and the phone updates by itself. See [docs/CONFIG.md](docs/CONFIG.md) for every option, or
+just ask Claude to change it.
 
-Widget code is in `panel/src/widgets/`; after changing panel code run `npm run build` and reload the phone.
+To try things out live, edit `%LOCALAPPDATA%\DeskDeck\config\deck.jsonc` instead: the phone follows within a second of
+each save, and a mistake goes to the log while the old layout stays. Bring what you like back here, because the next
+`npm run win` puts this folder's version there (the other one is kept next to it as `deck.jsonc.previous`).
 
 ## Develop
 
 ```sh
 npm install          # once
 npm run demo         # pretend PC + OBS on http://<this machine>:8765
+npm run win:dev -- --port 8770   # the real PC, from this folder, next to the installed copy
 npm run dev:panel    # rebuild the panel on every save (run next to demo)
 npm run check        # typecheck + tests + build
 ```
@@ -145,6 +166,8 @@ npm run check        # typecheck + tests + build
 ```
 agent/            PC side (Node 24 runs the .ts files directly)
   main.ts         wiring, start-up, pairing banner
+  service.ts      keeps the agent running in the background, and its log
+  install.ts      the copy on Windows, and starting at sign-in
   hub.ts          WebSocket sessions, auth, state broadcast, actions
   server.ts       panel files, /pair, /health, /cs2, /overlay/*
   actions.ts      action name → what happens on the PC

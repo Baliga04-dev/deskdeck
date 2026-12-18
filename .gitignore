@@ -9,4 +9,5 @@ config/local.json
 media/brb/*
 !media/brb/README.md
 *.log
+logs/
 .DS_Store

@@ -160,12 +160,17 @@ const actions = new ActionRegistry({ platform, obs: obsControl, power, tiga, sho
 let active = false;
 let idleTimer: NodeJS.Timeout | null = null;
 
+/** Streaming or recording, as far as OBS has told us. */
+function isLive(): boolean {
+  const obs = store.get("obs");
+  return Boolean(obs?.streaming || obs?.recording);
+}
+
 /** Pauses once nobody is looking, unless a stream or recording is running: Auto must keep following the game. */
 function goIdle(): void {
   idleTimer = null;
   if (hub.clientCount > 0) return;
-  const obs = store.get("obs");
-  if (obs?.streaming || obs?.recording) idleTimer = setTimeout(goIdle, IDLE_GRACE_MS);
+  if (isLive()) idleTimer = setTimeout(goIdle, IDLE_GRACE_MS);
   else setActive(false);
 }
 
@@ -211,6 +216,7 @@ const server = createServer({
     version,
     platform: platform.name,
     phones: hub.clientCount,
+    live: isLive(),
     active,
     providers: Object.fromEntries(providers.map((p) => [p.name, p.status()])),
   }),
@@ -276,3 +282,6 @@ function shutdown(): void {
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+// Run by service.ts: when it goes away or wants us to stop, this channel closes. Without this, an agent whose
+// service died would keep the port and block the next one.
+if (process.connected) process.on("disconnect", shutdown);

@@ -31,6 +31,7 @@ travels over the wire, and what to revisit as it grows.
 | F21 | Starting, BRB and Ending screens served by DeskDeck into OBS; BRB turns the mic and camera off and runs a slideshow (match score, your pictures, links) | 4 |
 | F22 | Stream details written ahead of time (titles, description, Twitch and YouTube tags, three sets for CS2), copied to the PC's clipboard from the phone | 4 |
 | F23 | A small live picture of what viewers see, only while someone looks at it; album art with a matching glow on the home screen; a red (live) or amber (away) frame around the phone screen | 4 |
+| F24 | Runs whenever the PC is on and signed in: no terminal, no WSL, no start button; comes back by itself after a crash | 4 |
 | F10 | Native Android wrapper (auto-start, keep awake) | later |
 
 ### Non-functional
@@ -40,7 +41,7 @@ travels over the wire, and what to revisit as it grows.
 | Latency, tap → action | < 100 ms on home Wi-Fi |
 | Freshness | Stats 1 s; GPU 2 s; OBS events immediate; stream stats 2 s |
 | Agent footprint | < 1 % CPU and < 120 MB RAM with a phone connected; near zero when no phone is connected |
-| Availability | Phone reconnects by itself (backoff up to 5 s) after agent restarts, Wi-Fi drops or OBS restarts |
+| Availability | The agent is back within seconds of stopping; the phone reconnects by itself (backoff up to 5 s) after agent restarts, Wi-Fi drops or OBS restarts |
 | Privacy | No cloud, no telemetry, no accounts. Only optional outbound call: none in Phase 1 |
 | Changeability | Most tweaks are a `deck.jsonc` edit (live) or one widget file (reload) |
 
@@ -392,6 +393,27 @@ Finds `obs64.exe` (Program Files, Steam) and reads `%APPDATA%\obs-studio\plugin_
 re-read on every connection attempt. That supplies the WebSocket password when `secrets.json` has none, tells the
 phone why OBS can't be reached, and lets `obs.launch` start OBS from its own folder (it refuses to start elsewhere).
 
+### Always on (`agent/service.ts`, `agent/install.ts`)
+
+```
+sign-in ─▶ Startup folder: DeskDeck.lnk ─▶ node service.ts --background ─▶ node service.ts ─▶ node main.ts --no-qr
+                                           (leaves at once)               no window           restarted when it stops
+```
+
+- **A copy on Windows**, in `%LOCALAPPDATA%\DeskDeck`. The project lives in WSL, and an agent started from there goes
+  down whenever WSL restarts, which it does on its own. `install.ts` copies the code, the built panel and the two npm
+  packages; `secrets.json`, `local.json` and BRB pictures are only copied when missing, so an update never unpairs a
+  phone or unlinks CS2. A config file that was changed in the copy is kept as `<name>.previous`.
+- **The service** starts the agent and starts it again when it ends, after 1 s, doubling to 30 s while it keeps
+  failing, and back to 1 s after a minute of running. Output goes to `logs/deskdeck.log`, with one older file at 1 MB.
+- **One at a time.** The service holds the named pipe `\\.\pipe\deskdeck-service`; a second one finds it taken and
+  leaves. Updating and uninstalling send `stop` through it.
+- **Updates don't interrupt a stream.** The new code is copied next to the old one first, and DeskDeck only stops for
+  the swap. While OBS is streaming or recording (`live` in `/health`) the install refuses.
+- **No orphans.** Service and agent share an IPC channel. When it closes, because the service was told to stop or was
+  killed, the agent shuts down instead of holding the port.
+- **The address** is the router's to give. `install.ts` prints the current one; the README has the reservation steps.
+
 ### Windows helper (`agent/platform/pshost.ps1`)
 
 - Started once (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File ...`), compiles one C# class,
@@ -417,6 +439,8 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 | Twitch channel wrong / YouTube not live / YouTube changed its pages | Chat source pill says so (`error` / `not live`), with one line why; the other platform keeps working |
 | Tiga not running / phone remote off / unpaired | `tiga.connected=false` with an `error` that names the fix; sending shows it as a toast; retries every 5 s |
 | Power command fails (e.g. hibernate disabled) | `power.error` shown on the Power tile; the action's toast if it failed at once |
+| Agent crash | The service starts it again within seconds and logs why; phones reconnect by themselves |
+| Router gives the PC another address | The phone can't find it; scan the code on `/pair` again, or reserve the address once |
 | Helper crash | Restarted with backoff; `media`/`audio` go stale and then null |
 | `nvidia-smi` missing | `gpu` is `null`; the widget says "No GPU data" |
 | Bad `deck.jsonc` edit | Logged with the path of the bad field; previous layout stays live |
@@ -466,7 +490,8 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
   recording everything stays on, so Auto keeps following the game with the phone asleep.
 - **Preview cost.** One 640×360 JPEG a second, only while a phone has said in the last 7 s that it is looking.
 - **Observability.** Structured console log lines (`[obs] connected`, `[hub] phone paired from
-  192.168.1.23`). `GET /health` on loopback returns provider status. No metrics stack needed.
+  192.168.1.23`), kept in `logs/deskdeck.log` when it runs in the background. `GET /health` on loopback returns
+  provider status. No metrics stack needed.
 - **AMOLED burn-in.** The panel shifts all content by up to 2 px every 3 minutes, and can dim after
   N idle minutes (`panel.dimAfterMinutes`).
 
@@ -488,6 +513,7 @@ phone why OBS can't be reached, and lets `obs.launch` start OBS from its own fol
 | Overlays as DeskDeck pages in OBS browser sources | A little CPU in OBS while a screen is visible | Live score, title and countdown without editing scenes; one place to restyle |
 | Server-sent events for overlays instead of the WebSocket | A second transport | Read-only, no pairing token inside OBS, auto-reconnect for free |
 | Copy-to-clipboard for titles instead of setting them through the platforms' APIs | One paste in Restream per stream | No OAuth, no tokens to keep; Restream sets both platforms at once |
+| A Startup shortcut instead of a Windows service or scheduled task | Running before sign-in | No admin rights; runs as you, so keys, media and apps work; switched off in Windows Settings |
 | Building scenes in the user's OBS | Their scene collection changes | Going live never streams black; repeatable and leaves their own scenes alone |
 
 ## 8. What to revisit as it grows

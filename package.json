@@ -12,7 +12,9 @@
     "dev:panel": "esbuild app=panel/src/main.ts overlay=panel/src/overlay.ts --bundle --format=esm --target=chrome90,safari15 --sourcemap --outdir=panel/static --watch",
     "start": "npm run build && node agent/main.ts",
     "demo": "npm run build && node agent/main.ts --demo",
-    "win": "npm run build && bash scripts/win.sh",
+    "win": "npm run build && bash scripts/win.sh agent/install.ts",
+    "win:dev": "npm run build && bash scripts/win.sh agent/main.ts",
+    "win:uninstall": "bash scripts/win.sh agent/install.ts --uninstall",
     "typecheck": "tsc -p tsconfig.json && tsc -p panel/tsconfig.json",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build"
