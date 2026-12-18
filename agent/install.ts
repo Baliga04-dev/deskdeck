@@ -119,9 +119,14 @@ interface Health {
   live?: boolean;
 }
 
-async function health(port: number): Promise<Health | null> {
+/** Stops an update that would take the deck away in the middle of a stream. */
+export function refuseWhileLive(running: Health | null): void {
+  if (running?.live) throw new Error("You're live or recording, and updating takes the deck away for a few seconds. Run this again afterwards.");
+}
+
+async function health(port: number, timeoutMs = 1500): Promise<Health | null> {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1500) });
+    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(timeoutMs) });
     return (await res.json()) as Health;
   } catch {
     return null;
@@ -142,12 +147,11 @@ async function install(installed: string): Promise<void> {
   if (!deck.deck) throw new Error(`config/deck.jsonc has problems:\n  - ${deck.errors.join("\n  - ")}`);
   const port = deck.deck.server.port;
 
-  const notLive = async () => {
-    if ((await health(port))?.live) throw new Error("You're live or recording, and updating takes the deck away for a few seconds. Run this again afterwards.");
-  };
-  await notLive();
+  // Patient, because a PC that is gaming and streaming answers slowly, and no answer reads as "not running".
+  const checkLive = async () => refuseWhileLive(await health(port, 5000));
+  await checkLive();
   prepareDeskDeck(ROOT, installed);
-  await notLive();
+  await checkLive();
   await requestStop();
   const portFree = async () => ((await health(port)) === null ? true : null);
   if (!(await until(portFree, 3000))) {

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
-import { prepareDeskDeck, runtimePackages, switchDeskDeck } from "../agent/install.ts";
+import { prepareDeskDeck, refuseWhileLive, runtimePackages, switchDeskDeck } from "../agent/install.ts";
 import { LogFile, Supervisor, listenForStop, nextWait, requestStop } from "../agent/service.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "deskdeck-service-"));
@@ -148,6 +148,12 @@ describe("Windows copy", () => {
     prepareDeskDeck(from, to);
     return switchDeskDeck(from, to);
   };
+
+  it("won't update while you're live", () => {
+    assert.throws(() => refuseWhileLive({ version: "0.4.0", live: true }), /live or recording/);
+    refuseWhileLive({ version: "0.4.0", live: false });
+    refuseWhileLive(null);
+  });
 
   it("leaves the running copy alone until it is time to switch", () => {
     const from = repo("swap");
