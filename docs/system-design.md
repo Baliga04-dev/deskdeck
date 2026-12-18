@@ -19,12 +19,11 @@ travels over the wire, and what to revisit as it grows.
 | F8 | Dangerous buttons (go live / end stream) need a press-and-hold | 1 |
 | F9 | Stream chat on the phone, album art, scene thumbnails | 2 |
 | F11 | Power: lock, sleep, screen off at once; shut down, restart, sign out, hibernate after a hold and a cancellable countdown | 2 |
-| F12 | Tiga page: converse with Tiga, confirm / cancel what it asks, due reminders, pause / resume, one-tap requests | 2 |
 | F13 | Stream page explains what is missing (OBS not installed, server off, not running) and can open OBS | 2 |
 | F14 | Twitch + YouTube chat in one read-only feed on the Stream page, no logins; mentions, first-timers, paid messages marked | 3 |
 | F15 | Starting / Live / BRB / Ending keys: scene + mic in one tap; mic key; faders with mute for OBS audio | 3 |
 | F16 | Stream health in words (network, encoder, GPU, reconnecting) next to the live timer | 3 |
-| F17 | A home screen first (clock, now playing, four doors with one live fact each); each door opens a focused section with tabs and a Home button; Android's back gesture goes home | 4 |
+| F17 | A home screen first (clock, now playing, three doors with one live fact each); each door opens a focused section with tabs and a Home button; Android's back gesture goes home | 4 |
 | F18 | The stream's scenes built in OBS from the phone, safely repeatable; CS2 captured by its window | 4 |
 | F19 | Auto: the camera big in the CS2 menu, the game with the camera in a corner during a match, from CS2's own game state; any shot key takes over | 4 |
 | F20 | Camera over the game in four spots clear of CS2's HUD, three sizes, on or off; 4:3 games kept in shape or stretched | 4 |
@@ -141,7 +140,7 @@ Defined once in [`shared/protocol.ts`](../shared/protocol.ts) and imported by bo
 | PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth; `agent.build` fingerprints the panel files |
 | PC → phone | `layout {layout}` | After a `deck.jsonc` reload |
 | PC → phone | `build {build}` | The panel files changed (checked every 2 s, sent once they hold still); phones reload themselves |
-| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `tiga`, `chat`, `show`, `preview`, `kit`, `art` |
+| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `chat`, `show`, `preview`, `kit`, `art` |
 | phone → PC | `action {id, action, args?}` | `id` correlates the result |
 | PC → phone | `result {id, ok, error?}` | |
 | PC → phone | `error {code, message}` | `auth_failed`, `protocol`, `rate_limited`, `bad_message` |
@@ -174,9 +173,9 @@ event feed, which only the PC can read.
   "actions": { "cs2": { "type": "url", "url": "steam://rungameid/730" } },
   "pages": [
     // The first page is home when it has doors. A door opens a page; pages with the same group share tabs.
-    { "id": "home", "title": "Home", "columns": 4, "rows": 5, "widgets": [
-        { "type": "clock", "x": 1, "y": 1, "w": 2, "h": 3, "seconds": true },
-        { "type": "door", "x": 1, "y": 4, "h": 2, "page": "stream", "label": "Stream", "icon": "video", "fact": "stream" } ] },
+    { "id": "home", "title": "Home", "columns": 6, "rows": 5, "widgets": [
+        { "type": "clock", "x": 1, "y": 1, "w": 3, "h": 3, "seconds": true },
+        { "type": "door", "x": 1, "y": 4, "w": 2, "h": 2, "page": "stream", "label": "Stream", "icon": "video", "fact": "stream" } ] },
     { "id": "stream", "title": "On air", "group": "stream", "columns": 6, "rows": 4, "widgets": [
         { "type": "show-preview", "x": 1, "y": 1, "w": 3, "h": 3 },
         { "type": "show-keys", "x": 4, "y": 1, "w": 3, "h": 4 } ] }
@@ -184,8 +183,7 @@ event feed, which only the PC can read.
 }
 ```
 
-Action types: `launch`, `url`, `keys`, `media`, `volume`, `mic`, `obs`, `show`, `kit`, `power`, `tiga`,
-`sequence`. Widget types and every field: [CONFIG.md](CONFIG.md).
+Action types: `launch`, `url`, `keys`, `media`, `volume`, `mic`, `obs`, `show`, `kit`, `power`, `sequence`. Widget types and every field: [CONFIG.md](CONFIG.md).
 
 ### `config/stream.jsonc` (user-editable, committed)
 
@@ -206,7 +204,7 @@ Up to 40 `.jpg`, `.png`, `.webp` or `.gif` files, shown between the BRB slides i
 
 ### `config/secrets.json` (generated on first run, git-ignored)
 
-`{ "token": "<32 random bytes, base64url>", "cs2Token": "<another 32>", "tigaToken": "…", "obsPassword": "" }`. The CS2
+`{ "token": "<32 random bytes, base64url>", "cs2Token": "<another 32>", "obsPassword": "" }`. The CS2
 token also lives in CS2's own cfg folder, in the Game State Integration file; never in the repo.
 
 ### State topics
@@ -222,13 +220,12 @@ token also lives in CS2's own cfg folder, in the Game State Integration file; ne
 | `obs` | `connected, canLaunch, streaming, recording, replayBuffer, scene, scenes[], inputs[{name, muted, volume}], stream {timecode, kbps, droppedPct, health, issue}, record {timecode}, streamError` | OBS events + 2 s status poll while live |
 | `chat` | `sources[{platform, channel, status, detail}], messages[{platform, kind, author, color, text, role, paid, first, mention}]` (last 60) | Twitch IRC + YouTube polling, published at most every 250 ms |
 | `power` | `pending {command, secondsLeft}` or null, `error` | `PowerControl`, every second during a countdown |
-| `tiga` | `connected, error, paused, busy, messages[{from, text, actions[{pendingId, summary, outcome}]}], reminders[]` | Tiga's phone API, 5 s poll + each command |
 | `show` | `view, since, auto, reason, missing[], busy, note, camera {on, spot, size}, fit, cs2 {status, linked, map, mode, score, stats}` | ShowProvider: OBS events, CS2 messages, a 500 ms tick |
 | `preview` | `{image}` (JPEG data URL, 640×360) or null | `GetSourceScreenshot` every second while a phone says it is looking (`show.watch`, held 7 s) |
 | `kit` | `sets[], set, title, error` | StreamKit, on load and on each pick |
 | `art` | JPEG/PNG data URL or null | The helper reads the cover of what is playing 0, 2 and 5 s after the track changes; covers over 800 KB (base64) are skipped |
 
-Protocol version 3 (chat, OBS volumes and health; 2 added power and Tiga). Version 0.4's topics are
+Protocol version 3 (chat, OBS volumes and health; 2 added power). Version 0.4's topics are
 additions, so it stays 3: an older panel ignores topics it doesn't know. A panel and agent with different versions refuse each other with
 "Reload the page"; the panel is served with `no-store`, so a reload always fixes it.
 
@@ -315,32 +312,6 @@ Three sets (Premier, FACEIT, With friends) with five titles each, a description,
 The phone picks a set and a title; each copy button puts one part on the PC's clipboard (base64 over the helper,
 so emoji survive), ready to paste into Restream's *Update titles*. The chosen title also feeds the Starting
 screen and the name tag. Why the words are what they are: [research/cs2-streaming.md](research/cs2-streaming.md).
-
-### Tiga (`agent/tiga/`, `agent/providers/tiga.ts`)
-
-Tiga is a separate app (FastAPI in WSL). DeskDeck talks to it with the API Tiga built for remote devices, its
-**phone remote** (`/api/phone/*`, Tiga's ADR-0007), so every command goes through Tiga's own brain, tool tiers,
-pause switch, confirmations and audit log, exactly as from Tiga's phone page.
-
-```
-phone ──ws──▶ hub ──"tiga.ask {text}"──▶ TigaProvider ──HTTP, X-Tiga-Phone──▶ Tiga :8000 /api/phone/command
-  ▲                                         │ (returns at once; busy = true)
-  └──────── state "tiga" (messages, busy, reminders) ◀── reply arrives (can take a minute with Claude)
-```
-
-- **Transport.** The agent runs on Windows; WSL forwards `127.0.0.1:8000` to Tiga, and Tiga sees the agent as
-  `127.0.0.1`, i.e. "this PC". Node's `fetch` sends no `Origin`, so Tiga's cross-site write guard lets it through.
-- **Pairing.** `PairedTiga` uses `secrets.json` `tigaToken` if set; otherwise it asks Tiga's
-  `/api/settings/phone`, which Tiga answers only to its own PC. On a 401 (someone pressed *New pairing code*) it
-  asks again once. A refused code means Tiga did nothing, so the retry cannot run a command twice.
-- **Async answers.** `tiga.ask` validates, records the question and returns; the answer lands in the `tiga`
-  topic. The phone's 6 s action timeout never meets a slow model, and every phone sees the same conversation
-  (last 30 messages, in memory only; Tiga keeps the real history).
-- **Taps.** Confirm / Cancel / reminder *Done* send Tiga's own ids, checked to be short `[A-Za-z0-9_-]` strings.
-  Pause / resume are Tiga's own words ("Tiga stop", "resume"), so they work even when a model is down.
-- **Errors in plain words:** not running (with the start command), phone remote off (`TIGA_PHONE=on`), not
-  paired, took too long.
-- **Demo.** `DemoTigaBackend` answers a few phrases, asks for one confirmation and keeps two reminders.
 
 ### Stream chat (`agent/chat/`, `agent/providers/chat.ts`)
 
@@ -437,7 +408,6 @@ sign-in ─▶ Startup folder: DeskDeck.lnk ─▶ node service.ts --background 
 |---------|-----------|
 | OBS not installed / server off / not running / wrong password | `obs.connected=false` with an `error` that names the fix; OBS widgets grey out; *Open OBS* when installed; retries every 3 s |
 | Twitch channel wrong / YouTube not live / YouTube changed its pages | Chat source pill says so (`error` / `not live`), with one line why; the other platform keeps working |
-| Tiga not running / phone remote off / unpaired | `tiga.connected=false` with an `error` that names the fix; sending shows it as a toast; retries every 5 s |
 | Power command fails (e.g. hibernate disabled) | `power.error` shown on the Power tile; the action's toast if it failed at once |
 | Agent crash | The service starts it again within seconds and logs why; phones reconnect by themselves |
 | Router gives the PC another address | The phone can't find it; scan the code on `/pair` again, or reserve the address once |
@@ -463,10 +433,8 @@ sign-in ─▶ Startup folder: DeskDeck.lnk ─▶ node service.ts --background 
 
 - **Capability model.** The phone can only name actions. There is no "run this command" message.
   Built-ins that take arguments validate them (scene and input names are strings ≤ 200 chars,
-  volume 0–100, Tiga text ≤ 500 chars, Tiga ids short and alphanumeric).
-- **What a paired phone can do** now includes locking / shutting down the PC (hold + countdown) and anything
-  Tiga's phone remote allows; Tiga still asks for a tap before anything outward (mail, links). What is asked of
-  Tiga is not written to DeskDeck's log.
+  volume 0–100).
+- **What a paired phone can do** includes locking and shutting down the PC (hold + countdown).
 - **Pairing token.** 256-bit random, compared in constant time. Delivered in the URL *fragment*
   (`#k=`), which browsers never send to servers or proxies. Stored in the phone's `localStorage`.
 - **Bad-token throttling.** 10 failures per IP per 10 minutes → 10-minute block.

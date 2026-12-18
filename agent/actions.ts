@@ -10,7 +10,6 @@ import type { Platform } from "./platform/types.ts";
 import type { PowerControl } from "./power.ts";
 import type { ObsControl } from "./providers/obs.ts";
 import type { ShowControl } from "./providers/show.ts";
-import type { TigaControl } from "./providers/tiga.ts";
 import type { KitControl } from "./show/kit.ts";
 
 const log = createLogger("action");
@@ -20,7 +19,6 @@ export interface ActionContext {
   platform: Platform;
   obs: ObsControl | null;
   power: Pick<PowerControl, "run">;
-  tiga: TigaControl | null;
   show?: ShowControl | null;
   kit?: KitControl | null;
   deck: () => Deck;
@@ -47,15 +45,14 @@ export class ActionRegistry {
 
   async run(name: string, args: ActionArgs = {}, depth = 0): Promise<void> {
     const def = this.resolve(name, args);
-    // What someone asks Tiga stays out of the log; Tiga keeps its own history.
-    const shown = def.type === "tiga" && def.command === "ask" ? "" : Object.keys(args).length ? " " + JSON.stringify(args) : "";
+    const shown = Object.keys(args).length ? " " + JSON.stringify(args) : "";
     // Sent every few seconds while a phone looks at the preview: not worth a log line.
     if (name !== "show.watch") log.info(`${name}${shown}`);
     await this.#execute(def, depth);
   }
 
   async #execute(def: ActionDef, depth: number): Promise<void> {
-    const { platform, obs, power, tiga } = this.#ctx;
+    const { platform, obs, power } = this.#ctx;
     switch (def.type) {
       case "launch":
         return platform.launch(def.path, def.args ?? []);
@@ -74,9 +71,6 @@ export class ActionRegistry {
         return obs.run(def.command, { scene: def.scene, input: def.input, value: def.value, mute: def.mute });
       case "power":
         return power.run(def.command);
-      case "tiga":
-        if (!tiga) throw new Error('Tiga is turned off ("tiga.enabled" in deck.jsonc)');
-        return tiga.run(def);
       case "show":
         if (!this.#ctx.show) throw new Error('Stream scenes are turned off ("show.enabled" and "obs.enabled" in deck.jsonc)');
         return this.#ctx.show.run(def);

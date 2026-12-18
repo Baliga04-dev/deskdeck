@@ -3,7 +3,7 @@
 
 import type { CameraSize, CameraSpot, DelayedPowerCommand, GameFit, PanelLayout, ShowView } from "./deck.ts";
 
-/** 3: chat topic, OBS volumes and stream health, stream page widgets. 2: power and tiga. */
+/** 3: chat topic, OBS volumes and stream health, stream page widgets. 2: power. */
 export const PROTOCOL_VERSION = 3;
 export const WS_PATH = "/ws";
 
@@ -222,44 +222,6 @@ export interface PowerState {
   error: string | null;
 }
 
-/** Something Tiga did, or wants a tap to do, while answering. */
-export interface TigaAction {
-  tool: string;
-  ok: boolean;
-  /** Tiga's own status, e.g. "done" or "needs_confirmation". */
-  status: string;
-  /** Set when Tiga is waiting for Confirm / Cancel. */
-  pendingId: string;
-  summary: string;
-  error: string;
-  /** What happened after a Confirm / Cancel tap on the phone. */
-  outcome: "" | "working" | "confirmed" | "cancelled" | "failed";
-}
-
-export interface TigaMessage {
-  id: number;
-  from: "you" | "tiga";
-  text: string;
-  /** Epoch ms on the PC. */
-  at: number;
-  actions: TigaAction[];
-  /** The request failed; the text says why. */
-  failed?: boolean;
-}
-
-export interface TigaState {
-  connected: boolean;
-  /** Why Tiga can't be reached, in plain words. */
-  error: string | null;
-  /** "Tiga stop" was said: Tiga does nothing until "resume". */
-  paused: boolean;
-  /** A command is on its way; Tiga's answer is still coming. */
-  busy: boolean;
-  messages: TigaMessage[];
-  /** Reminders that are due now. */
-  reminders: { id: number; text: string }[];
-}
-
 export interface StateMap {
   system: SystemState | null;
   gpu: GpuState | null;
@@ -269,7 +231,6 @@ export interface StateMap {
   battery: BatteryState | null;
   obs: ObsState | null;
   power: PowerState | null;
-  tiga: TigaState | null;
   chat: ChatState | null;
   show: ShowState | null;
   preview: PreviewState | null;
@@ -280,7 +241,7 @@ export interface StateMap {
 
 export type Topic = keyof StateMap;
 
-export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "tiga", "chat", "show", "preview", "kit", "art"];
+export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "show", "preview", "kit", "art"];
 
 export interface AgentInfo {
   version: string;

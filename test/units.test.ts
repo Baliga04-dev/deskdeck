@@ -192,16 +192,9 @@ describe("OBS on this PC", () => {
   });
 });
 
-describe("power and Tiga built-ins", () => {
+describe("power built-ins", () => {
   it("resolves power commands without arguments", () => {
     assert.deepEqual(resolveBuiltin("power.shutdown"), { type: "power", command: "shutdown" });
     assert.throws(() => resolveBuiltin("power.selfDestruct"), /unknown built-in/);
-  });
-
-  it("checks Tiga text and ids", () => {
-    assert.deepEqual(resolveBuiltin("tiga.ask", { text: " hi " }), { type: "tiga", command: "ask", text: "hi" });
-    assert.deepEqual(resolveBuiltin("tiga.reminderDone", { id: 12 }), { type: "tiga", command: "reminderDone", id: "12" });
-    assert.throws(() => resolveBuiltin("tiga.cancel", { id: "a/b" }), /not a valid id/);
-    assert.throws(() => resolveBuiltin("tiga.ask", { text: "" }), /needs a "text"/);
   });
 });

@@ -12,8 +12,6 @@ import {
   MIC_COMMANDS,
   OBS_COMMANDS,
   POWER_COMMANDS,
-  TIGA_COMMANDS,
-  TIGA_MAX_TEXT,
   VOLUME_COMMANDS,
   WIDGET_TYPES,
   type ActionDef,
@@ -224,18 +222,6 @@ function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
     }
     case "power":
       return { type, command: c.oneOf(o, "command", path, POWER_COMMANDS) };
-    case "tiga": {
-      // { "type": "tiga", "text": "good morning" } is the common case, so "ask" is the default command.
-      const command = o.command === undefined ? "ask" : c.oneOf(o, "command", path, TIGA_COMMANDS);
-      if (command === "confirm" || command === "cancel" || command === "reminderDone") {
-        c.fail(`${path}.command`, "confirm, cancel and reminderDone come from Tiga's own buttons, not from a configured action");
-        return null;
-      }
-      if (command !== "ask") return { type, command };
-      const text = c.str(o, "text", path);
-      if (text.length > TIGA_MAX_TEXT) c.fail(`${path}.text`, `must be at most ${TIGA_MAX_TEXT} characters`);
-      return { type, command, text };
-    }
     case "show":
     case "kit": {
       // Same names and checks as the built-ins, e.g. { "type": "show", "command": "view", "view": "brb" }.
@@ -260,7 +246,7 @@ function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
       return def;
     }
     default:
-      c.fail(`${path}.type`, "must be one of: launch, url, keys, media, volume, mic, obs, show, kit, power, tiga, sequence");
+      c.fail(`${path}.type`, "must be one of: launch, url, keys, media, volume, mic, obs, show, kit, power, sequence");
       return null;
   }
 }
@@ -431,7 +417,6 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
 
   const server = c.obj(root.server, "server") ?? {};
   const obs = c.obj(root.obs, "obs") ?? {};
-  const tiga = c.obj(root.tiga, "tiga") ?? {};
   const power = c.obj(root.power, "power") ?? {};
   const chat = c.obj(root.chat, "chat") ?? {};
   const show = c.obj(root.show, "show") ?? {};
@@ -441,8 +426,6 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
 
   const obsUrl = c.str(obs, "url", "obs", "ws://127.0.0.1:4455");
   if (!/^wss?:\/\//.test(obsUrl)) c.fail("obs.url", 'must start with "ws://" or "wss://"');
-  const tigaUrl = c.str(tiga, "url", "tiga", "http://127.0.0.1:8000").replace(/\/+$/, "");
-  if (!/^https?:\/\/[^/]+$/.test(tigaUrl)) c.fail("tiga.url", 'must look like "http://127.0.0.1:8000" (no path)');
 
   const twitchRaw = typeof chat.twitch === "string" ? chat.twitch.trim() : "";
   const twitch = twitchRaw ? normalizeTwitchChannel(twitchRaw) : "";
@@ -521,7 +504,6 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
       port: c.int(server, "port", "server", 1, 65535, 8765),
     },
     obs: { enabled: c.bool(obs, "enabled", "obs", true), url: obsUrl },
-    tiga: { enabled: c.bool(tiga, "enabled", "tiga", true), url: tigaUrl },
     chat: { twitch: twitch ?? "", youtube: youtube ?? "", highlight },
     show: {
       enabled: c.bool(show, "enabled", "show", true),
@@ -577,8 +559,6 @@ export interface Secrets {
   token: string;
   /** OBS WebSocket server password. Empty = read it from OBS's own settings on this PC. */
   obsPassword: string;
-  /** Tiga's phone pairing code. Empty = ask Tiga for it (works when Tiga runs on this PC). */
-  tigaToken: string;
   /** What CS2 sends along with its game state, so nothing else on this PC can pretend to be it. */
   cs2Token: string;
 }
@@ -604,17 +584,16 @@ export function loadSecrets(path = SECRETS_PATH): { secrets: Secrets; created: b
     created = true;
   }
   const filePassword = typeof raw.obsPassword === "string" ? raw.obsPassword : "";
-  const tigaToken = typeof raw.tigaToken === "string" ? raw.tigaToken : "";
   let cs2Token = typeof raw.cs2Token === "string" && raw.cs2Token.length >= 32 ? raw.cs2Token : "";
   const needsCs2 = !cs2Token;
   if (needsCs2) cs2Token = newToken();
-  if (created || needsCs2) saveSecrets({ token, obsPassword: filePassword, tigaToken, cs2Token }, path);
+  if (created || needsCs2) saveSecrets({ token, obsPassword: filePassword, cs2Token }, path);
   // The environment variable wins but is never written to disk.
-  const secrets: Secrets = { token, obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword, tigaToken, cs2Token };
+  const secrets: Secrets = { token, obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword, cs2Token };
   return { secrets, created };
 }
 
 export function saveSecrets(secrets: Secrets, path = SECRETS_PATH): void {
-  const onDisk = { token: secrets.token, obsPassword: secrets.obsPassword, tigaToken: secrets.tigaToken, cs2Token: secrets.cs2Token };
+  const onDisk = { token: secrets.token, obsPassword: secrets.obsPassword, cs2Token: secrets.cs2Token };
   writeFileSync(path, JSON.stringify(onDisk, null, 2) + "\n", { mode: 0o600 });
 }

@@ -14,8 +14,6 @@ import {
   POWER_COMMANDS,
   SHOW_COMMANDS,
   SHOW_VIEWS,
-  TIGA_COMMANDS,
-  TIGA_MAX_TEXT,
   VOLUME_COMMANDS,
   type ActionDef,
   type KitCommand,
@@ -24,7 +22,6 @@ import {
   type ObsCommand,
   type PowerCommand,
   type ShowCommand,
-  type TigaCommand,
   type VolumeCommand,
 } from "../shared/deck.ts";
 import type { ActionArgs } from "../shared/protocol.ts";
@@ -39,13 +36,6 @@ export function stringArg(args: ActionArgs, key: string, max = MAX_NAME): string
   const value = args[key];
   if (typeof value !== "string" || value.trim() === "") throw new Error(`needs a "${key}" text argument`);
   if (value.length > max) throw new Error(`"${key}" is longer than ${max} characters`);
-  return value;
-}
-
-/** Tiga's pending-action ids and reminder ids: short, and letters, digits, - and _ only. */
-function idArg(args: ActionArgs, key: string): string {
-  const value = typeof args[key] === "number" ? String(args[key]) : stringArg(args, key, 100);
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(value)) throw new Error(`"${key}" is not a valid id`);
   return value;
 }
 
@@ -109,12 +99,6 @@ export function resolveBuiltin(name: string, args: ActionArgs = {}): ActionDef |
     case "power":
       if (!includes<PowerCommand>(POWER_COMMANDS, command)) throw unknown();
       return { type: "power", command };
-    case "tiga": {
-      if (!includes<TigaCommand>(TIGA_COMMANDS, command)) throw unknown();
-      if (command === "ask") return { type: "tiga", command, text: stringArg(args, "text", TIGA_MAX_TEXT).trim() };
-      if (command === "confirm" || command === "cancel" || command === "reminderDone") return { type: "tiga", command, id: idArg(args, "id") };
-      return { type: "tiga", command };
-    }
     case "show":
       if (!includes<ShowCommand>(SHOW_COMMANDS, command)) throw unknown();
       if (command === "view") return { type: "show", command, view: choiceArg(args, "view", SHOW_VIEWS) };
@@ -167,7 +151,4 @@ export const BUILTIN_EXAMPLES = [
   "power.shutdown",
   "power.restart",
   "power.cancel",
-  "tiga.ask {text}",
-  "tiga.pause",
-  "tiga.resume",
 ];

@@ -31,7 +31,6 @@ export type GameFit = "fit" | "stretch";
 export type ShowCommand = "view" | "auto" | "back" | "camera" | "fit" | "setup" | "watch" | "pictures";
 export type KitCommand = "pick" | "title" | "copy";
 export type KitPart = "title" | "description" | "twitchTags" | "youtubeTags";
-export type TigaCommand = "ask" | "confirm" | "cancel" | "reminderDone" | "pause" | "resume" | "clear";
 
 export const MEDIA_COMMANDS: readonly MediaCommand[] = ["playpause", "next", "previous", "stop"];
 export const VOLUME_COMMANDS: readonly VolumeCommand[] = ["up", "down", "toggleMute", "set"];
@@ -52,7 +51,6 @@ export const OBS_COMMANDS: readonly ObsCommand[] = [
 ];
 export const POWER_COMMANDS: readonly PowerCommand[] = ["lock", "sleep", "screenOff", "shutdown", "restart", "hibernate", "signout", "cancel"];
 export const DELAYED_POWER_COMMANDS: readonly DelayedPowerCommand[] = ["shutdown", "restart", "hibernate", "signout"];
-export const TIGA_COMMANDS: readonly TigaCommand[] = ["ask", "confirm", "cancel", "reminderDone", "pause", "resume", "clear"];
 export const SHOW_VIEWS: readonly ShowView[] = ["starting", "game", "clean", "camera", "brb", "ending"];
 export const CAMERA_SPOTS: readonly CameraSpot[] = ["left", "leftLow", "right", "rightLow"];
 export const CAMERA_SIZES: readonly CameraSize[] = ["s", "m", "l"];
@@ -62,8 +60,6 @@ export const KIT_COMMANDS: readonly KitCommand[] = ["pick", "title", "copy"];
 export const KIT_PARTS: readonly KitPart[] = ["title", "description", "twitchTags", "youtubeTags"];
 /** Views where you are away from the stream: the camera is off and the mic is muted. */
 export const AWAY_VIEWS: readonly ShowView[] = ["starting", "brb", "ending"];
-/** Longest command the phone can send to Tiga (Tiga's own phone API accepts 500). */
-export const TIGA_MAX_TEXT = 500;
 
 export function isDelayedPower(command: PowerCommand): command is DelayedPowerCommand {
   return (DELAYED_POWER_COMMANDS as readonly string[]).includes(command);
@@ -83,8 +79,6 @@ export type ActionDef =
    */
   | { type: "obs"; command: ObsCommand; scene?: string; input?: string; value?: number; mute?: boolean }
   | { type: "power"; command: PowerCommand }
-  /** Talks to Tiga. "ask" sends `text` as if typed in Tiga's chat; confirm / cancel / reminderDone take an `id`. */
-  | { type: "tiga"; command: TigaCommand; text?: string; id?: string }
   /** What viewers see: pick a view, hand it to Auto, place the camera, build the OBS scenes. */
   | { type: "show"; command: ShowCommand; view?: ShowView; on?: boolean; spot?: CameraSpot; size?: CameraSize; fit?: GameFit }
   /** Stream details from config/stream.jsonc: pick a set or a title, or copy a part to the PC's clipboard. */
@@ -177,8 +171,6 @@ export type WidgetDef = Placement &
         /** Which buttons, in order. Default: lock, sleep, restart, shutdown. */
         buttons?: Exclude<PowerCommand, "cancel">[];
       }
-    | { type: "tiga-chat" }
-    | { type: "tiga-status" }
     /** A big key on the home screen that opens another page, with one live fact under its name. */
     | { type: "door"; page: string; label?: string; icon?: string; fact?: DoorFact; note?: string }
     /** A live picture of what viewers see, refreshed about once a second while you look at it. */
@@ -195,8 +187,8 @@ export type WidgetDef = Placement &
   );
 
 /** Which live fact a door shows. */
-export type DoorFact = "stream" | "pc" | "tiga";
-export const DOOR_FACTS: readonly DoorFact[] = ["stream", "pc", "tiga"];
+export type DoorFact = "stream" | "pc";
+export const DOOR_FACTS: readonly DoorFact[] = ["stream", "pc"];
 
 export type WidgetType = WidgetDef["type"];
 
@@ -219,8 +211,6 @@ export const WIDGET_TYPES: readonly WidgetType[] = [
   "obs-mixer",
   "stream-chat",
   "power",
-  "tiga-chat",
-  "tiga-status",
   "door",
   "show-preview",
   "show-keys",
@@ -257,8 +247,6 @@ export interface PanelSettings {
 export interface Deck {
   server: { host: string; port: number };
   obs: { enabled: boolean; url: string };
-  /** Tiga, the assistant running in WSL; DeskDeck uses its phone-remote API. */
-  tiga: { enabled: boolean; url: string };
   /** Where the stream-chat tile reads chat from. Empty = that platform is off. */
   chat: {
     /** Twitch channel name, e.g. "yourname". */

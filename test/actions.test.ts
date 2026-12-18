@@ -6,7 +6,6 @@ import { validateDeck } from "../agent/config.ts";
 import { setQuiet } from "../agent/log.ts";
 import type { Platform } from "../agent/platform/types.ts";
 import type { ObsControl } from "../agent/providers/obs.ts";
-import type { TigaControl } from "../agent/providers/tiga.ts";
 
 setQuiet(true);
 
@@ -29,8 +28,7 @@ function fakes() {
   };
   const obs: ObsControl = { run: async (c, o) => void calls.push(`obs ${c}${o.scene ? " " + o.scene : ""}${o.input ? " " + o.input : ""}`) };
   const power = { run: async (c: string) => void calls.push(`power ${c}`) };
-  const tiga: TigaControl = { run: async (d) => void calls.push(`tiga ${d.command}${d.text ? " " + d.text : ""}${d.id ? " #" + d.id : ""}`) };
-  return { calls, platform, obs, power, tiga };
+  return { calls, platform, obs, power };
 }
 
 function deckWith(actions: Record<string, unknown>): Deck {
@@ -41,13 +39,13 @@ function deckWith(actions: Record<string, unknown>): Deck {
 
 describe("ActionRegistry", () => {
   it("runs configured actions by name", async () => {
-    const { calls, platform, obs, power, tiga } = fakes();
+    const { calls, platform, obs, power } = fakes();
     const deck = deckWith({
       yt: { type: "url", url: "https://youtube.com" },
       tm: { type: "keys", combo: "ctrl+shift+esc" },
       np: { type: "launch", path: "notepad.exe", args: ["a.txt"] },
     });
-    const registry = new ActionRegistry({ platform, obs, power, tiga, deck: () => deck });
+    const registry = new ActionRegistry({ platform, obs, power, deck: () => deck });
     await registry.run("yt");
     await registry.run("tm");
     await registry.run("np");
@@ -55,8 +53,8 @@ describe("ActionRegistry", () => {
   });
 
   it("runs built-ins with arguments", async () => {
-    const { calls, platform, obs, power, tiga } = fakes();
-    const registry = new ActionRegistry({ platform, obs, power, tiga, deck: () => deckWith({}) });
+    const { calls, platform, obs, power } = fakes();
+    const registry = new ActionRegistry({ platform, obs, power, deck: () => deckWith({}) });
     await registry.run("obs.setScene", { scene: "BRB" });
     await registry.run("obs.toggleMute", { input: "Mic/Aux" });
     await registry.run("volume.set", { level: 25 });
@@ -66,18 +64,18 @@ describe("ActionRegistry", () => {
   });
 
   it("runs sequences in order", async () => {
-    const { calls, platform, obs, power, tiga } = fakes();
+    const { calls, platform, obs, power } = fakes();
     const deck = deckWith({
       "mic-off": { type: "mic", command: "mute" },
       brb: { type: "sequence", steps: ["mic-off", "obs.saveReplay"], delayMs: 1 },
     });
-    await new ActionRegistry({ platform, obs, power, tiga, deck: () => deck }).run("brb");
+    await new ActionRegistry({ platform, obs, power, deck: () => deck }).run("brb");
     assert.deepEqual(calls, ["mic mute", "obs saveReplay"]);
   });
 
   it("refuses unknown names and never treats input as a command", async () => {
-    const { calls, platform, obs, power, tiga } = fakes();
-    const registry = new ActionRegistry({ platform, obs, power, tiga, deck: () => deckWith({}) });
+    const { calls, platform, obs, power } = fakes();
+    const registry = new ActionRegistry({ platform, obs, power, deck: () => deckWith({}) });
     await assert.rejects(registry.run("calc.exe"), /unknown built-in/);
     await assert.rejects(registry.run("__proto__"), /no action named/);
     await assert.rejects(registry.run("constructor"), /no action named/);
@@ -85,36 +83,20 @@ describe("ActionRegistry", () => {
     assert.deepEqual(calls, []);
   });
 
-  it("explains when OBS control or Tiga is off", async () => {
+  it("explains when OBS control is off", async () => {
     const { platform, power } = fakes();
-    const registry = new ActionRegistry({ platform, obs: null, power, tiga: null, deck: () => deckWith({}) });
+    const registry = new ActionRegistry({ platform, obs: null, power, deck: () => deckWith({}) });
     await assert.rejects(registry.run("obs.toggleStream"), /OBS control is turned off/);
-    await assert.rejects(registry.run("tiga.ask", { text: "hi" }), /Tiga is turned off/);
   });
 
   it("routes power built-ins and configured power actions to the power control", async () => {
-    const { calls, platform, obs, power, tiga } = fakes();
+    const { calls, platform, obs, power } = fakes();
     const deck = deckWith({ off: { type: "power", command: "shutdown" } });
-    const registry = new ActionRegistry({ platform, obs, power, tiga, deck: () => deck });
+    const registry = new ActionRegistry({ platform, obs, power, deck: () => deck });
     await registry.run("power.lock");
     await registry.run("power.cancel");
     await registry.run("off");
     assert.deepEqual(calls, ["power lock", "power cancel", "power shutdown"]);
     await assert.rejects(registry.run("power.format"), /unknown built-in/);
-  });
-
-  it("sends Tiga commands with checked text and ids", async () => {
-    const { calls, platform, obs, power, tiga } = fakes();
-    const deck = deckWith({ brief: { type: "tiga", text: "good morning" }, hush: { type: "tiga", command: "pause" } });
-    const registry = new ActionRegistry({ platform, obs, power, tiga, deck: () => deck });
-    await registry.run("brief");
-    await registry.run("hush");
-    await registry.run("tiga.ask", { text: "  who is waiting on me  " });
-    await registry.run("tiga.confirm", { id: "a1b2" });
-    await registry.run("tiga.reminderDone", { id: 7 });
-    assert.deepEqual(calls, ["tiga ask good morning", "tiga pause", "tiga ask who is waiting on me", "tiga confirm #a1b2", "tiga reminderDone #7"]);
-    await assert.rejects(registry.run("tiga.ask", { text: "x".repeat(501) }), /longer than 500/);
-    await assert.rejects(registry.run("tiga.confirm", { id: "../../api/chat" }), /not a valid id/);
-    await assert.rejects(registry.run("tiga.ask", {}), /needs a "text"/);
   });
 });

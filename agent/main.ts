@@ -27,9 +27,6 @@ import { ObsProvider, type ObsControl } from "./providers/obs.ts";
 import { ShowProvider, type ObsLink } from "./providers/show.ts";
 import type { Provider } from "./providers/provider.ts";
 import { SystemProvider } from "./providers/system.ts";
-import { TigaProvider } from "./providers/tiga.ts";
-import { PairedTiga, TigaClient } from "./tiga/client.ts";
-import { DemoTigaBackend } from "./tiga/demo.ts";
 import { findCs2Cfg, isLinked, linkCs2 } from "./show/cs2.ts";
 import { StreamKit } from "./show/kit.ts";
 import { LocalStore } from "./show/local.ts";
@@ -67,7 +64,6 @@ const store = new StateStore();
 let platform: Platform;
 let obsControl: ObsControl | null = null;
 let obsLink: ObsLink | null = null;
-let tiga: TigaProvider | null = null;
 const providers: Provider[] = [];
 
 if (flags.demo) {
@@ -76,7 +72,6 @@ if (flags.demo) {
   obsControl = world;
   obsLink = world;
   providers.push(world);
-  if (deck.tiga.enabled) tiga = new TigaProvider(store, new DemoTigaBackend());
 } else {
   const osPlatform = process.platform === "win32" ? new WindowsPlatform() : new LinuxPlatform();
   platform = osPlatform;
@@ -109,12 +104,7 @@ if (flags.demo) {
     obsLink = obs;
     providers.push(obs);
   }
-  if (deck.tiga.enabled) {
-    const client = new TigaClient({ url: () => deck.tiga.url });
-    tiga = new TigaProvider(store, new PairedTiga(client, () => secrets.tigaToken));
-  }
 }
-if (tiga) providers.push(tiga);
 
 // Demo mode makes up viewers on both platforms when no channels are set.
 const chat = flags.demo
@@ -155,7 +145,7 @@ show?.onOverlay(() => overlay!.push());
 kit.onChange(() => overlay?.push());
 
 const power = new PowerControl(store, () => platform, () => deck.power.graceSeconds);
-const actions = new ActionRegistry({ platform, obs: obsControl, power, tiga, show, kit, deck: () => deck });
+const actions = new ActionRegistry({ platform, obs: obsControl, power, show, kit, deck: () => deck });
 
 let active = false;
 let idleTimer: NodeJS.Timeout | null = null;
@@ -240,9 +230,9 @@ watchDeck(DECK_PATH, (result) => {
   hub.pushLayout(toPanelLayout(deck));
   chat.reconfigure();
   log.info(`deck.jsonc reloaded (${deck.pages.length} pages, ${Object.keys(deck.actions).length} actions)`);
-  const restartOnly = (d: Deck) => JSON.stringify([d.server, d.obs.enabled, d.gpu, d.tiga.enabled, d.show.enabled]);
+  const restartOnly = (d: Deck) => JSON.stringify([d.server, d.obs.enabled, d.gpu, d.show.enabled]);
   if (restartOnly(before) !== restartOnly(deck)) {
-    log.warn("server / obs.enabled / gpu / tiga.enabled / show.enabled changes apply after restarting the agent");
+    log.warn("server / obs.enabled / gpu / show.enabled changes apply after restarting the agent");
   }
 });
 

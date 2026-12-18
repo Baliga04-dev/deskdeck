@@ -12,8 +12,6 @@ named "discrod"`) and keeps the previous layout.
 | `server.port` | `8765` | Restart to apply |
 | `obs.enabled` | `true` | Restart to apply |
 | `obs.url` | `"ws://127.0.0.1:4455"` | OBS WebSocket address. The password is read from OBS's settings on this PC, or from `config/secrets.json` |
-| `tiga.enabled` | `true` | The Tiga page and `tiga` actions. Restart to apply |
-| `tiga.url` | `"http://127.0.0.1:8000"` | Where Tiga listens (from Windows, WSL's ports are on 127.0.0.1) |
 | `chat.twitch` | `""` | Twitch channel to read chat from (read-only, no login). `""` = off |
 | `chat.youtube` | `""` | YouTube handle (`"@yourname"`) or channel id (`"UC…"`). Chat shows while you're live. `""` = off |
 | `chat.highlight` | `[]` | Up to 10 extra words that light a chat message up (your channel names always do) |
@@ -45,7 +43,6 @@ named "discrod"`) and keeps the previous layout.
 | `power` | `command`: `lock` `sleep` `screenOff` `shutdown` `restart` `hibernate` `signout` `cancel` | `{ "type": "power", "command": "screenOff" }` |
 | `show` | `command` (below) and its fields | `{ "type": "show", "command": "camera", "spot": "rightLow", "size": "s" }` |
 | `kit` | `command`: `pick` (`set`), `title` (`index`), `copy` (`part`: `title` `description` `twitchTags` `youtubeTags`) | `{ "type": "kit", "command": "copy", "part": "title" }` |
-| `tiga` | `text` (what you'd type in Tiga's chat, up to 500 characters), or `command`: `pause` `resume` `clear` | `{ "type": "tiga", "text": "who is waiting on me" }` |
 | `sequence` | `steps` (action names), optional `delayMs` | `{ "type": "sequence", "steps": ["brb-scene", "mute-mic"], "delayMs": 200 }` |
 
 OBS commands: `toggleStream` `startStream` `stopStream` `toggleRecord` `toggleRecordPause` `toggleReplayBuffer`
@@ -75,11 +72,11 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 `obs.toggleReplayBuffer` `obs.saveReplay` `obs.launch` `obs.setScene` (args `{ "scene": "…" }`) `obs.toggleMute`
 (args `{ "input": "…" }`) `obs.setVolume` (args `{ "input": "…", "value": 0–100 }`) `obs.moment` (args
 `{ "scene": "…" }`, optionally with `"input": "…", "mute": true/false`) `power.lock` `power.sleep` `power.screenOff` `power.shutdown` `power.restart`
-`power.hibernate` `power.signout` `power.cancel` `tiga.ask` (args `{ "text": "…" }`) `tiga.pause` `tiga.resume`
-`tiga.clear` `show.view` (args `{ "view": "brb" }`) `show.auto` `show.back` `show.camera` (args
+`power.hibernate` `power.signout` `power.cancel`
+`show.view` (args `{ "view": "brb" }`) `show.auto` `show.back` `show.camera` (args
 `{ "on": false }` or `{ "spot": "right", "size": "l" }`) `show.fit` (args `{ "fit": "stretch" }`) `show.setup`
 `show.pictures` `kit.pick` (args `{ "set": "faceit" }`) `kit.title` (args `{ "index": 0 }`) `kit.copy` (args
-`{ "part": "description" }`). The Tiga tiles also use `tiga.confirm`, `tiga.cancel` and `tiga.reminderDone` with ids from Tiga.
+`{ "part": "description" }`).
 
 ## Pages and widgets
 
@@ -87,8 +84,8 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 { "id": "stream", "title": "Stream", "icon": "broadcast", "accent": "#ff2d3f", "columns": 6, "rows": 3, "widgets": [ … ] }
 ```
 
-`icon` (optional) shows on the page's tab; `accent` (optional) colours the tab, buttons without their own `color`,
-and the Tiga chat; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
+`icon` (optional) shows on the page's tab; `accent` (optional) colours the tab and buttons without
+their own `color`; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
 
 **Home and doors.** When the first page has `door` widgets it becomes the home screen: the phone opens on it,
 and each door opens its page together with the other pages of that page's `group` (tabs along the bottom, and
@@ -100,7 +97,7 @@ portrait, a wide page is turned sideways automatically.
 | `type` | Extra fields | Shows |
 |--------|--------------|-------|
 | `clock` | `seconds` | Time and date, big and thin |
-| `door` | `page`, `label`, `icon`, `fact`: `stream` `pc` `tiga`, `note` | A big tile on the home screen that opens `page`. `fact` adds one live line ("Live, 00:12:30", "CPU 23%, GPU 61%", "2 reminders due"); `note` is fixed text instead |
+| `door` | `page`, `label`, `icon`, `fact`: `stream` `pc`, `note` | A big tile on the home screen that opens `page`. `fact` adds one live line ("Live, 00:12:30", "CPU 23%, GPU 61%"); `note` is fixed text instead |
 | `cpu` | | CPU % with a one-minute graph |
 | `ram` | | Memory used |
 | `gpu` | | GPU %, temperature, VRAM |
@@ -123,8 +120,6 @@ portrait, a wide page is turned sideways automatically.
 | `obs-scenes` | | One button per OBS scene; the current one is lit (red while live) |
 | `obs-mute` | `input` (OBS input name), `label` | Mute toggle for an OBS audio input |
 | `power` | `buttons` (1–6 of `lock` `sleep` `screenOff` `signout` `hibernate` `restart` `shutdown`) | Power buttons; default lock, sleep, restart, shut down. A countdown with Cancel replaces them while one is pending |
-| `tiga-chat` | | The conversation with Tiga: type (or dictate), Confirm / Cancel what Tiga asks, Clear. Best at 3×3 |
-| `tiga-status` | | "Today": Tiga's state, the first due reminder with Done, Pause / Resume |
 | `spacer` | | Empty space |
 
 `icon` is one of the names below, or any emoji or letter:
@@ -203,13 +198,6 @@ return):
 ```jsonc
 "actions": { "goodnight": { "type": "sequence", "steps": ["media.stop", "power.sleep"], "delayMs": 300 } },
 { "type": "button", "x": 6, "y": 3, "label": "Night", "icon": "sleep", "action": "goodnight", "hold": true }
-```
-
-**Your own Tiga request** (any words Tiga understands in its chat):
-
-```jsonc
-"actions": { "tiga-leads": { "type": "tiga", "text": "brief me on Corner Cafe" } },
-{ "type": "button", "x": 4, "y": 2, "label": "Cafe", "icon": "people", "action": "tiga-leads" }
 ```
 
 **Jump straight to a scene:**

@@ -40,16 +40,6 @@ const FACTS: Record<DoorFact, { topics: Topic[]; read: (s: Store) => Fact }> = {
       return { text: `CPU ${Math.round(sys.cpu)}%${gpu ? `, GPU ${Math.round(gpu.util)}%` : ""}` };
     },
   },
-  tiga: {
-    topics: ["tiga"],
-    read: (s) => {
-      const t = s.get("tiga");
-      if (!t?.connected) return { text: "Not running" };
-      if (t.paused) return { text: "Paused", tone: "away" };
-      if (t.reminders.length) return { text: t.reminders.length === 1 ? "1 reminder due" : `${t.reminders.length} reminders due`, tone: "away" };
-      return { text: t.busy ? "Thinking" : "Ask anything" };
-    },
-  },
 };
 
 export function doorWidget(def: Def<"door">, ctx: WidgetContext): HTMLElement {

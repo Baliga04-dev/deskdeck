@@ -46,9 +46,6 @@ Out: everything below.
 - **Soundboard** — not asked for; OBS media sources can do it later via `obs.setScene`-style actions.
 - **Auto "live mode"** (jump to the Stream page on going live) — considered and dropped for now.
 - **Per-platform live status from Restream** — needs Restream's OAuth API.
-- **Desk and Tiga page changes** — kept as they are this round.
-- **Tiga summarising chat** ("what did I miss?") — Tiga's phone API takes 500 characters; needs a change on
-  Tiga's side first.
 
 ## Open questions
 

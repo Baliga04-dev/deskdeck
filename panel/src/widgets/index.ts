@@ -13,7 +13,6 @@ import { powerWidget } from "./power.ts";
 import { showCameraWidget, showKeysWidget, showPreviewWidget, showQuickWidget } from "./show.ts";
 import { obsLiveWidget, obsMixerWidget, obsMomentsWidget } from "./stream.ts";
 import { batteryWidget, clockWidget, cpuWidget, diskWidget, gpuWidget, networkWidget, ramWidget } from "./stats.ts";
-import { tigaChatWidget, tigaStatusWidget } from "./tiga.ts";
 
 const registry: { [T in WidgetType]: WidgetFactory<T> } = {
   clock: clockWidget,
@@ -34,8 +33,6 @@ const registry: { [T in WidgetType]: WidgetFactory<T> } = {
   "obs-mixer": obsMixerWidget,
   "stream-chat": streamChatWidget,
   power: powerWidget,
-  "tiga-chat": tigaChatWidget,
-  "tiga-status": tigaStatusWidget,
   door: doorWidget,
   "show-preview": showPreviewWidget,
   "show-keys": showKeysWidget,

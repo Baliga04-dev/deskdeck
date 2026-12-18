@@ -636,8 +636,8 @@ describe("home and doors", () => {
   });
 
   it("keeps the old one-row deck when there is no home page", () => {
-    const pages = [p("desk"), p("stream"), p("tiga")];
-    assert.deepEqual(sectionOf({ pages }, "stream").map((x) => x.id), ["desk", "stream", "tiga"]);
+    const pages = [p("desk"), p("stream"), p("pc")];
+    assert.deepEqual(sectionOf({ pages }, "stream").map((x) => x.id), ["desk", "stream", "pc"]);
   });
 });
 

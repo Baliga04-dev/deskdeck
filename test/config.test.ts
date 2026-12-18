@@ -31,7 +31,7 @@ describe("validateDeck", () => {
     assert.deepEqual(result.errors, []);
     assert.ok(result.deck);
     assert.deepEqual(result.deck.pages.map((p) => p.id), [
-      "home", "stream", "chat", "camera", "stream-sound", "titles", "pc", "pc-sound", "power", "apps", "tiga",
+      "home", "stream", "chat", "camera", "stream-sound", "titles", "pc", "pc-sound", "power", "apps",
     ]);
   });
 
@@ -41,30 +41,22 @@ describe("validateDeck", () => {
     assert.equal(deck?.server.port, 8765);
     assert.deepEqual(deck?.system.disks, ["C:\\"]);
     assert.equal(deck?.panel.pixelShift, true);
-    assert.deepEqual(deck?.tiga, { enabled: true, url: "http://127.0.0.1:8000" });
     assert.deepEqual(deck?.power, { graceSeconds: 10 });
   });
 
-  it("checks the Tiga and power settings and actions", () => {
+  it("checks the power settings and actions", () => {
     const { errors } = validateDeck({
-      tiga: { url: "http://127.0.0.1:8000/api" },
       power: { graceSeconds: 600 },
       actions: {
-        brief: { type: "tiga", text: "good morning" },
-        sneaky: { type: "tiga", command: "confirm" },
-        empty: { type: "tiga" },
         nap: { type: "power", command: "sleep" },
         nuke: { type: "power", command: "format" },
       },
-      pages: [page([{ type: "power", x: 1, y: 1, w: 2 }, { type: "tiga-chat", x: 3, y: 1, h: 2 }, { type: "tiga-status", x: 4, y: 1 }])],
+      pages: [page([{ type: "power", x: 1, y: 1, w: 2 }])],
     });
     const text = errors.join("\n");
-    assert.match(text, /tiga\.url: must look like/);
     assert.match(text, /power\.graceSeconds: must be a whole number from 0 to 120/);
-    assert.match(text, /actions\.sneaky\.command: confirm, cancel and reminderDone come from Tiga's own buttons/);
-    assert.match(text, /actions\.empty\.text: must be a non-empty text value/);
     assert.match(text, /actions\.nuke\.command: must be one of/);
-    assert.doesNotMatch(text, /brief|nap|widgets/);
+    assert.doesNotMatch(text, /nap|widgets/);
   });
 
   it("explains bad actions with their path", () => {
@@ -129,7 +121,7 @@ describe("validateDeck", () => {
     const text = errors.join("\n");
     assert.match(text, /pages\[0\]\.widgets\[1\]\.page: no page with the id "nowhere"/);
     assert.match(text, /pages\[0\]\.widgets\[2\]\.page: a door can't open its own page/);
-    assert.match(text, /pages\[0\]\.widgets\[3\]\.fact: must be one of: stream, pc, tiga/);
+    assert.match(text, /pages\[0\]\.widgets\[3\]\.fact: must be one of: stream, pc/);
     assert.doesNotMatch(text, /widgets\[0\]/);
     assert.equal(deck, null);
     const ok = validateDeck({ pages: [page([]), { id: "s", title: "S", group: "stream", columns: 1, rows: 1, widgets: [] }] });

@@ -1,8 +1,8 @@
 # DeskDeck
 
-Your phone as a desk panel, stream deck and Tiga remote for your Windows PC.
+Your phone as a desk panel and stream deck for your Windows PC.
 
-It opens on a **home screen**: a big clock, what's playing (with its cover), and four doors, each with one live
+It opens on a **home screen**: a big clock, what's playing (with its cover), and three doors, each with one live
 fact. Tap a door to go in; *Home* (or Android's back gesture) comes back.
 
 - **Stream**, built for a Counter-Strike 2 stream on Twitch and YouTube at once:
@@ -20,8 +20,6 @@ fact. Tap a door to go in; *Home* (or Android's back gesture) comes back.
 - **PC**: CPU, RTX GPU, memory, network, disk and battery; now playing and volume; **Power**: lock, screen off,
   sleep, and (press and hold, then a 10-second countdown with *Cancel*) sign out, restart and shut down.
 - **Apps**: CS2, Steam, YouTube, YouTube Studio, Twitch, Restream, Snip, Files, Task Manager.
-- **Tiga**: talk to Tiga (the assistant running in WSL). Type, or use the keyboard's microphone; tap
-  *Confirm* / *Cancel* when Tiga wants your OK; see due reminders; pause and resume; one-tap requests.
 - No app store, no account, no cloud. The PC serves the panel; the phone opens it in its browser.
 
 Design: [ADR-0001](docs/adr/0001-stack-and-delivery.md), [system design](docs/system-design.md).
@@ -46,7 +44,7 @@ seconds. Run the same command again after changing anything here; phones reload 
 - **While the PC sleeps** the deck can't answer; it's back when the PC wakes.
 
 To run it in a terminal instead: `npm run win:dev -- --port 8770` (from WSL) or double-click `DeskDeck.cmd`.
-To look around with pretend data, without Windows, OBS or Tiga: `npm run demo`.
+To look around with pretend data, without Windows or OBS: `npm run demo`.
 
 ### Keep the same address
 
@@ -124,18 +122,6 @@ hand back. **BRB** mutes the mic before the screen changes, lets the camera go d
 How Auto knows: CS2's own Game State Integration (Valve's supported feed; nothing touches the game). It needs a
 small file in CS2's cfg folder, which *Set up my scenes* writes; restart CS2 once after that.
 
-## Connect Tiga (one time)
-
-Tiga runs in WSL; DeskDeck runs on Windows and reaches it at `http://127.0.0.1:8000`.
-
-1. In `~/projects/TIGA/tiga/.env`, `TIGA_PHONE=on` (already set). DeskDeck uses Tiga's phone-remote API.
-2. Start Tiga: `cd ~/projects/TIGA && ./start_dev.sh`.
-3. That's it: DeskDeck asks Tiga for its pairing code by itself, and again if you press *New pairing code* in
-   Tiga's Settings. The Tiga page shows *Ready*; until then it says what is missing.
-
-Everything Tiga does from the phone goes through Tiga's own rules: actions that send mail or act outside the PC
-wait for your *Confirm* tap, "Tiga stop" pauses it, and Tiga keeps the conversation in its own history.
-
 ## Power buttons
 
 *Lock*, *Sleep* and *Screen off* happen at once. *Restart*, *Shut down*, *Sign out* and *Hibernate* need a
@@ -173,11 +159,10 @@ agent/            PC side (Node 24 runs the .ts files directly)
   actions.ts      action name → what happens on the PC
   power.ts        lock / sleep now; shut down / restart after a cancellable countdown
   config.ts       deck.jsonc loading and validation, secrets.json
-  providers/      system, gpu (nvidia-smi), host (helper), obs, show, tiga, demo
+  providers/      system, gpu (nvidia-smi), host (helper), obs, show, demo
   show/           scenes, Auto, CS2 link, camera layout, stream screens feed, stream details
   platform/       Windows (PowerShell helper with C#), Linux, key names
   obs/            OBS WebSocket v5 client, an in-memory OBS for demo and tests; finding OBS on this PC
-  tiga/           Tiga phone-API client and pairing; pretend Tiga for demo mode
 panel/            phone side (vanilla TypeScript, bundled by esbuild)
   static/         index.html, styles.css, overlay.html (the stream screens), Saira font
   src/            main.ts (home, doors, sections), overlay.ts, nav.ts
@@ -191,7 +176,7 @@ test/             node --test suites
 ## Security in one paragraph
 
 The phone can only *name* actions that `deck.jsonc` defines, plus a few built-ins with checked arguments; it can
-never send a command to run. A paired phone can lock or shut down the PC and talk to Tiga, so pair only your own
+never send a command to run. A paired phone can lock or shut down the PC, so pair only your own
 phone. Pairing uses a 256-bit code delivered in the QR link's `#fragment`, checked in
 constant time, with wrong guesses rate-limited per IP. `/pair`, `/health`, CS2's `/cs2` and the stream screens'
 feed only answer on `127.0.0.1`. Wi-Fi
