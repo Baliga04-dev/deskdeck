@@ -126,11 +126,16 @@ export function setupGaps(have: { tasks: Record<string, string>; addresses: stri
 }
 
 function readSetup(): { tasks: Record<string, string>; addresses: string[] } {
-  const tasks: Record<string, string> = {};
-  for (const name of TASKS) {
-    // A task you may not see and a task that isn't there look the same, and both need the setup.
-    tasks[name] = powershell(`$t = Get-ScheduledTask -TaskName $env:DD_TASK -ErrorAction SilentlyContinue; if ($t) { $t.Actions[0].Execute }`, { DD_TASK: name });
-  }
+  // A task you may not see and a task that isn't there look the same, and both need the setup.
+  const found = powershell(
+    `foreach ($name in $env:DD_TASKS -split '\\|') {
+       $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+       if ($task) { "$name|$($task.Actions[0].Execute)" }
+     }
+     exit 0`,
+    { DD_TASKS: TASKS.join("|") },
+  );
+  const tasks = Object.fromEntries(found.split(/\r?\n/).filter(Boolean).map((line) => line.split("|") as [string, string]));
   return { tasks, addresses: lanAddresses().map((a) => a.address) };
 }
 
