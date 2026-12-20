@@ -239,6 +239,28 @@ closed section costs nothing and its widgets unsubscribe. Leaving home pushes a 
 back gesture (and Escape) returns home; the open page survives a reload through `sessionStorage`, while a fresh
 start opens home. A deck with no doors keeps the old behaviour: every page in one swipeable row.
 
+### Colour (`panel/static/styles.css`)
+
+The panel uses colour like the tally light on a studio camera, so a glance is enough:
+
+| Colour | Means |
+|--------|-------|
+| red | viewers are getting this now |
+| amber | something is held back from them, or needs you: a break, a muted mic, a hot GPU |
+| white ring | chosen, but not on air |
+
+Doors, apps and graphs keep their own colours. Keys are graphite with a lit top edge; tiles you only read are black
+glass, so what can be pressed is clear without reading it.
+
+### Touch (`panel/src/main.ts`, `panel/src/widgets/context.ts`)
+
+- A key changes on `pointerdown`, not on `:active`, which the browser may delay while it works out whether a touch
+  is a scroll. Tabs also open on `pointerdown`: after a flick in the chat the browser holds back clicks for a moment.
+- Keys that go live, end the stream or shut the PC down must be held. Sliding more than 16 px off the key cancels the
+  hold, and a second finger is ignored (`test/hold.test.ts`).
+- Toggles such as mute show the new state at once and go back if the PC hasn't confirmed it within 2.5 s.
+- Nothing animates for ever, and a reconnect with the same layout doesn't redraw the page.
+
 ### Scenes (`agent/show/scenes.ts`, `agent/show/geometry.ts`)
 
 | View | Scene | Holds, bottom first |
