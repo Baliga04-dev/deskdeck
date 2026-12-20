@@ -43,7 +43,7 @@ const FACTS: Record<DoorFact, { topics: Topic[]; read: (s: Store) => Fact }> = {
 };
 
 /** Empty margin left of each drawing, out of 24, so its edge can line up with the name under it. */
-const ICON_INSET: Record<string, number> = { broadcast: 3, monitor: 1, apps: 4 };
+const ICON_INSET: Record<string, number> = { broadcast: 3, monitor: 1, apps: 4, chat: 2 };
 
 export function doorWidget(def: Def<"door">, ctx: WidgetContext): HTMLElement {
   const root = tile(def, "door", "button");
