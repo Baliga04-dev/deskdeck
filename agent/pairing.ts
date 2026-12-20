@@ -6,6 +6,8 @@ import QRCode from "qrcode";
 export interface LanAddress {
   name: string;
   address: string;
+  /** One of the addresses this PC always keeps (`server.addresses`). */
+  fixed?: boolean;
 }
 
 const SKIP = /vethernet|wsl|hyper-v|virtualbox|vmware|docker|loopback|bluetooth|npcap/i;
@@ -20,17 +22,23 @@ function score(name: string, address: string): number {
   return s;
 }
 
-/** IPv4 addresses a phone on the same network can reach, best guess first. */
-export function lanAddresses(interfaces = os.networkInterfaces()): LanAddress[] {
+/** IPv4 addresses a phone on the same network can reach: the fixed ones first, in their order, then the best guess. */
+export function lanAddresses(fixed: readonly string[] = [], interfaces = os.networkInterfaces()): LanAddress[] {
   const out: (LanAddress & { score: number })[] = [];
   for (const [name, addrs] of Object.entries(interfaces)) {
     if (!addrs || SKIP.test(name)) continue;
     for (const a of addrs) {
       if (a.family !== "IPv4" || a.internal || a.address.startsWith("169.254.")) continue;
-      out.push({ name, address: a.address, score: score(name, a.address) });
+      const rank = fixed.indexOf(a.address);
+      out.push({ name, address: a.address, score: rank >= 0 ? 100 - rank : score(name, a.address) });
     }
   }
-  return out.sort((a, b) => b.score - a.score).map(({ name, address }) => ({ name, address }));
+  return out.sort((a, b) => b.score - a.score).map(({ name, address }) => (fixed.includes(address) ? { name, address, fixed: true } : { name, address }));
+}
+
+/** The address phones should use for good: the first of `server.addresses` this PC really has right now. */
+export function fixedAddress(fixed: readonly string[], interfaces = os.networkInterfaces()): string | undefined {
+  return lanAddresses(fixed, interfaces).find((a) => a.fixed)?.address;
 }
 
 /** The token goes in the URL fragment, which browsers never send to the server or log. */
@@ -46,15 +54,17 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-export async function pairPageHtml(token: string, port: number): Promise<string> {
-  const addrs = lanAddresses();
+export async function pairPageHtml(token: string, port: number, fixed: readonly string[] = []): Promise<string> {
+  const all = lanAddresses(fixed);
+  // With a fixed address, the ones the router hands out would only lead to a pairing that stops working.
+  const addrs = all[0]?.fixed ? all.slice(0, 1) : all;
   const usb = pairUrl("localhost", port, token);
   const cards = await Promise.all(
     addrs.map(async (a, i) => {
       const url = pairUrl(a.address, port, token);
       const svg = await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "L" });
       return `<section class="${i === 0 ? "best" : ""}">
-        <h2>${i === 0 ? "Wi-Fi (most likely)" : "Other network"}: ${escapeHtml(a.name)}</h2>
+        <h2>${a.fixed ? "This PC's fixed address" : i === 0 ? "Wi-Fi (most likely)" : "Other network"}: ${escapeHtml(a.name)}</h2>
         <div class="qr">${svg}</div>
         <code>${escapeHtml(url)}</code>
       </section>`;

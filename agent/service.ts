@@ -1,8 +1,10 @@
 // Keeps DeskDeck running in the background: starts the agent, starts it again whenever it stops, and writes
 // what it prints to logs/deskdeck.log. Windows starts this at sign-in (see install.ts).
-//   node agent/service.ts                 run (until told to stop)
-//   node agent/service.ts --background    start a windowless copy of this and return at once
-//   node agent/service.ts --stop          stop the one that's running
+//   node agent/service.ts                    run (until told to stop)
+//   node agent/service.ts --background       start a windowless copy of this and return at once
+//   node agent/service.ts --take-over        stop the one that's running and run instead
+//   node agent/service.ts --before-sign-in   run from Windows' start until someone signs in (and takes over)
+//   node agent/service.ts --stop             stop the one that's running
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
@@ -146,18 +148,31 @@ export function requestStop(pipe = CONTROL_PIPE, timeoutMs = 10_000): Promise<bo
   });
 }
 
-async function run(): Promise<void> {
+/**
+ * Owns the control pipe, or null when another service does. With `takeOver` the other one is asked to leave, and
+ * asked again if a third got in between: the one for the signed-in desktop has to win.
+ */
+export async function claim(pipe: string, takeOver: boolean, onStop: () => Promise<void>, tries = 5): Promise<Server | null> {
+  for (let i = 0; i < tries; i++) {
+    const control = await listenForStop(pipe, onStop);
+    if (control || !takeOver) return control;
+    await requestStop(pipe);
+  }
+  return null;
+}
+
+async function run(opts: { takeOver: boolean; beforeSignIn: boolean }): Promise<void> {
   const log = new LogFile(LOG_PATH);
   const supervisor = new Supervisor({
     log,
     start: () =>
-      spawn(process.execPath, [join(ROOT, "agent", "main.ts"), "--no-qr"], {
+      spawn(process.execPath, [join(ROOT, "agent", "main.ts"), "--no-qr", ...(opts.beforeSignIn ? ["--before-sign-in"] : [])], {
         cwd: ROOT,
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe", "ipc"],
       }),
   });
-  const control = await listenForStop(CONTROL_PIPE, async () => {
+  const control = await claim(CONTROL_PIPE, opts.takeOver, async () => {
     log.line("asked to stop");
     await supervisor.stop();
     control?.close();
@@ -168,19 +183,24 @@ async function run(): Promise<void> {
     log.line("already running, so this second copy is leaving");
     return;
   }
-  log.line(`started with Node ${process.version} in ${ROOT}`);
+  log.line(`started with Node ${process.version} in ${ROOT}${opts.beforeSignIn ? ", before sign-in" : ""}`);
   supervisor.start();
 }
 
 if (import.meta.main) {
   const { values: flags } = parseArgs({
-    options: { background: { type: "boolean", default: false }, stop: { type: "boolean", default: false } },
+    options: {
+      background: { type: "boolean", default: false },
+      "take-over": { type: "boolean", default: false },
+      "before-sign-in": { type: "boolean", default: false },
+      stop: { type: "boolean", default: false },
+    },
   });
   if (flags.stop) {
     console.log((await requestStop()) ? "DeskDeck stopped." : "DeskDeck wasn't running in the background.");
   } else if (flags.background) {
-    spawn(process.execPath, [import.meta.filename], { cwd: ROOT, detached: true, windowsHide: true, stdio: "ignore" }).unref();
+    spawn(process.execPath, [import.meta.filename, ...(flags["take-over"] ? ["--take-over"] : [])], { cwd: ROOT, detached: true, windowsHide: true, stdio: "ignore" }).unref();
   } else {
-    await run();
+    await run({ takeOver: flags["take-over"], beforeSignIn: flags["before-sign-in"] });
   }
 }

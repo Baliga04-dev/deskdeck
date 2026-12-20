@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { resolveBuiltin } from "../agent/builtins.ts";
 import { authResponse } from "../agent/obs/client.ts";
 import { findObs, obsOfflineHint } from "../agent/obs/local.ts";
-import { lanAddresses, pairUrl } from "../agent/pairing.ts";
+import { fixedAddress, lanAddresses, pairUrl } from "../agent/pairing.ts";
 import { parseCombo } from "../agent/platform/keys.ts";
 import { parseProcNetDev } from "../agent/platform/linux.ts";
 import { friendlyAppName } from "../agent/platform/windows.ts";
@@ -110,7 +110,7 @@ describe("parsers", () => {
 
 describe("pairing", () => {
   it("prefers Wi-Fi and skips virtual adapters", () => {
-    const addrs = lanAddresses({
+    const addrs = lanAddresses([], {
       "vEthernet (WSL)": [{ address: "172.20.0.1", family: "IPv4", internal: false, netmask: "", mac: "", cidr: null }],
       Ethernet: [{ address: "10.0.0.5", family: "IPv4", internal: false, netmask: "", mac: "", cidr: null }],
       "Wi-Fi": [
@@ -120,6 +120,16 @@ describe("pairing", () => {
       "Loopback Pseudo-Interface 1": [{ address: "127.0.0.1", family: "IPv4", internal: true, netmask: "", mac: "", cidr: null }],
     });
     assert.deepEqual(addrs.map((a) => a.address), ["192.168.1.23", "10.0.0.5"]);
+  });
+
+  it("puts the PC's fixed address first, but only while it has it", () => {
+    const v4 = (address: string) => ({ address, family: "IPv4" as const, internal: false, netmask: "", mac: "", cidr: null });
+    const wifi = { "Wi-Fi": [v4("192.168.0.109"), v4("192.168.0.102"), v4("192.168.0.50")] };
+    const fixed = ["192.168.0.50", "192.168.0.102"];
+    assert.deepEqual(lanAddresses(fixed, wifi).map((a) => a.address), ["192.168.0.50", "192.168.0.102", "192.168.0.109"]);
+    assert.equal(fixedAddress(fixed, wifi), "192.168.0.50");
+    assert.equal(fixedAddress(fixed, { "Wi-Fi": [v4("10.1.1.4")] }), undefined);
+    assert.equal(fixedAddress([], wifi), undefined);
   });
 
   it("puts the token in the URL fragment", () => {

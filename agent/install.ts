@@ -1,16 +1,18 @@
-// Puts DeskDeck on Windows itself, so it runs whenever the PC is on, whatever WSL or a terminal is doing:
-// copies it to %LOCALAPPDATA%\DeskDeck, starts it at sign-in from the Startup folder, and starts it now.
+// Puts DeskDeck on Windows itself, so it runs whenever the PC is on, whatever WSL or a terminal is doing: copies it to
+// %LOCALAPPDATA%\DeskDeck, has Windows start it (windows-setup.ps1, which asks for an administrator once; the Startup
+// folder as the fallback), gives the PC its fixed address, and starts it now.
 // Run it again to update. Needs Windows' own Node (`npm run win` from WSL does that).
 //   node agent/install.ts                 install or update, then start
 //   node agent/install.ts --uninstall     stop it and take it out of the Startup folder
 
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT, loadDeck } from "./config.ts";
 import { errorMessage } from "./log.ts";
-import { lanAddresses } from "./pairing.ts";
+import { fixedAddress, lanAddresses } from "./pairing.ts";
 import { requestStop } from "./service.ts";
 
 /** Replaced whole on every update. */
@@ -114,6 +116,42 @@ function writeShortcut(path: string, installed: string): void {
   );
 }
 
+/** Names used by windows-setup.ps1. */
+const TASKS = ["DeskDeck", "DeskDeck before sign-in"];
+
+/** What Windows still needs to be told. Empty when the one-time setup is in place. */
+export function setupGaps(have: { tasks: Record<string, string>; addresses: string[] }, want: { node: string; addresses: readonly string[] }): string[] {
+  const gaps = TASKS.filter((name) => have.tasks[name]?.toLowerCase() !== want.node.toLowerCase()).map((name) => `task "${name}"`);
+  return [...gaps, ...want.addresses.filter((a) => !have.addresses.includes(a)).map((a) => `address ${a}`)];
+}
+
+function readSetup(): { tasks: Record<string, string>; addresses: string[] } {
+  const tasks: Record<string, string> = {};
+  for (const name of TASKS) {
+    // A task you may not see and a task that isn't there look the same, and both need the setup.
+    tasks[name] = powershell(`$t = Get-ScheduledTask -TaskName $env:DD_TASK -ErrorAction SilentlyContinue; if ($t) { $t.Actions[0].Execute }`, { DD_TASK: name });
+  }
+  return { tasks, addresses: lanAddresses().map((a) => a.address) };
+}
+
+/** Runs windows-setup.ps1 as administrator: Windows shows its own question first. Returns what to tell the user. */
+function elevate(script: string, args: Record<string, string>, remove = false): { ok: boolean; notes: string[] } {
+  const report = join(tmpdir(), `deskdeck-setup-${process.pid}.json`);
+  const list = Object.entries({ ...args, Report: report }).map(([key, value]) => `-${key} "${value}"`);
+  try {
+    powershell(
+      `$ErrorActionPreference = 'Stop'
+       Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList $env:DD_ARGS`,
+      { DD_ARGS: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", `"${script}"`, ...list, ...(remove ? ["-Remove"] : [])].join(" ") },
+    );
+    return JSON.parse(readFileSync(report, "utf8").replace(/^\uFEFF/, "")) as { ok: boolean; notes: string[] };
+  } catch {
+    return { ok: false, notes: ["Windows asked for permission and didn't get it."] };
+  } finally {
+    rmSync(report, { force: true });
+  }
+}
+
 interface Health {
   version?: string;
   live?: boolean;
@@ -145,12 +183,30 @@ async function until<T>(check: () => Promise<T | null>, timeoutMs: number): Prom
 async function install(installed: string): Promise<void> {
   const deck = loadDeck(join(ROOT, "config", "deck.jsonc"));
   if (!deck.deck) throw new Error(`config/deck.jsonc has problems:\n  - ${deck.errors.join("\n  - ")}`);
-  const port = deck.deck.server.port;
+  const { port, addresses } = deck.deck.server;
 
   // Patient, because a PC that is gaming and streaming answers slowly, and no answer reads as "not running".
   const checkLive = async () => refuseWhileLive(await health(port, 5000));
   await checkLive();
   prepareDeskDeck(ROOT, installed);
+
+  // Before stopping anything: the deck keeps running while Windows waits for your answer.
+  const want = { node: process.execPath, addresses };
+  const notes: string[] = [];
+  if (setupGaps(readSetup(), want).length) {
+    console.log("\n  Windows is asking for permission (look for its shield in the taskbar): choose Yes.");
+    console.log("  It is for starting with Windows and for keeping the same address. You won't be asked again.");
+    notes.push(
+      ...elevate(join(installed, NEXT, "agent", "windows-setup.ps1"), {
+        Addresses: addresses.join(","),
+        Node: process.execPath,
+        Service: join(installed, "agent", "service.ts"),
+        User: `${process.env.USERDOMAIN}\\${process.env.USERNAME}`,
+      }).notes,
+    );
+  }
+  const gaps = setupGaps(readSetup(), want);
+
   await checkLive();
   await requestStop();
   const portFree = async () => ((await health(port)) === null ? true : null);
@@ -161,17 +217,21 @@ async function install(installed: string): Promise<void> {
   const { kept } = switchDeskDeck(ROOT, installed);
   const shortcut = shortcutPath();
   writeShortcut(shortcut, installed);
-  // Through Explorer, exactly as at sign-in, so it belongs to Windows and not to this terminal.
-  spawn("explorer.exe", [shortcut], { detached: true, stdio: "ignore" }).unref();
+  // Started by Windows, exactly as at sign-in, so it doesn't belong to this terminal.
+  if (gaps.some((gap) => gap.startsWith("task"))) spawn("explorer.exe", [shortcut], { detached: true, stdio: "ignore" }).unref();
+  else execFileSync("schtasks.exe", ["/Run", "/TN", TASKS[0]!], { windowsHide: true, stdio: "ignore" });
 
   const running = await until(() => health(port), 20_000);
   if (!running) throw new Error(`Installed, but it isn't answering yet. Look in ${join(installed, "logs", "deskdeck.log")}`);
 
-  const address = lanAddresses()[0];
-  console.log(`\n  DeskDeck ${running.version} is running, and starts by itself when you sign in to Windows.`);
-  if (address) console.log(`  On the phone:  http://${address.address}:${port}`);
+  const fixed = fixedAddress(addresses);
+  const address = fixed ?? lanAddresses()[0]?.address;
+  console.log(`\n  DeskDeck ${running.version} is running, and starts by itself with Windows.`);
+  if (address) console.log(`  On the phone:  http://${address}:${port}${fixed ? "  (always this one)" : "  (your router may change it)"}`);
   console.log(`  Pair a phone:  http://127.0.0.1:${port}/pair (on this PC)`);
   console.log(`  Installed in:  ${installed}`);
+  if (gaps.length) console.log(`  Not set up:    ${gaps.join(", ")}. Run this again and choose Yes when Windows asks.`);
+  for (const note of notes) console.log(`  Note:          ${note}`);
   for (const path of kept) console.log(`  Your settings there were different; the old ones are in ${path}`);
   console.log("");
 }
@@ -179,6 +239,11 @@ async function install(installed: string): Promise<void> {
 async function uninstall(installed: string): Promise<void> {
   await requestStop();
   rmSync(shortcutPath(), { force: true });
+  const addresses = loadDeck(join(installed, "config", "deck.jsonc")).deck?.server.addresses ?? [];
+  if (Object.values(readSetup().tasks).some(Boolean)) {
+    console.log("\n  Windows is asking for permission to take the start-up tasks and the fixed address away: choose Yes.");
+    for (const note of elevate(join(installed, "agent", "windows-setup.ps1"), { Addresses: addresses.join(",") }, true).notes) console.log(`  Note: ${note}`);
+  }
   console.log(`\n  DeskDeck is stopped and won't start by itself any more.`);
   console.log(`  Its folder, with your pairing code and pictures, is still there: ${installed}\n`);
 }

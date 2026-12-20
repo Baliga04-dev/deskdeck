@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
-import { prepareDeskDeck, refuseWhileLive, runtimePackages, switchDeskDeck } from "../agent/install.ts";
-import { LogFile, Supervisor, listenForStop, nextWait, requestStop } from "../agent/service.ts";
+import { prepareDeskDeck, refuseWhileLive, runtimePackages, setupGaps, switchDeskDeck } from "../agent/install.ts";
+import { LogFile, Supervisor, claim, listenForStop, nextWait, requestStop } from "../agent/service.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "deskdeck-service-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -115,6 +115,21 @@ describe("background service", () => {
     assert.equal(await requestStop(pipe), false);
   });
 
+  it("lets the signed-in copy take over, and only that one", async () => {
+    const pipe = join(dir, "takeover.sock");
+    let stopped = 0;
+    const early = await claim(pipe, false, async () => {
+      stopped++;
+      early!.close();
+    });
+    assert.ok(early);
+    assert.equal(await claim(pipe, false, async () => {}), null);
+    const late = await claim(pipe, true, async () => {});
+    assert.ok(late);
+    assert.equal(stopped, 1);
+    await new Promise((done) => late.close(done));
+  });
+
   it("starts a new log when the old one is big", () => {
     const path = join(dir, "logs", "deck.log");
     const log = new LogFile(path, 10);
@@ -148,6 +163,15 @@ describe("Windows copy", () => {
     prepareDeskDeck(from, to);
     return switchDeskDeck(from, to);
   };
+
+  it("asks Windows only for what is missing", () => {
+    const node = "C:\\Program Files\\nodejs\\node.exe";
+    const want = { node, addresses: ["192.168.0.50"] };
+    const tasks = { DeskDeck: node, "DeskDeck before sign-in": node.toUpperCase() };
+    assert.deepEqual(setupGaps({ tasks, addresses: ["192.168.0.50", "192.168.0.109"] }, want), []);
+    assert.deepEqual(setupGaps({ tasks, addresses: ["192.168.0.109"] }, want), ["address 192.168.0.50"]);
+    assert.deepEqual(setupGaps({ tasks: { ...tasks, DeskDeck: "C:\\old\\node.exe" }, addresses: ["192.168.0.50"] }, want), ['task "DeskDeck"']);
+  });
 
   it("won't update while you're live", () => {
     assert.throws(() => refuseWhileLive({ version: "0.4.0", live: true }), /live or recording/);

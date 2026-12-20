@@ -245,7 +245,12 @@ export interface PanelSettings {
 }
 
 export interface Deck {
-  server: { host: string; port: number };
+  server: {
+    host: string;
+    port: number;
+    /** Addresses this PC always keeps on your network (set by the install). The phone uses the first. */
+    addresses: string[];
+  };
   obs: { enabled: boolean; url: string };
   /** Where the stream-chat tile reads chat from. Empty = that platform is off. */
   chat: {
@@ -269,7 +274,11 @@ export interface Deck {
     camera: string;
   };
   /** Seconds to wait (with a Cancel button on the phone) before shutting down, restarting or signing out. */
-  power: { graceSeconds: number };
+  power: {
+    graceSeconds: number;
+    /** While a phone is on the deck and the PC is plugged in, the PC doesn't fall asleep by itself. */
+    keepAwake: boolean;
+  };
   gpu: { enabled: boolean };
   system: { disks: string[] };
   panel: PanelSettings;

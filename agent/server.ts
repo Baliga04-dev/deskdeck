@@ -24,8 +24,9 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-const PANEL_CSP =
-  "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+/** `homes`: the PC's fixed addresses, which the panel checks before it moves there. */
+const panelCsp = (homes: string[]) =>
+  `default-src 'self'; connect-src 'self' ws: wss: ${homes.join(" ")}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; ` +
   "script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 const PAIR_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -38,6 +39,8 @@ export interface ServerOptions {
   pairPage: () => Promise<string>;
   health: () => Record<string, unknown>;
   resetPairing: () => void;
+  /** Origins of the PC's fixed addresses, e.g. "http://192.168.0.50:8765". */
+  homes?: () => string[];
   /** Feeds the stream's own screens in OBS. */
   overlay?: OverlayFeed | null;
   /** A game state message from CS2. False when it doesn't carry our token. */
@@ -135,7 +138,7 @@ export function createServer(opts: ServerOptions): Server {
         return;
       }
       const type = MIME[extname(name).toLowerCase()] ?? "application/octet-stream";
-      send(res, 200, await readFile(file), type, type.startsWith("text/html") ? { "Content-Security-Policy": PANEL_CSP } : {});
+      send(res, 200, await readFile(file), type, type.startsWith("text/html") ? { "Content-Security-Policy": panelCsp(opts.homes?.() ?? []) } : {});
     } catch (err) {
       log.error("request failed", err);
       if (!res.headersSent) send(res, 500, "Internal error: " + errorMessage(err), "text/plain; charset=utf-8");

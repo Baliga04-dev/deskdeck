@@ -250,6 +250,8 @@ export interface AgentInfo {
   demo: boolean;
   /** Changes whenever the panel files on the PC change. A phone that sees a new one reloads itself. */
   build?: string;
+  /** The PC's fixed address, while it has one. A phone that came in on another address moves here. */
+  address?: string;
 }
 
 export type ActionArgs = Record<string, string | number | boolean>;

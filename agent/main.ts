@@ -12,7 +12,7 @@ import { panelFingerprint, watchPanel } from "./build.ts";
 import { CONFIG_DIR, DECK_PATH, ROOT, loadDeck, loadSecrets, newToken, saveSecrets, watchDeck } from "./config.ts";
 import { Hub } from "./hub.ts";
 import { createLogger, setQuiet } from "./log.ts";
-import { lanAddresses, pairPageHtml, pairUrl, terminalQr } from "./pairing.ts";
+import { fixedAddress, lanAddresses, pairPageHtml, pairUrl, terminalQr } from "./pairing.ts";
 import { LinuxPlatform } from "./platform/linux.ts";
 import type { Platform } from "./platform/types.ts";
 import { WindowsPlatform } from "./platform/windows.ts";
@@ -43,6 +43,8 @@ const { values: flags } = parseArgs({
     port: { type: "string" },
     quiet: { type: "boolean", default: false },
     "no-qr": { type: "boolean", default: false },
+    // Started by Windows before anyone signed in: the page and the PC's numbers work, apps and keys have to wait.
+    "before-sign-in": { type: "boolean", default: false },
   },
 });
 setQuiet(flags.quiet);
@@ -73,10 +75,10 @@ if (flags.demo) {
   obsLink = world;
   providers.push(world);
 } else {
-  const osPlatform = process.platform === "win32" ? new WindowsPlatform() : new LinuxPlatform();
+  const osPlatform = process.platform === "win32" ? new WindowsPlatform({ signedIn: !flags["before-sign-in"] }) : new LinuxPlatform();
   platform = osPlatform;
   providers.push(new SystemProvider(store, () => deck.system.disks));
-  providers.push(new HostProvider(store, platform));
+  providers.push(new HostProvider(store, platform, () => deck.power.keepAwake));
   if (deck.gpu.enabled) providers.push(new GpuProvider(store));
   if (deck.obs.enabled) {
     // OBS's own settings supply the password when secrets.json has none, re-read on every attempt
@@ -187,6 +189,7 @@ const hub = new Hub({
   layout: () => toPanelLayout(deck),
   agent: { version, hostname: os.hostname(), platform: flags.demo ? "demo" : platform.name, demo: flags.demo },
   build: panelBuild,
+  address: () => fixedAddress(deck.server.addresses),
   runAction: (name, args) => actions.run(name, args),
   onClientsChanged: (count) => {
     if (idleTimer) clearTimeout(idleTimer);
@@ -201,7 +204,7 @@ const server = createServer({
   staticDir,
   hub,
   port: () => port,
-  pairPage: () => pairPageHtml(secrets.token, port),
+  pairPage: () => pairPageHtml(secrets.token, port, deck.server.addresses),
   health: () => ({
     version,
     platform: platform.name,
@@ -216,6 +219,7 @@ const server = createServer({
     hub.disconnectAll("pairing reset");
     log.info("pairing reset: every phone must scan the new QR code");
   },
+  homes: () => deck.server.addresses.map((a) => `http://${a}:${port}`),
   overlay,
   cs2: show ? (body) => show!.receiveCs2(body) : null,
 });
@@ -249,7 +253,7 @@ server.on("error", (err: NodeJS.ErrnoException) => {
 });
 
 server.listen(port, deck.server.host, async () => {
-  const best = lanAddresses()[0];
+  const best = lanAddresses(deck.server.addresses)[0];
   console.log(`\n  DeskDeck ${version}${flags.demo ? " (demo data)" : ""} on ${platform.name}`);
   console.log(`  Pair a phone:   open http://127.0.0.1:${port}/pair on this PC and scan the QR code`);
   if (best) console.log(`  Panel address:  http://${best.address}:${port}  (${best.name})`);

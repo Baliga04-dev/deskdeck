@@ -155,6 +155,19 @@ class Checker {
     return v;
   }
 
+  /** IPv4 addresses from the ranges home networks use. */
+  homeAddresses(o: Obj, key: string, path: string): string[] {
+    const v = o[key];
+    if (v === undefined) return [];
+    const home = /^(192\.168|10\.\d{1,3}|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}$/;
+    const ok = (a: unknown) => typeof a === "string" && home.test(a) && a.split(".").every((part) => Number(part) <= 255);
+    if (!Array.isArray(v) || v.length > 4 || !v.every(ok)) {
+      this.fail(`${path}.${key}`, 'must be a list of up to 4 home addresses, e.g. ["192.168.0.50"]');
+      return [];
+    }
+    return v as string[];
+  }
+
   oneOf<T extends string>(o: Obj, key: string, path: string, options: readonly T[]): T {
     const v = o[key];
     if (typeof v !== "string" || !(options as readonly string[]).includes(v)) {
@@ -502,6 +515,7 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
     server: {
       host: c.str(server, "host", "server", "0.0.0.0"),
       port: c.int(server, "port", "server", 1, 65535, 8765),
+      addresses: c.homeAddresses(server, "addresses", "server"),
     },
     obs: { enabled: c.bool(obs, "enabled", "obs", true), url: obsUrl },
     chat: { twitch: twitch ?? "", youtube: youtube ?? "", highlight },
@@ -512,7 +526,7 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
       startMinutes: c.int(show, "startMinutes", "show", 1, 60, 5),
       camera: typeof show.camera === "string" ? show.camera.trim() : "",
     },
-    power: { graceSeconds: c.int(power, "graceSeconds", "power", 0, 120, 10) },
+    power: { graceSeconds: c.int(power, "graceSeconds", "power", 0, 120, 10), keepAwake: c.bool(power, "keepAwake", "power", true) },
     gpu: { enabled: c.bool(gpu, "enabled", "gpu", true) },
     system: { disks },
     panel: {

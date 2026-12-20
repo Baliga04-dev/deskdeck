@@ -1,7 +1,13 @@
 // DeskDeck layout and actions. Save this file and the phone updates within a second.
 // Comments and trailing commas are fine. Full reference: docs/CONFIG.md
 {
-  "server": { "host": "0.0.0.0", "port": 8765 },
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8765,
+    // Addresses this PC always keeps, so the phone's never changes. Pick a free one below your router's range,
+    // e.g. ["192.168.0.50"], then run `npm run win`. The phone uses the first one.
+    "addresses": []
+  },
 
   // OBS's WebSocket password is read from OBS itself on this PC. To set it by hand, use config/secrets.json.
   "obs": { "enabled": true, "url": "ws://127.0.0.1:4455" },
@@ -20,7 +26,8 @@
   },
 
   // Shut down / restart / sign out wait this many seconds, with a Cancel button on the phone.
-  "power": { "graceSeconds": 10 },
+  // keepAwake: plugged in and with a phone on the deck, the PC doesn't fall asleep by itself.
+  "power": { "graceSeconds": 10, "keepAwake": true },
 
   // Reads your RTX GPU with nvidia-smi while a phone is connected.
   "gpu": { "enabled": true },

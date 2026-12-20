@@ -11,6 +11,11 @@ export interface HostSnapshot {
   battery: BatteryState | null;
 }
 
+export interface SnapshotOptions {
+  /** Don't let the PC fall asleep by itself while it is plugged in. Holds until a snapshot says otherwise or the platform stops. */
+  keepAwake?: boolean;
+}
+
 export interface Platform {
   readonly name: string;
   start(): void;
@@ -28,7 +33,7 @@ export interface Platform {
   /** The cover of what is playing, as a data: URL, or null. */
   artwork(): Promise<string | null>;
   /** Media, audio, network counters and battery in one call, or null if unsupported. */
-  snapshot(): Promise<HostSnapshot | null>;
+  snapshot(opts?: SnapshotOptions): Promise<HostSnapshot | null>;
 }
 
 export class UnsupportedError extends Error {

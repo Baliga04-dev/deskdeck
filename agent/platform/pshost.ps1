@@ -1,7 +1,7 @@
 # DeskDeck Windows helper.
 # Started once by the agent. Reads one JSON request per line on stdin and writes one JSON reply
 # per line on stdout:   {"id":1,"cmd":"snapshot"}  ->  {"id":1,"ok":true,"result":{...}}
-# Commands: snapshot, keys {vks:int[]}, volume {command,value}, mic {command}, power {command: lock|sleep|screenOff},
+# Commands: snapshot {keepAwake: while plugged in}, keys {vks:int[]}, volume {command,value}, mic {command}, power {command: lock|sleep|screenOff},
 #           copy {b64: UTF-8 text in base64}, art
 
 $ErrorActionPreference = 'Stop'
@@ -128,6 +128,13 @@ namespace DeskDeck {
     [DllImport("user32.dll", SetLastError = true)] static extern bool LockWorkStation();
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("powrprof.dll", SetLastError = true)] static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
+
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+
+    // Counts for this thread until it changes or the helper ends. The screen may still go off; only idle sleep is held back.
+    public static void KeepAwake(bool on) {
+      SetThreadExecutionState(on ? 0x80000001u : 0x80000000u);
+    }
 
     public static void Lock() {
       if (!LockWorkStation()) throw new InvalidOperationException("Windows would not lock (error " + Marshal.GetLastWin32Error() + ")");
@@ -263,7 +270,15 @@ function Get-Battery {
   }
 }
 
-function Get-Snapshot {
+$script:awake = $false
+function Set-Awake([bool]$wanted) {
+  $plugged = [System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -eq [System.Windows.Forms.PowerLineStatus]::Online
+  $on = $wanted -and $plugged
+  if ($on -ne $script:awake) { [DeskDeck.Native]::KeepAwake($on); $script:awake = $on }
+}
+
+function Get-Snapshot($req) {
+  Set-Awake ([bool]$req.keepAwake)
   $net = [DeskDeck.Native]::NetBytes()
   $volume = [DeskDeck.Native]::GetVolume()
   $muted = [DeskDeck.Native]::GetMute(0)
@@ -328,7 +343,7 @@ while ($true) {
     $id = $req.id
     $result = $null
     switch ($req.cmd) {
-      'snapshot' { $result = Get-Snapshot }
+      'snapshot' { $result = Get-Snapshot $req.args }
       'keys'     { [DeskDeck.Native]::Combo([int[]]$req.args.vks) }
       'volume'   { Invoke-Volume $req.args }
       'mic'      { Invoke-Mic $req.args }

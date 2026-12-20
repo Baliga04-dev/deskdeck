@@ -35,6 +35,9 @@ let connection: Connection | null = null;
 
 // ---------------------------------------------------------------- pairing token
 
+/** Arrived from another address of the same PC (see moveToFixedAddress). */
+let justMoved = /&moved\b/.test(location.hash);
+
 function readToken(): string | null {
   const match = /[#&]k=([^&]+)/.exec(location.hash);
   if (match?.[1]) {
@@ -68,12 +71,12 @@ function pairHelp(): HTMLElement {
 }
 
 let toastTimer: number | undefined;
-function toast(message: string, kind: "error" | "info" = "error"): void {
+function toast(message: string, kind: "error" | "info" = "error", ms = 3200): void {
   toastEl.textContent = message;
   toastEl.className = kind === "info" ? "info" : "";
   toastEl.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toastEl.hidden = true), 3200);
+  toastTimer = window.setTimeout(() => (toastEl.hidden = true), ms);
 }
 
 // ---------------------------------------------------------------- rendering
@@ -431,6 +434,27 @@ function reloadForUpdate(): void {
   location.reload();
 }
 
+/**
+ * The PC keeps one address for good. A phone that came in on another one (an old bookmark, or whatever the router
+ * handed out that day) moves there and takes its pairing along, once that address really answers.
+ */
+async function moveToFixedAddress(address: string | undefined): Promise<void> {
+  const here = location.hostname;
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!address || !token || here === address || !/^\d+(\.\d+){3}$/.test(here) || here.startsWith("127.")) return;
+  const there = `${location.protocol}//${address}${location.port ? `:${location.port}` : ""}/`;
+  const giveUp = new AbortController();
+  const timer = window.setTimeout(() => giveUp.abort(), 4000);
+  try {
+    await fetch(there, { mode: "no-cors", cache: "no-store", signal: giveUp.signal });
+  } catch {
+    return; // Not reachable from this phone: stay on the address that works.
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!isTyping()) location.replace(`${there}#k=${encodeURIComponent(token)}&moved`);
+}
+
 function checkBuild(build: string | undefined): void {
   if (!build) return;
   if (knownBuild === undefined) knownBuild = build;
@@ -463,6 +487,11 @@ function onMessage(msg: ServerMessage): void {
       document.title = `DeskDeck on ${msg.agent.hostname}`;
       if (msg.agent.demo) toast("Demo mode: everything here is pretend data", "info");
       checkBuild(msg.agent.build);
+      void moveToFixedAddress(msg.agent.address);
+      if (justMoved) {
+        justMoved = false;
+        toast("This address stays the same from now on. Add it to your home screen again.", "info", 9000);
+      }
       break;
     case "build":
       checkBuild(msg.build);

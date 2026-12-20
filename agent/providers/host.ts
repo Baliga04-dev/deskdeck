@@ -14,6 +14,8 @@ export class HostProvider implements Provider {
   readonly name = "host";
   #store: StateStore;
   #platform: Platform;
+  /** This runs only while a phone is connected or the stream is live, so that is when the PC stays awake. */
+  #keepAwake: () => boolean;
   #poller = new Poller(1000, () => this.#tick());
   #lastNet: { rx: number; tx: number; at: number } | null = null;
   #failures = 0;
@@ -21,9 +23,10 @@ export class HostProvider implements Provider {
   #track = "";
   #trackAge = 0;
 
-  constructor(store: StateStore, platform: Platform) {
+  constructor(store: StateStore, platform: Platform, keepAwake: () => boolean = () => false) {
     this.#store = store;
     this.#platform = platform;
+    this.#keepAwake = keepAwake;
   }
 
   start(): void {
@@ -44,7 +47,7 @@ export class HostProvider implements Provider {
   async #tick(): Promise<void> {
     let snap;
     try {
-      snap = await this.#platform.snapshot();
+      snap = await this.#platform.snapshot({ keepAwake: this.#keepAwake() });
       this.#failures = 0;
     } catch (err) {
       this.#failures++;

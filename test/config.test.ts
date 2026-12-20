@@ -41,7 +41,8 @@ describe("validateDeck", () => {
     assert.equal(deck?.server.port, 8765);
     assert.deepEqual(deck?.system.disks, ["C:\\"]);
     assert.equal(deck?.panel.pixelShift, true);
-    assert.deepEqual(deck?.power, { graceSeconds: 10 });
+    assert.deepEqual(deck?.power, { graceSeconds: 10, keepAwake: true });
+    assert.deepEqual(deck?.server.addresses, []);
   });
 
   it("checks the power settings and actions", () => {
@@ -57,6 +58,14 @@ describe("validateDeck", () => {
     assert.match(text, /power\.graceSeconds: must be a whole number from 0 to 120/);
     assert.match(text, /actions\.nuke\.command: must be one of/);
     assert.doesNotMatch(text, /nap|widgets/);
+  });
+
+  it("takes fixed addresses only from home network ranges", () => {
+    const check = (addresses: unknown) => validateDeck({ server: { addresses }, pages: [page([])] });
+    assert.deepEqual(check(["192.168.0.50", "10.0.0.7"]).deck?.server.addresses, ["192.168.0.50", "10.0.0.7"]);
+    for (const bad of ["192.168.0.50", ["8.8.8.8"], ["192.168.0.999"], ['192.168.0.5" & calc'], Array(5).fill("10.0.0.1")]) {
+      assert.match(check(bad).errors.join(), /server\.addresses: must be a list of up to 4 home addresses/);
+    }
   });
 
   it("explains bad actions with their path", () => {
