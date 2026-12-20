@@ -87,16 +87,6 @@ function startDetached(file: string, args: string[]): Promise<void> {
 export class WindowsPlatform implements Platform {
   readonly name = "Windows";
   #host = new PsHost();
-  #signedIn: boolean;
-
-  /** `signedIn: false` before anyone has signed in: what would open or press something on the desktop says so instead. */
-  constructor(opts: { signedIn: boolean } = { signedIn: true }) {
-    this.#signedIn = opts.signedIn;
-  }
-
-  #needsDesktop(): void {
-    if (!this.#signedIn) throw new Error("Sign in to Windows first");
-  }
 
   start(): void {
     this.#host.start();
@@ -107,7 +97,6 @@ export class WindowsPlatform implements Platform {
   }
 
   async launch(path: string, args: string[]): Promise<void> {
-    this.#needsDesktop();
     const ext = win32.extname(path).toLowerCase();
     if (ext === "" || DIRECT_EXTENSIONS.has(ext)) {
       await startDetached(path, args);
@@ -118,12 +107,10 @@ export class WindowsPlatform implements Platform {
   }
 
   async openUrl(url: string): Promise<void> {
-    this.#needsDesktop();
     await startDetached("explorer.exe", [url]);
   }
 
   async sendKeys(vks: number[]): Promise<void> {
-    this.#needsDesktop();
     await this.#host.request("keys", { vks });
   }
 
@@ -154,7 +141,6 @@ export class WindowsPlatform implements Platform {
   }
 
   async copyText(text: string): Promise<void> {
-    this.#needsDesktop();
     // Base64, so emoji survive whatever code page the helper's pipe uses.
     await this.#host.request("copy", { b64: Buffer.from(text, "utf8").toString("base64") });
   }

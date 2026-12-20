@@ -1,19 +1,23 @@
 # The part of DeskDeck's install that needs an administrator, once. Started by install.ts; Windows asks you first.
 #   1. Fixed addresses: this PC keeps them next to whatever the router hands out, so the phone's address never changes.
-#   2. Two scheduled tasks: one starts DeskDeck when Windows starts (even at the lock screen), one the moment you sign in.
-# Run it with -Remove to undo both. DeskDeck itself never runs as administrator.
+#   2. Two scheduled tasks: one starts DeskDeck the moment you sign in, with your normal rights. The other shows the
+#      phone a "your PC is on" page (waiting.ts) from the moment Windows starts until then. That one runs as Windows'
+#      Local Service account, and its file goes to Program Files, where only an administrator can change it.
+# Run it with -Remove to undo all of it. Nothing of DeskDeck ever runs as administrator.
 param(
   [string]$Report,
   [string]$Addresses = '',
   [string]$Node = '',
   [string]$Service = '',
   [string]$User = '',
+  [int]$Port = 8765,
   [switch]$Remove
 )
 $ErrorActionPreference = 'Stop'
 $notes = New-Object System.Collections.Generic.List[string]
 $SIGN_IN = 'DeskDeck'
 $START_UP = 'DeskDeck before sign-in'
+$PROTECTED = Join-Path $env:ProgramFiles 'DeskDeck'
 
 function Finish($ok) {
   @{ ok = $ok; notes = @($notes) } | ConvertTo-Json -Compress | Set-Content -LiteralPath $Report -Encoding UTF8
@@ -46,15 +50,16 @@ function Set-Addresses([string[]]$wanted) {
   }
 }
 
-function Register-Deck([string]$name, [string]$about, [string]$triggers, [string]$logon, [string]$arguments) {
-  $sid = (New-Object Security.Principal.NTAccount $User).Translate([Security.Principal.SecurityIdentifier]).Value
+function Get-Sid { (New-Object Security.Principal.NTAccount $User).Translate([Security.Principal.SecurityIdentifier]).Value }
+
+function Register-Deck([string]$name, [string]$about, [string]$triggers, [string]$principal, [string]$script, [string]$arguments) {
   $esc = { param($s) [Security.SecurityElement]::Escape($s) }
   $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>$(& $esc $about)</Description></RegistrationInfo>
   <Triggers>$triggers</Triggers>
-  <Principals><Principal id="Author"><UserId>$sid</UserId><LogonType>$logon</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Principals><Principal id="Author">$principal<RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -66,33 +71,40 @@ function Register-Deck([string]$name, [string]$about, [string]$triggers, [string
   </Settings>
   <Actions Context="Author"><Exec>
     <Command>$(& $esc $Node)</Command>
-    <Arguments>$(& $esc "`"$Service`" $arguments")</Arguments>
-    <WorkingDirectory>$(& $esc (Split-Path (Split-Path $Service)))</WorkingDirectory>
+    <Arguments>$(& $esc "`"$script`" $arguments")</Arguments>
+    <WorkingDirectory>$(& $esc (Split-Path $script))</WorkingDirectory>
   </Exec></Actions>
 </Task>
 "@
   Register-ScheduledTask -TaskName $name -Xml $xml -Force | Out-Null
-  # You may look at it and start it; only an administrator may change it.
+  # You may look at it, start it and end it; only an administrator may change it.
   $scheduler = New-Object -ComObject Schedule.Service
   $scheduler.Connect()
-  $scheduler.GetFolder('\').GetTask($name).SetSecurityDescriptor("D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;$sid)", 0)
+  $scheduler.GetFolder('\').GetTask($name).SetSecurityDescriptor("D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;$(Get-Sid))", 0)
 }
 
 try {
   if ($Remove) {
-    foreach ($name in $SIGN_IN, $START_UP) { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
+    foreach ($name in $SIGN_IN, $START_UP) { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
     foreach ($address in ($Addresses -split ',' | Where-Object { $_ })) {
       Get-NetIPAddress -IPAddress $address -ErrorAction SilentlyContinue | Where-Object PrefixOrigin -eq 'Manual' | Remove-NetIPAddress -Confirm:$false
     }
+    Remove-Item -LiteralPath (Join-Path $PROTECTED 'waiting.ts') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $PROTECTED -ErrorAction SilentlyContinue
   } else {
     $wanted = @($Addresses -split ',' | Where-Object { $_ })
     if ($wanted.Count) { Set-Addresses $wanted }
     Register-Deck $SIGN_IN 'Starts DeskDeck the moment you sign in.' `
-      "<LogonTrigger><UserId>$([Security.SecurityElement]::Escape($User))</UserId></LogonTrigger>" 'InteractiveToken' '--background --take-over'
+      "<LogonTrigger><UserId>$([Security.SecurityElement]::Escape($User))</UserId></LogonTrigger>" `
+      "<UserId>$(Get-Sid)</UserId><LogonType>InteractiveToken</LogonType>" $Service '--background'
+
+    $page = Join-Path $PROTECTED 'waiting.ts'
+    New-Item -ItemType Directory -Path $PROTECTED -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'waiting.ts') -Destination $page -Force
     # Windows' fast start-up resumes instead of booting, which a boot trigger misses; the Kernel-Boot event comes with both.
     $query = [Security.SecurityElement]::Escape("<QueryList><Query Id=""0"" Path=""System""><Select Path=""System"">*[System[Provider[@Name='Microsoft-Windows-Kernel-Boot'] and EventID=27]]</Select></Query></QueryList>")
-    Register-Deck $START_UP 'Answers the phone from the moment Windows starts until you sign in.' `
-      "<BootTrigger /><EventTrigger><Subscription>$query</Subscription></EventTrigger>" 'S4U' '--before-sign-in'
+    Register-Deck $START_UP 'Tells the phone the PC is on, from the moment Windows starts until you sign in.' `
+      "<BootTrigger /><EventTrigger><Subscription>$query</Subscription></EventTrigger>" '<UserId>S-1-5-19</UserId>' $page "$Port"
   }
   Finish $true
 } catch {

@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 import { ROOT, loadDeck } from "./config.ts";
 import { errorMessage } from "./log.ts";
 import { fixedAddress, lanAddresses } from "./pairing.ts";
-import { requestStop } from "./service.ts";
+import { WAITING_TASK, requestStop } from "./service.ts";
 
 /** Replaced whole on every update. */
 const CODE = ["agent", "shared", join("panel", "static")];
@@ -116,27 +116,48 @@ function writeShortcut(path: string, installed: string): void {
   );
 }
 
-/** Names used by windows-setup.ps1. */
-const TASKS = ["DeskDeck", "DeskDeck before sign-in"];
+const SIGN_IN_TASK = "DeskDeck";
 
-/** What Windows still needs to be told. Empty when the one-time setup is in place. */
-export function setupGaps(have: { tasks: Record<string, string>; addresses: string[] }, want: { node: string; addresses: readonly string[] }): string[] {
-  const gaps = TASKS.filter((name) => have.tasks[name]?.toLowerCase() !== want.node.toLowerCase()).map((name) => `task "${name}"`);
-  return [...gaps, ...want.addresses.filter((a) => !have.addresses.includes(a)).map((a) => `address ${a}`)];
+/** The one-time Windows setup: what each scheduled task runs, the fixed addresses, and the page for before sign-in. */
+export interface Setup {
+  tasks: Record<string, string>;
+  addresses: readonly string[];
+  waitingPage: string;
 }
 
-function readSetup(): { tasks: Record<string, string>; addresses: string[] } {
+/** What windows-setup.ps1 still has to do. Empty when all of it is in place. */
+export function setupGaps(have: Setup, want: Setup): string[] {
+  return [
+    ...Object.keys(want.tasks).filter((name) => have.tasks[name]?.toLowerCase() !== want.tasks[name]!.toLowerCase()).map((name) => `task "${name}"`),
+    ...want.addresses.filter((a) => !have.addresses.includes(a)).map((a) => `address ${a}`),
+    ...(have.waitingPage === want.waitingPage ? [] : ["page before sign-in"]),
+  ];
+}
+
+/** A folder only an administrator can change, because Windows runs what is in it before anyone has signed in. */
+const protectedPage = () => join(process.env.ProgramFiles ?? "C:\\Program Files", "DeskDeck", "waiting.ts");
+
+function wantedSetup(service: string, port: number, addresses: readonly string[]): Setup {
+  return {
+    tasks: { [SIGN_IN_TASK]: `${process.execPath} "${service}" --background`, [WAITING_TASK]: `${process.execPath} "${protectedPage()}" ${port}` },
+    addresses,
+    waitingPage: readFileSync(join(import.meta.dirname, "waiting.ts"), "utf8"),
+  };
+}
+
+function readSetup(): Setup {
   // A task you may not see and a task that isn't there look the same, and both need the setup.
   const found = powershell(
     `foreach ($name in $env:DD_TASKS -split '\\|') {
        $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-       if ($task) { "$name|$($task.Actions[0].Execute)" }
+       if ($task) { "$name|$($task.Actions[0].Execute) $($task.Actions[0].Arguments)" }
      }
      exit 0`,
-    { DD_TASKS: TASKS.join("|") },
+    { DD_TASKS: [SIGN_IN_TASK, WAITING_TASK].join("|") },
   );
   const tasks = Object.fromEntries(found.split(/\r?\n/).filter(Boolean).map((line) => line.split("|") as [string, string]));
-  return { tasks, addresses: lanAddresses().map((a) => a.address) };
+  const page = protectedPage();
+  return { tasks, addresses: lanAddresses().map((a) => a.address), waitingPage: existsSync(page) ? readFileSync(page, "utf8") : "" };
 }
 
 /** Runs windows-setup.ps1 as administrator: Windows shows its own question first. Returns what to tell the user. */
@@ -196,7 +217,7 @@ async function install(installed: string): Promise<void> {
   prepareDeskDeck(ROOT, installed);
 
   // Before stopping anything: the deck keeps running while Windows waits for your answer.
-  const want = { node: process.execPath, addresses };
+  const want = wantedSetup(join(installed, "agent", "service.ts"), port, addresses);
   const notes: string[] = [];
   if (setupGaps(readSetup(), want).length) {
     console.log("\n  Windows is asking for permission (look for its shield in the taskbar): choose Yes.");
@@ -206,6 +227,7 @@ async function install(installed: string): Promise<void> {
         Addresses: addresses.join(","),
         Node: process.execPath,
         Service: join(installed, "agent", "service.ts"),
+        Port: String(port),
         User: `${process.env.USERDOMAIN}\\${process.env.USERNAME}`,
       }).notes,
     );
@@ -224,7 +246,7 @@ async function install(installed: string): Promise<void> {
   writeShortcut(shortcut, installed);
   // Started by Windows, exactly as at sign-in, so it doesn't belong to this terminal.
   if (gaps.some((gap) => gap.startsWith("task"))) spawn("explorer.exe", [shortcut], { detached: true, stdio: "ignore" }).unref();
-  else execFileSync("schtasks.exe", ["/Run", "/TN", TASKS[0]!], { windowsHide: true, stdio: "ignore" });
+  else execFileSync("schtasks.exe", ["/Run", "/TN", SIGN_IN_TASK], { windowsHide: true, stdio: "ignore" });
 
   const running = await until(() => health(port), 20_000);
   if (!running) throw new Error(`Installed, but it isn't answering yet. Look in ${join(installed, "logs", "deskdeck.log")}`);

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { prepareDeskDeck, refuseWhileLive, runtimePackages, setupGaps, switchDeskDeck } from "../agent/install.ts";
-import { LogFile, Supervisor, claim, listenForStop, nextWait, requestStop } from "../agent/service.ts";
+import { LogFile, Supervisor, listenForStop, nextWait, requestStop } from "../agent/service.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "deskdeck-service-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -115,21 +115,6 @@ describe("background service", () => {
     assert.equal(await requestStop(pipe), false);
   });
 
-  it("lets the signed-in copy take over, and only that one", async () => {
-    const pipe = join(dir, "takeover.sock");
-    let stopped = 0;
-    const early = await claim(pipe, false, async () => {
-      stopped++;
-      early!.close();
-    });
-    assert.ok(early);
-    assert.equal(await claim(pipe, false, async () => {}), null);
-    const late = await claim(pipe, true, async () => {});
-    assert.ok(late);
-    assert.equal(stopped, 1);
-    await new Promise((done) => late.close(done));
-  });
-
   it("starts a new log when the old one is big", () => {
     const path = join(dir, "logs", "deck.log");
     const log = new LogFile(path, 10);
@@ -137,6 +122,31 @@ describe("background service", () => {
     log.write("second\n");
     assert.equal(readFileSync(path, "utf8"), "second\n");
     assert.equal(readFileSync(`${path}.old`, "utf8"), "first, long enough\n");
+  });
+});
+
+describe("page before sign-in", () => {
+  it("says the PC is on, and gives nothing else away", async () => {
+    const port = 20_000 + (process.pid % 20_000);
+    const child = spawn(process.execPath, [join(import.meta.dirname, "..", "agent", "waiting.ts"), String(port)], { stdio: "ignore" });
+    try {
+      const get = async (path: string) => {
+        for (let i = 0; ; i++) {
+          try {
+            return await fetch(`http://127.0.0.1:${port}${path}`);
+          } catch (err) {
+            if (i > 100) throw err;
+            await new Promise((next) => setTimeout(next, 50));
+          }
+        }
+      };
+      const page = await get("/");
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /Your PC is on/);
+      for (const path of ["/app.js", "/pair", "/health", "/ws"]) assert.equal((await get(path)).status, 503);
+    } finally {
+      child.kill();
+    }
   });
 });
 
@@ -165,12 +175,11 @@ describe("Windows copy", () => {
   };
 
   it("asks Windows only for what is missing", () => {
-    const node = "C:\\Program Files\\nodejs\\node.exe";
-    const want = { node, addresses: ["192.168.0.50"] };
-    const tasks = { DeskDeck: node, "DeskDeck before sign-in": node.toUpperCase() };
-    assert.deepEqual(setupGaps({ tasks, addresses: ["192.168.0.50", "192.168.0.109"] }, want), []);
-    assert.deepEqual(setupGaps({ tasks, addresses: ["192.168.0.109"] }, want), ["address 192.168.0.50"]);
-    assert.deepEqual(setupGaps({ tasks: { ...tasks, DeskDeck: "C:\\old\\node.exe" }, addresses: ["192.168.0.50"] }, want), ['task "DeskDeck"']);
+    const want = { tasks: { DeskDeck: 'C:\\node.exe "C:\\deck\\service.ts" --background' }, addresses: ["192.168.0.50"], waitingPage: "v2" };
+    const have = { tasks: { DeskDeck: want.tasks.DeskDeck.toUpperCase() }, addresses: ["192.168.0.50", "192.168.0.109"], waitingPage: "v2" };
+    assert.deepEqual(setupGaps(have, want), []);
+    assert.deepEqual(setupGaps({ ...have, addresses: ["192.168.0.109"] }, want), ["address 192.168.0.50"]);
+    assert.deepEqual(setupGaps({ ...have, tasks: {}, waitingPage: "v1" }, want), ['task "DeskDeck"', "page before sign-in"]);
   });
 
   it("won't update while you're live", () => {

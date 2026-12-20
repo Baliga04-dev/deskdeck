@@ -43,8 +43,6 @@ const { values: flags } = parseArgs({
     port: { type: "string" },
     quiet: { type: "boolean", default: false },
     "no-qr": { type: "boolean", default: false },
-    // Started by Windows before anyone signed in: the page and the PC's numbers work, apps and keys have to wait.
-    "before-sign-in": { type: "boolean", default: false },
   },
 });
 setQuiet(flags.quiet);
@@ -75,7 +73,7 @@ if (flags.demo) {
   obsLink = world;
   providers.push(world);
 } else {
-  const osPlatform = process.platform === "win32" ? new WindowsPlatform({ signedIn: !flags["before-sign-in"] }) : new LinuxPlatform();
+  const osPlatform = process.platform === "win32" ? new WindowsPlatform() : new LinuxPlatform();
   platform = osPlatform;
   providers.push(new SystemProvider(store, () => deck.system.disks));
   providers.push(new HostProvider(store, platform, () => deck.power.keepAwake));
