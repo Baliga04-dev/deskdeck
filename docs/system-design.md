@@ -364,13 +364,32 @@ Finds `obs64.exe` (Program Files, Steam) and reads `%APPDATA%\obs-studio\plugin_
 re-read on every connection attempt. That supplies the WebSocket password when `secrets.json` has none, tells the
 phone why OBS can't be reached, and lets `obs.launch` start OBS from its own folder (it refuses to start elsewhere).
 
-### Always on (`agent/service.ts`, `agent/install.ts`)
+### Always on (`agent/service.ts`, `agent/install.ts`, `agent/windows-setup.ps1`, `agent/waiting.ts`)
 
 ```
-sign-in ─▶ Startup folder: DeskDeck.lnk ─▶ node service.ts --background ─▶ node service.ts ─▶ node main.ts --no-qr
-                                           (leaves at once)               no window           restarted when it stops
+Windows starts ─▶ task "DeskDeck before sign-in" ─▶ node waiting.ts          page: "Your PC is on"
+                                                    Local Service account    │ ended by the service
+you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background ─▶ node service.ts ─▶ node main.ts --no-qr
+                                     (leaves at once)                no window           restarted when it stops
 ```
 
+- **Two scheduled tasks**, not the Startup folder, which Windows holds back for a minute or two after sign-in. The
+  sign-in task runs as you, with your normal rights, because keys, media and apps belong to your desktop. Fast
+  start-up resumes instead of booting and skips boot triggers, so the other task also listens for the Kernel-Boot
+  event that comes with both.
+- **Before sign-in there is only a page.** `waiting.ts` knows no pairing code, controls nothing and imports nothing. It
+  runs as Windows' least-privileged account from `Program Files`, where only an administrator can change it: a
+  program that runs before sign-in must not be editable by anything running as you. It checks for the real deck every
+  1.5 s and reloads into it.
+- **Never as administrator.** Only `windows-setup.ps1` is, once, after Windows has asked you. `install.ts` compares
+  what is in place with what it needs (tasks, addresses, waiting page) and asks again only when something differs. If
+  you say no, a Startup shortcut does the job, later and less reliably.
+- **One address for good.** `server.addresses` are added to the Wi-Fi adapter next to the router's own, and saved for
+  later starts, so the phone's bookmark survives a new lease. Windows keeps using the router's address for outgoing
+  traffic (`skipassource`). The phone is told the fixed address when it connects, and moves there, pairing included, if
+  it can reach it. An address another device already has is reported by the install and left alone.
+- **Awake while in use.** `SetThreadExecutionState` holds off automatic sleep while a phone is connected or OBS is live,
+  and only on mains power. The screen may still turn off.
 - **A copy on Windows**, in `%LOCALAPPDATA%\DeskDeck`. The project lives in WSL, and an agent started from there goes
   down whenever WSL restarts, which it does on its own. `install.ts` copies the code, the built panel and the two npm
   packages; `secrets.json`, `local.json` and BRB pictures are only copied when missing, so an update never unpairs a
@@ -383,7 +402,6 @@ sign-in ─▶ Startup folder: DeskDeck.lnk ─▶ node service.ts --background 
   the swap. While OBS is streaming or recording (`live` in `/health`) the install refuses.
 - **No orphans.** Service and agent share an IPC channel. When it closes, because the service was told to stop or was
   killed, the agent shuts down instead of holding the port.
-- **The address** is the router's to give. `install.ts` prints the current one; the README has the reservation steps.
 
 ### Windows helper (`agent/platform/pshost.ps1`)
 
@@ -410,7 +428,8 @@ sign-in ─▶ Startup folder: DeskDeck.lnk ─▶ node service.ts --background 
 | Twitch channel wrong / YouTube not live / YouTube changed its pages | Chat source pill says so (`error` / `not live`), with one line why; the other platform keeps working |
 | Power command fails (e.g. hibernate disabled) | `power.error` shown on the Power tile; the action's toast if it failed at once |
 | Agent crash | The service starts it again within seconds and logs why; phones reconnect by themselves |
-| Router gives the PC another address | The phone can't find it; scan the code on `/pair` again, or reserve the address once |
+| Router gives the PC another address | Nothing changes with `server.addresses` set; without it the phone can't find the PC until you scan the code on `/pair` again |
+| The fixed address belongs to another device | Windows marks it *Duplicate*; the install says so, and you pick another one |
 | Helper crash | Restarted with backoff; `media`/`audio` go stale and then null |
 | `nvidia-smi` missing | `gpu` is `null`; the widget says "No GPU data" |
 | Bad `deck.jsonc` edit | Logged with the path of the bad field; previous layout stays live |
@@ -481,7 +500,8 @@ sign-in ─▶ Startup folder: DeskDeck.lnk ─▶ node service.ts --background 
 | Overlays as DeskDeck pages in OBS browser sources | A little CPU in OBS while a screen is visible | Live score, title and countdown without editing scenes; one place to restyle |
 | Server-sent events for overlays instead of the WebSocket | A second transport | Read-only, no pairing token inside OBS, auto-reconnect for free |
 | Copy-to-clipboard for titles instead of setting them through the platforms' APIs | One paste in Restream per stream | No OAuth, no tokens to keep; Restream sets both platforms at once |
-| A Startup shortcut instead of a Windows service or scheduled task | Running before sign-in | No admin rights; runs as you, so keys, media and apps work; switched off in Windows Settings |
+| Scheduled tasks and a fixed address instead of a Startup shortcut and the router's address | One administrator prompt at install | Up seconds after sign-in, and always at the same address |
+| A page before sign-in instead of the whole deck | PC numbers on the lock screen | Nothing with rights or secrets runs before you sign in |
 | Building scenes in the user's OBS | Their scene collection changes | Going live never streams black; repeatable and leaves their own scenes alone |
 
 ## 8. What to revisit as it grows

@@ -10,6 +10,7 @@ named "discrod"`) and keeps the previous layout.
 |-----|---------|---------|
 | `server.host` | `"0.0.0.0"` | `"127.0.0.1"` = USB only (with `adb reverse`), no Wi-Fi |
 | `server.port` | `8765` | Restart to apply |
+| `server.addresses` | `[]` | Wi-Fi addresses this PC keeps for good, next to the one the router gives it, like `["192.168.0.50"]`. Up to 4, home-network addresses only. The first is the one phones use. `npm run win` applies it |
 | `obs.enabled` | `true` | Restart to apply |
 | `obs.url` | `"ws://127.0.0.1:4455"` | OBS WebSocket address. The password is read from OBS's settings on this PC, or from `config/secrets.json` |
 | `chat.twitch` | `""` | Twitch channel to read chat from (read-only, no login). `""` = off |
@@ -21,6 +22,7 @@ named "discrod"`) and keeps the previous layout.
 | `show.startMinutes` | `5` | Countdown on the Starting screen, 1–60 |
 | `show.camera` | `""` | Camera to use, as OBS lists it (part of the name is enough). `""` = the first real camera |
 | `power.graceSeconds` | `10` | Countdown, with Cancel, before shut down / restart / sign out / hibernate. `0` = at once |
+| `power.keepAwake` | `true` | While a phone has the deck open, a plugged-in PC doesn't go to sleep on its own. Its screen still turns off |
 | `gpu.enabled` | `true` | Reads the NVIDIA GPU with `nvidia-smi` while a phone is connected. Restart to apply |
 | `system.disks` | `["C:\\"]` | Drives the disk tile can show |
 | `panel.pixelShift` | `true` | Moves the panel by 1–2 px every 3 minutes to protect AMOLED screens |

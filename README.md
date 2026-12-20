@@ -35,34 +35,41 @@ On Windows you need **Node.js 24+** (already installed on this laptop). Then, on
 | WSL terminal (VS Code) | `npm run win` |
 | Windows terminal | `npm install`, `npm run build`, then `node agent/install.ts` |
 
-That copies DeskDeck to `%LOCALAPPDATA%\DeskDeck` on Windows, starts it without a window, and starts it again each
-time you sign in. It doesn't need WSL or a terminal after that, and if it ever stops it restarts itself within
-seconds. Run the same command again after changing anything here; phones reload by themselves and stay paired.
+That copies DeskDeck to `%LOCALAPPDATA%\DeskDeck` on Windows and starts it without a window. Windows asks for
+permission once; choose *Yes*. From then on:
+
+- **When the PC turns on**, the phone shows *Your PC is on* until you sign in, then turns into the deck by itself.
+- **When you sign in**, the deck starts within seconds. It doesn't need WSL or a terminal, and if it ever stops it
+  restarts itself.
+- **While a phone has the deck open**, the PC doesn't fall asleep on its own, as long as it's plugged in. While it does
+  sleep (lid closed, *Sleep* tapped) the deck can't answer; it's back when the PC wakes.
+
+Run the same command again after changing anything here; phones reload by themselves and stay paired.
 
 - **What it's doing:** `%LOCALAPPDATA%\DeskDeck\logs\deskdeck.log`.
-- **Not at sign-in:** switch *DeskDeck* off in Windows Settings → Apps → Startup, or run `npm run win:uninstall`.
-- **While the PC sleeps** the deck can't answer; it's back when the PC wakes.
+- **Take it off this PC:** `npm run win:uninstall` (Windows asks for permission again).
 
 To run it in a terminal instead: `npm run win:dev -- --port 8770` (from WSL) or double-click `DeskDeck.cmd`.
 To look around with pretend data, without Windows or OBS: `npm run demo`.
 
 ### Keep the same address
 
-The phone remembers the PC by its address, like `http://192.168.0.102:8765`. Your router gives that address out and
-may change it, so tell it once to always give this PC the same one:
+The phone finds the PC by its address, and a router may hand out a different one every time the PC starts. Give the
+PC one that never changes, next to the router's:
 
-1. Open the router's page (usually <http://192.168.0.1>) and sign in.
-2. Find **DHCP → Address reservation** (also called *static lease* or *IP binding*).
-3. Add this PC with the address it has now, and save.
+1. Pick a free address on your Wi-Fi: the same first three numbers as the address `npm run win` prints, and a last
+   number the router doesn't give out itself. Routers often start at 100, so something like `192.168.0.50`.
+2. Put it in `config/deck.jsonc`: `"server": { "addresses": ["192.168.0.50"] }`.
+3. Run `npm run win`, and open `http://192.168.0.50:8765` on the phone from then on.
 
-If the address changes anyway, open <http://127.0.0.1:8765/pair> on the PC and scan the code again.
+A paired phone that still opens an old address moves to the new one by itself when it can reach both.
 
 ## Connect the Samsung phone
 
 1. Phone and PC on the **same Wi-Fi**.
 2. Open <http://127.0.0.1:8765/pair> on the PC and scan the highlighted QR code with the phone's camera.
-3. If Windows asks, allow **Node.js** on **private networks**. If the phone can't connect, make sure your Wi-Fi
-   is set to *Private* in Windows (Settings → Network & internet → Wi-Fi → your network).
+3. If Windows asks whether **Node.js** may use the network, allow it. If the phone can't connect, check that the
+   answer covers the kind of network your Wi-Fi is set to (Settings → Network & internet → Wi-Fi → your network).
 4. In Chrome or Samsung Internet, use the menu → **Add to Home screen**. Tap the panel once to go full screen.
 5. Keep the screen on while it sits on the desk: **Settings → Developer options → Stay awake** (screen stays on
    while charging). To unlock Developer options: Settings → About phone → Software information → tap
