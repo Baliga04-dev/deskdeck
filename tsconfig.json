@@ -14,5 +14,6 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["agent", "shared", "test"]
+  "include": ["agent", "shared", "test"],
+  "exclude": ["test/hold.test.ts"]
 }

@@ -65,6 +65,7 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
     go.setAttribute("aria-label", live ? "End the stream (press and hold)" : "Go live (press and hold)");
 
     pill.classList.toggle("live", live);
+    pill.classList.toggle("reconnecting", stream?.reconnecting === true);
     setText(pill, !connected ? "OBS off" : !live ? "Offline" : stream?.reconnecting ? "Reconnecting" : "Live");
     setText(tc, live ? stream?.timecode ?? "00:00:00" : "");
 
@@ -74,14 +75,13 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
     root.dataset.health = tone;
     health.classList.toggle("is-error", failed !== null);
     if (!connected) {
-      setText(health, o?.error ?? "Waiting for OBS…");
+      setText(health, o?.canLaunch ? "Open OBS to go live" : (o?.error ?? "Waiting for OBS…"));
     } else if (failed) {
       setText(health, `Not live: ${failed}`);
     } else if (!live) {
-      setText(health, o.scene ? `Ready, ${o.scene} is up` : "Ready");
+      setText(health, "Ready to go live");
     } else if (stream) {
-      const facts = `${bitrate(stream.kbps)}, ${stream.droppedPct}% dropped`;
-      setText(health, stream.issue ? `${stream.issue}. ${facts}` : `Stable, ${facts}`);
+      setText(health, stream.issue ?? `Stable\n${bitrate(stream.kbps)}, ${stream.droppedPct}% dropped`);
     }
     const issue = live && stream?.issue ? `Stream problem: ${stream.issue}` : failed ? `Couldn't go live: ${failed}` : null;
     if (issue !== lastIssue) {
@@ -190,6 +190,7 @@ export function obsMixerWidget(def: Def<"obs-mixer">, ctx: WidgetContext): HTMLE
 
     // While a finger is on the fader, the phone's value wins; OBS's echo would make it jump.
     let dragging = false;
+    let holdUntil = 0; // OBS is still catching up just after a drag
     let timer: number | undefined;
     let sent = -1;
     const show = (v: number) => {
@@ -213,6 +214,7 @@ export function obsMixerWidget(def: Def<"obs-mixer">, ctx: WidgetContext): HTMLE
     });
     range.addEventListener("pointerdown", () => (dragging = true));
     const release = () => {
+      if (dragging) holdUntil = Date.now() + 900;
       dragging = false;
       send();
     };
@@ -220,7 +222,7 @@ export function obsMixerWidget(def: Def<"obs-mixer">, ctx: WidgetContext): HTMLE
     range.addEventListener("pointercancel", release);
     range.addEventListener("change", release);
 
-    return { ch, label, kind, row, mute, muteSvg, range, value, show, isDragging: () => dragging, resetSent: (v: number) => (sent = v) };
+    return { ch, label, kind, row, mute, muteSvg, range, value, show, isDragging: () => dragging || Date.now() < holdUntil, resetSent: (v: number) => (sent = v) };
   });
   // No visible title: every row names itself, and the space goes to the faders.
   root.append(el("div", "mx-rows", ...rows.map((r) => r.row)));
@@ -237,7 +239,7 @@ export function obsMixerWidget(def: Def<"obs-mixer">, ctx: WidgetContext): HTMLE
       r.mute.setAttribute("aria-label", missing ? `No "${r.ch.input}" source in OBS` : input.muted ? `Unmute ${r.label}` : `Mute ${r.label}`);
       r.mute.setAttribute("aria-pressed", String(input?.muted === true));
       if (missing) {
-        setText(r.value, o?.connected ? "not in OBS" : "—");
+        setText(r.value, o?.connected ? "not in OBS" : "OBS off");
         r.range.style.setProperty("--fill", "0%");
       } else if (!r.isDragging() && input.volume !== null) {
         r.range.value = String(input.volume);

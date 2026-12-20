@@ -85,15 +85,27 @@ export function pressable(node: HTMLElement, opts: { hold?: boolean; onPress: ()
     timer = undefined;
     node.classList.remove("holding");
   };
+  const done = () => {
+    cancel();
+    // The full bar fades out, where letting go early pulls it back: two endings that look different.
+    node.classList.add("held");
+    window.setTimeout(() => node.classList.remove("held"), 340);
+    void fire();
+  };
   node.addEventListener("pointerdown", (e) => {
-    if (busy || (node as HTMLButtonElement).disabled) return;
+    // A second finger must not start a second countdown: lifting the first would only stop one of them.
+    if (busy || (node as HTMLButtonElement).disabled || timer !== undefined) return;
     node.setPointerCapture(e.pointerId);
     node.classList.add("holding");
     vibrate(5);
-    timer = window.setTimeout(() => {
-      cancel();
-      void fire();
-    }, HOLD_MS);
+    timer = window.setTimeout(done, HOLD_MS);
+  });
+  // The pointer is captured, so sliding off the key is the only sign of a change of mind.
+  node.addEventListener("pointermove", (e) => {
+    if (timer === undefined) return;
+    const r = node.getBoundingClientRect();
+    const slack = 16;
+    if (e.clientX < r.left - slack || e.clientX > r.right + slack || e.clientY < r.top - slack || e.clientY > r.bottom + slack) cancel();
   });
   node.addEventListener("pointerup", cancel);
   node.addEventListener("pointercancel", cancel);
@@ -106,10 +118,7 @@ export function pressable(node: HTMLElement, opts: { hold?: boolean; onPress: ()
     e.preventDefault();
     if (busy || (node as HTMLButtonElement).disabled || timer !== undefined) return;
     node.classList.add("holding");
-    timer = window.setTimeout(() => {
-      cancel();
-      void fire();
-    }, HOLD_MS);
+    timer = window.setTimeout(done, HOLD_MS);
   });
   node.addEventListener("keyup", (e) => {
     if (e.key === "Enter" || e.key === " ") cancel();

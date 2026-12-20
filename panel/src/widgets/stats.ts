@@ -3,7 +3,8 @@
 import { el, setText } from "../dom.ts";
 import { bytes, level, percentOf, rate } from "../format.ts";
 import { svgEl } from "../icons.ts";
-import { tile, type Def, type WidgetContext } from "./context.ts";
+import type { Store } from "../store.ts";
+import { isShown, tile, type Def, type WidgetContext } from "./context.ts";
 
 interface Meter {
   root: HTMLElement;
@@ -35,25 +36,56 @@ function show(m: Meter, value: number | null, unitText: string, sub: string, lvl
   if (m.bar) m.bar.style.width = `${Math.max(0, Math.min(100, fill ?? value ?? 0))}%`;
 }
 
-const SPARK_POINTS = 60;
+// ---------------------------------------------------------------- the last minute
 
-/** The last minute as a line along the bottom of a tile. `floor` is the smallest full-height value. */
-function sparkline(root: HTMLElement, floor: number): (value: number) => void {
-  const svg = svgEl("svg", { class: "spark", viewBox: `0 0 ${SPARK_POINTS - 1} 100`, preserveAspectRatio: "none" });
+const WINDOW_MS = 60_000;
+type Graph = "cpu" | "gpu" | "ram" | "network";
+const history: Record<Graph, { at: number; v: number }[]> = { cpu: [], gpu: [], ram: [], network: [] };
+
+/** Keeps the last minute from the moment the panel opens, so a graph isn't empty when you get to its page. */
+export function recordNumbers(store: Store): void {
+  const keep = (graph: Graph, v: number) => {
+    const list = history[graph];
+    const now = Date.now();
+    list.push({ at: now, v });
+    // One point from before the window stays, so the line starts at the left edge.
+    while (list.length > 1 && now - list[1]!.at >= WINDOW_MS) list.shift();
+  };
+  store.subscribe("system", (s) => {
+    if (!s) return;
+    keep("cpu", s.cpu);
+    keep("ram", percentOf(s.ramUsed, s.ramTotal));
+  });
+  store.subscribe("gpu", (g) => g && keep("gpu", g.util));
+  store.subscribe("net", (n) => n && keep("network", n.rx));
+}
+
+/** The last minute as a line along the bottom of a tile, by the clock: numbers don't all arrive every second.
+ *  `floor` is the smallest full-height value. */
+function sparkline(root: HTMLElement, graph: Graph, floor: number, ctx: WidgetContext): void {
+  const svg = svgEl("svg", { class: "spark", viewBox: "0 0 60 100", preserveAspectRatio: "none" });
   const area = svgEl("polygon");
   const line = svgEl("polyline");
   svg.append(area, line);
-  root.prepend(svg);
-  const history: number[] = [];
-  return (value) => {
-    history.push(value);
-    if (history.length > SPARK_POINTS) history.shift();
-    const top = Math.max(floor, ...history);
-    const offset = SPARK_POINTS - history.length;
-    const pts = history.map((v, i) => `${i + offset},${100 - Math.max(2, (v / top) * 96)}`).join(" ");
-    line.setAttribute("points", pts);
-    area.setAttribute("points", `${offset},100 ${pts} ${SPARK_POINTS - 1},100`);
+  const dot = el("i", "spark-dot");
+  dot.hidden = true;
+  root.append(svg, dot);
+  const draw = () => {
+    const list = history[graph];
+    const last = list.at(-1);
+    if (!last || !isShown(root)) return;
+    const now = Date.now();
+    const top = Math.max(floor, ...list.map((p) => p.v));
+    const height = (v: number) => (v / top) * 100;
+    const pts = [...list, { at: now, v: last.v }].map((p) => [Math.max(0, 60 - (now - p.at) / 1000).toFixed(2), (100 - height(p.v)).toFixed(1)]);
+    const path = pts.map((p) => p.join(",")).join(" ");
+    line.setAttribute("points", path);
+    area.setAttribute("points", `${pts[0]![0]},100 ${path} 60,100`);
+    dot.hidden = false;
+    dot.style.setProperty("--y", height(last.v).toFixed(1));
   };
+  requestAnimationFrame(draw);
+  ctx.every(1000, draw);
 }
 
 /** Time parts that don't jump about: "8:41", "07", "PM". */
@@ -90,10 +122,9 @@ export function clockWidget(def: Def<"clock">, ctx: WidgetContext): HTMLElement 
 
 export function cpuWidget(def: Def<"cpu">, ctx: WidgetContext): HTMLElement {
   const m = meter(def, "CPU");
-  const spark = sparkline(m.root, 100);
+  sparkline(m.root, "cpu", 100, ctx);
   ctx.sub("system", (s) => {
     if (!s) return show(m, null, "%", "No data", "ok");
-    spark(s.cpu);
     show(m, s.cpu, "%", `${s.cores.length} threads`, level(s.cpu, 80, 95));
   });
   return m.root;
@@ -101,11 +132,10 @@ export function cpuWidget(def: Def<"cpu">, ctx: WidgetContext): HTMLElement {
 
 export function ramWidget(def: Def<"ram">, ctx: WidgetContext): HTMLElement {
   const m = meter(def, "Memory");
-  const spark = sparkline(m.root, 100);
+  sparkline(m.root, "ram", 100, ctx);
   ctx.sub("system", (s) => {
     if (!s) return show(m, null, "%", "No data", "ok");
     const pct = percentOf(s.ramUsed, s.ramTotal);
-    spark(pct);
     show(m, pct, "%", `${bytes(s.ramUsed)} of ${bytes(s.ramTotal, 0)}`, level(pct, 80, 92));
   });
   return m.root;
@@ -113,10 +143,9 @@ export function ramWidget(def: Def<"ram">, ctx: WidgetContext): HTMLElement {
 
 export function gpuWidget(def: Def<"gpu">, ctx: WidgetContext): HTMLElement {
   const m = meter(def, "GPU");
-  const spark = sparkline(m.root, 100);
+  sparkline(m.root, "gpu", 100, ctx);
   ctx.sub("gpu", (g) => {
     if (!g) return show(m, null, "%", "No GPU data", "ok");
-    spark(g.util);
     const parts = [g.temp === null ? null : `${Math.round(g.temp)}°C`, `${bytes(g.vramUsed)} of ${bytes(g.vramTotal, 0)}`];
     // A busy GPU is normal in a game; a hot one isn't.
     const lvl = g.temp !== null && g.temp >= 87 ? "hot" : g.temp !== null && g.temp >= 80 ? "warn" : "ok";
@@ -150,10 +179,9 @@ export function batteryWidget(def: Def<"battery">, ctx: WidgetContext): HTMLElem
 
 export function networkWidget(def: Def<"network">, ctx: WidgetContext): HTMLElement {
   const m = meter(def, "Network");
-  const spark = sparkline(m.root, 100_000);
+  sparkline(m.root, "network", 100_000, ctx);
   ctx.sub("net", (n) => {
     m.root.classList.toggle("empty", !n);
-    if (n) spark(n.rx + n.tx);
     const [num = "—", unit = ""] = n ? rate(n.rx).split(" ") : [];
     m.value.firstChild!.textContent = num;
     setText(m.unit, unit);

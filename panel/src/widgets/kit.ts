@@ -56,34 +56,37 @@ export function streamKitWidget(def: Def<"stream-kit">, ctx: WidgetContext): HTM
     el("div", "kit-right", ...copies.map((c) => c.b), links.length ? el("div", "kit-sites", ...links) : null),
   );
 
+  const choice = (label: string, onPress: () => Promise<unknown>) => {
+    const b = el("button", "", label);
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    pressable(b, { onPress });
+    return b;
+  };
+  const mark = (list: HTMLElement, className: string, chosen: number) =>
+    [...list.children].forEach((b, i) => {
+      b.className = className;
+      b.classList.toggle("on", i === chosen);
+      b.setAttribute("aria-checked", String(i === chosen));
+    });
+
   let drawn = "";
   ctx.sub("kit", (k) => {
     const chosen = k?.sets.find((s) => s.id === k.set);
     problem.hidden = !k?.error;
     setText(problem, k?.error ?? "");
-    const key = JSON.stringify(k);
-    if (key === drawn || !k) return;
-    drawn = key;
-    sets.replaceChildren(
-      ...k.sets.map((s) => {
-        const b = el("button", `seg${s.id === k.set ? " on" : ""}`, s.label);
-        b.type = "button";
-        b.setAttribute("role", "radio");
-        b.setAttribute("aria-checked", String(s.id === k.set));
-        pressable(b, { onPress: () => ctx.run("kit.pick", { set: s.id }) });
-        return b;
-      }),
-    );
-    titles.replaceChildren(
-      ...(chosen?.titles ?? []).map((t, i) => {
-        const b = el("button", `kit-title${i === k.title ? " on" : ""}`, t);
-        b.type = "button";
-        b.setAttribute("role", "radio");
-        b.setAttribute("aria-checked", String(i === k.title));
-        pressable(b, { onPress: () => ctx.run("kit.title", { index: i }) });
-        return b;
-      }),
-    );
+    if (!k) return;
+    // Picking only moves the highlight; new buttons are made when there is something new to show.
+    const key = JSON.stringify([k.sets, k.set]);
+    if (key !== drawn) {
+      drawn = key;
+      if (sets.children.length !== k.sets.length || k.sets.some((s, i) => sets.children[i]!.textContent !== s.label)) {
+        sets.replaceChildren(...k.sets.map((s) => choice(s.label, () => ctx.run("kit.pick", { set: s.id }))));
+      }
+      titles.replaceChildren(...(chosen?.titles ?? []).map((t, i) => choice(t, () => ctx.run("kit.title", { index: i }))));
+    }
+    mark(sets, "seg", k.sets.findIndex((s) => s.id === k.set));
+    mark(titles, "kit-title", k.title);
     for (const c of copies) {
       c.b.disabled = !chosen;
       setText(c.hint, chosen ? c.what(chosen) : "");

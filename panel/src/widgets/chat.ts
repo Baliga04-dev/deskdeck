@@ -40,6 +40,8 @@ function messageNode(m: ChatMessage): HTMLElement {
   if (m.first) li.append(el("span", "c-tag first", "First time"));
   if (m.role) li.append(el("span", `c-tag ${m.role}`, m.role === "member" && m.platform === "youtube" ? "Member" : ROLE_TAG[m.role]));
   if (m.kind === "event") {
+    // YouTube's "Welcome to the channel!" doesn't say who; Twitch's lines already do.
+    if (m.author && !m.text.includes(m.author)) li.append(el("span", "c-author", m.author));
     li.append(el("span", "c-text", m.text));
     return li;
   }

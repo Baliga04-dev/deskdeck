@@ -1,5 +1,6 @@
 // Now playing (cover, controls, volume) and the PC's sound: speakers and mic.
 
+import type { StateMap } from "../../../shared/protocol.ts";
 import { el, setText } from "../dom.ts";
 import { icon, setIcon, type IconName } from "../icons.ts";
 import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
@@ -14,6 +15,21 @@ function iconButton(name: IconName, label: string, className = ""): { btn: HTMLB
 
 const SEND_EVERY_MS = 120;
 
+/**
+ * Runs a toggle and shows the new state at once: the PC only looks once a second, and a key that seems to have done
+ * nothing gets tapped again. If the PC hasn't confirmed it by then, the old state comes back.
+ */
+async function flip<T extends "audio" | "media">(ctx: WidgetContext, topic: T, action: string, change: Partial<NonNullable<StateMap[T]>>): Promise<void> {
+  const before = ctx.store.get(topic);
+  const guess = before ? ({ ...before, ...change } as StateMap[T]) : null;
+  if (guess) ctx.store.set(topic, guess);
+  const undo = () => {
+    if (guess && ctx.store.get(topic) === guess) ctx.store.set(topic, before as StateMap[T]);
+  };
+  if (await ctx.run(action)) window.setTimeout(undo, 2500);
+  else undo();
+}
+
 /** The PC's master volume: a mute key, a fader and its number. */
 function volumeFader(ctx: WidgetContext): HTMLElement {
   const mute = iconButton("volume", "Mute speakers", "vol-mute");
@@ -24,7 +40,7 @@ function volumeFader(ctx: WidgetContext): HTMLElement {
   range.setAttribute("aria-label", "Volume");
   const value = el("span", "fader-value", "—");
   const root = el("div", "vol", mute.btn, range, value);
-  pressable(mute.btn, { onPress: () => ctx.run("volume.toggleMute") });
+  pressable(mute.btn, { onPress: () => flip(ctx, "audio", "volume.toggleMute", { muted: !ctx.store.get("audio")?.muted }) });
 
   let dragging = false;
   let holdUntil = 0; // ignore echoes from the PC just after a drag
@@ -90,7 +106,7 @@ export function mediaWidget(def: Def<"media">, ctx: WidgetContext): HTMLElement 
   );
 
   pressable(prev.btn, { onPress: () => ctx.run("media.previous") });
-  pressable(play.btn, { onPress: () => ctx.run("media.playpause") });
+  pressable(play.btn, { onPress: () => flip(ctx, "media", "media.playpause", { status: ctx.store.get("media")?.status === "playing" ? "paused" : "playing" }) });
   pressable(next.btn, { onPress: () => ctx.run("media.next") });
 
   ctx.sub("art", (art) => {
@@ -115,7 +131,7 @@ export function volumeWidget(def: Def<"volume">, ctx: WidgetContext): HTMLElemen
   const mic = el("button", "key key-mic", icon("mic"), el("span", "lbl", "Mic"));
   mic.type = "button";
   const svg = mic.querySelector("svg")!;
-  pressable(mic, { onPress: () => ctx.run("mic.toggle") });
+  pressable(mic, { onPress: () => flip(ctx, "audio", "mic.toggle", { micMuted: !ctx.store.get("audio")?.micMuted }) });
   root.append(el("div", "label", def.title ?? "PC volume"), volumeFader(ctx), mic);
   ctx.sub("audio", (a) => {
     const muted = a?.micMuted === true;

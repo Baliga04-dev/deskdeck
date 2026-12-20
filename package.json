@@ -15,7 +15,7 @@
     "win": "npm run build && bash scripts/win.sh agent/install.ts",
     "win:dev": "npm run build && bash scripts/win.sh agent/main.ts",
     "win:uninstall": "bash scripts/win.sh agent/install.ts --uninstall",
-    "typecheck": "tsc -p tsconfig.json && tsc -p panel/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p panel/tsconfig.json && tsc -p panel/tsconfig.test.json",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build"
   },

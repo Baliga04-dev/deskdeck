@@ -25,7 +25,10 @@ function keepWatching(root: HTMLElement, ctx: WidgetContext): void {
   const ask = () => {
     if (isShown(root) && ctx.store.get("obs")?.connected) ctx.quiet("show.watch");
   };
-  window.setTimeout(ask, 60);
+  // The moment the tile slides into view, so the picture is there when the page settles.
+  new IntersectionObserver(([seen]) => {
+    if (seen?.isIntersecting && ctx.store.get("obs")?.connected) ctx.quiet("show.watch");
+  }).observe(root);
   ctx.every(2500, ask);
 }
 

@@ -10,6 +10,7 @@ import { homeOf, sectionOf } from "./nav.ts";
 import { Store } from "./store.ts";
 import { Scope, type WidgetContext } from "./widgets/context.ts";
 import { createWidget } from "./widgets/index.ts";
+import { recordNumbers } from "./widgets/stats.ts";
 
 const TOKEN_KEY = "deskdeck.token";
 const PAGE_KEY = "deskdeck.page";
@@ -28,6 +29,7 @@ const dimEl = $("dim");
 const shiftEl = $("shift");
 
 const store = new Store();
+recordNumbers(store);
 let layout: PanelLayout | null = null;
 let host = "";
 let scope = new Scope();
@@ -53,6 +55,7 @@ function readToken(): string | null {
 
 function showNotice(title: string, ...lines: (string | Node)[]): void {
   noticeEl.replaceChildren(el("h1", "", title), ...lines.map((l) => (typeof l === "string" ? el("p", "", l) : l)));
+  noticeEl.className = "";
   noticeEl.hidden = false;
 }
 
@@ -180,6 +183,8 @@ function render(): void {
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-controls", `page-${page.id}`);
       if (page.accent) tab.style.setProperty("--page-accent", page.accent);
+      // As the finger lands: the browser holds back clicks for half a second after a flick. The click is for keyboards.
+      tab.addEventListener("pointerdown", () => openPage(page.id));
       tab.addEventListener("click", () => openPage(page.id));
       return tab;
     }),
@@ -190,8 +195,16 @@ function render(): void {
   document.body.style.setProperty("--page-accent", section[pageIndex()]?.accent ?? "");
   goToPage(pageIndex(), false);
   watchAir(ctx);
-  setupAmoledCare();
 }
+
+/** Pages grow out of the door you tapped and go back into it. */
+function growFrom(door: Element | null | undefined): void {
+  const d = door?.getBoundingClientRect();
+  const p = pagesEl.getBoundingClientRect();
+  pagesEl.style.transformOrigin = d ? `${d.left + d.width / 2 - p.left}px ${d.top + d.height / 2 - p.top}px` : "";
+}
+
+const doorTo = (ids: string[]) => [...pagesEl.querySelectorAll<HTMLElement>(".door")].find((d) => ids.includes(d.dataset.page ?? ""));
 
 /** Opens a page. From the home screen it goes on the history, so the phone's back gesture returns home. */
 function openPage(id: string, opts: { fromHistory?: boolean } = {}): void {
@@ -211,7 +224,10 @@ function openPage(id: string, opts: { fromHistory?: boolean } = {}): void {
   if (sameSection) {
     goToPage(pageIndex(), true);
   } else {
+    const left = section.map((p) => p.id);
+    if (id !== home?.id) growFrom(doorTo([id]));
     render();
+    if (id === home?.id) growFrom(doorTo(left));
     pagesEl.classList.remove("enter", "leave");
     void pagesEl.offsetWidth; // restarts the animation
     pagesEl.classList.add(id === home?.id ? "leave" : "enter");
@@ -249,9 +265,20 @@ function currentPageIndex(): number {
   return Math.round(pagesEl.scrollLeft / Math.max(1, pagesEl.clientWidth));
 }
 
-function goToPage(index: number, smooth: boolean): void {
-  pagesEl.scrollTo({ left: index * pagesEl.clientWidth, behavior: smooth ? "smooth" : "instant" });
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+let entering: Animation | undefined;
+
+/** Jumps to a page of this section. Sliding past the ones in between would only keep you waiting. */
+function goToPage(index: number, animate: boolean): void {
+  const dir = Math.sign(index - currentPageIndex());
+  pagesEl.scrollTo({ left: index * pagesEl.clientWidth, behavior: "instant" });
   markTab(index);
+  entering?.cancel();
+  if (!animate || !dir) return;
+  entering = pagesEl.children[index]?.animate([{ offset: 0, opacity: 0, transform: calm.matches ? "none" : `translateX(${dir * 24}px)` }], {
+    duration: 180,
+    easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+  });
 }
 
 function markTab(index: number): void {
@@ -297,10 +324,59 @@ function watchAir(ctx: WidgetContext): void {
 }
 
 let scrollTimer: number | undefined;
+let swiping = false;
+pagesEl.addEventListener("pointerdown", () => (swiping = true));
 pagesEl.addEventListener("scroll", () => {
+  // The page you are swiping to takes taps as soon as it is the one mostly in view.
+  if (swiping && currentPageIndex() !== pageIndex()) markTab(currentPageIndex());
   clearTimeout(scrollTimer);
-  scrollTimer = window.setTimeout(() => markTab(currentPageIndex()), 120);
+  scrollTimer = window.setTimeout(() => {
+    swiping = false;
+    markTab(currentPageIndex());
+  }, 120);
 });
+
+// The chat log fills its page and scrolls up and down, so the browser gives it no sideways swipes; these do.
+let flick: { id: number; x: number; y: number; t: number } | null = null;
+pagesEl.addEventListener("pointerdown", (e) => {
+  if (!flick && (e.target as Element).closest(".c-log")) flick = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
+});
+pagesEl.addEventListener("pointercancel", (e) => {
+  if (flick?.id === e.pointerId) flick = null;
+});
+pagesEl.addEventListener("pointerup", (e) => {
+  if (flick?.id !== e.pointerId) return;
+  const dx = e.clientX - flick.x;
+  const dy = e.clientY - flick.y;
+  const speed = Math.abs(dx) / Math.max(1, e.timeStamp - flick.t);
+  flick = null;
+  const sideways = Math.abs(dx) >= 24 && Math.abs(dx) > 1.5 * Math.abs(dy);
+  if (!sideways || (Math.abs(dx) < 90 && speed < 0.11)) return;
+  const next = section[pageIndex() - Math.sign(dx)];
+  if (next) openPage(next.id);
+});
+
+// ---------------------------------------------------------------- touch
+// A key answers the finger, not the browser's guess whether this is a tap or a scroll: that can come too late to see.
+
+let downKey: HTMLElement | undefined;
+let downAt = 0;
+document.addEventListener("pointerdown", (e) => {
+  downKey?.classList.remove("down");
+  downKey = (e.target as Element).closest<HTMLElement>("button:not(:disabled)") ?? undefined;
+  downAt = e.timeStamp;
+  downKey?.classList.add("down");
+});
+const liftKey = (e: PointerEvent) => {
+  const key = downKey;
+  downKey = undefined;
+  if (!key) return;
+  // The shortest tap still shows.
+  const wait = e.type === "pointerup" ? Math.max(0, 90 - (e.timeStamp - downAt)) : 0;
+  window.setTimeout(() => key !== downKey && key.classList.remove("down"), wait);
+};
+document.addEventListener("pointerup", liftKey);
+document.addEventListener("pointercancel", liftKey);
 
 // Entering full screen, rotating the phone or the address bar hiding all resize the panel.
 let lastPortrait = isPortrait();
@@ -319,7 +395,7 @@ tabsEl.addEventListener("keydown", (e) => {
   const count = section.length;
   if (!count || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
   const next = (pageIndex() + (e.key === "ArrowRight" ? 1 : count - 1)) % count;
-  goToPage(next, true);
+  goToPage(next, false);
   (tabsEl.children[next] as HTMLElement | undefined)?.focus();
 });
 // Entering full screen (first tap) cancels a smooth scroll that is under way, sometimes without
@@ -481,9 +557,17 @@ function onMessage(msg: ServerMessage): void {
     case "welcome":
       hideNotice();
       store.replace(msg.state);
-      layout = msg.layout;
-      host = msg.agent.demo ? `${msg.agent.hostname} (demo)` : msg.agent.hostname;
-      render();
+      {
+        // Back after a blip: the widgets are still there and have their new numbers. Building them again would flash.
+        const name = msg.agent.demo ? `${msg.agent.hostname} (demo)` : msg.agent.hostname;
+        const same = layout !== null && name === host && JSON.stringify(layout) === JSON.stringify(msg.layout);
+        host = name;
+        layout = msg.layout;
+        if (!same) {
+          render();
+          setupAmoledCare();
+        }
+      }
       document.title = `DeskDeck on ${msg.agent.hostname}`;
       if (msg.agent.demo) toast("Demo mode: everything here is pretend data", "info");
       checkBuild(msg.agent.build);
@@ -500,6 +584,7 @@ function onMessage(msg: ServerMessage): void {
       layout = msg.layout;
       if (isTyping()) (document.activeElement as HTMLElement).blur();
       render();
+      setupAmoledCare();
       toast("Layout updated", "info");
       break;
     case "state":
@@ -520,6 +605,7 @@ function boot(): void {
     return;
   }
   showNotice("Connecting to your PC…");
+  noticeEl.className = "soon"; // usually there before anyone could read it
   connection = new Connection({ token, onMessage, onStatus: setStatus });
   connection.start();
 }

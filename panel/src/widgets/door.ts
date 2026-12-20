@@ -42,8 +42,13 @@ const FACTS: Record<DoorFact, { topics: Topic[]; read: (s: Store) => Fact }> = {
   },
 };
 
+/** Empty margin left of each drawing, out of 24, so its edge can line up with the name under it. */
+const ICON_INSET: Record<string, number> = { broadcast: 3, monitor: 1, apps: 4 };
+
 export function doorWidget(def: Def<"door">, ctx: WidgetContext): HTMLElement {
   const root = tile(def, "door", "button");
+  root.dataset.page = def.page;
+  root.style.setProperty("--inset", String(ICON_INSET[def.icon ?? ""] ?? 0));
   const fact = el("span", "door-fact", def.note ?? "");
   root.append(
     ...[isIconName(def.icon) ? icon(def.icon) : null, el("span", "door-words", el("span", "door-name", def.label ?? def.page), fact)].filter((n) => n !== null),

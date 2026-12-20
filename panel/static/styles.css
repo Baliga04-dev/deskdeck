@@ -1,6 +1,9 @@
-/* DeskDeck panel. True black for AMOLED, one typeface, one light source: the glow behind everything takes its
-   colour from what is playing, and turns red while you are live (the tally light on a studio camera).
-   Each page has one accent (--page-accent, from deck.jsonc). Status colours are only for status. */
+/* DeskDeck panel. True black for AMOLED, one typeface, and colour used like the tally light on a studio camera:
+     red     viewers are getting this now
+     amber   something is held back from them, or needs you: a break, a muted mic, a hot GPU
+     white ring   chosen, but not on air
+   Everything else stays quiet. Things you press are graphite with a lit top edge (--tile-2, --edge); things you only
+   read are black glass with a thin rim (--tile). Doors and apps keep their own colours (--accent, from deck.jsonc). */
 
 @font-face {
   font-family: "Saira";
@@ -12,18 +15,21 @@
 
 :root {
   --bg: #000;
-  --tile: rgb(21 24 29 / 0.82);
-  --tile-2: #1a1e25;
-  --tile-3: #262b34;
-  --line: #20252d;
-  --line-2: #323945;
+  --tile: rgb(10 12 15 / 0.72);
+  --tile-2: #1c2027;
+  --tile-3: #2b313b;
+  --line: #1d222a;
+  --line-2: #414957;
   --text: #f1f3f6;
   --muted: #98a1b0;
-  --faint: #58606e;
+  --faint: #7d8696;
   --ok: #35d07f;
   --warn: #ffb224;
   --hot: #ff4d5e;
   --live: #ff3b41;
+  /* Behind white words, where --live is too light to read on. */
+  --live-fill: #dc2730;
+  --on-warn: #1c1200;
   --info: #5aa9e6;
   --mark: #f2c230;
   --twitch: #a970ff;
@@ -34,6 +40,8 @@
   --radius-ctl: 13px;
   --gap: 10px;
   --hold-ms: 650ms;
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: dark;
 }
 
@@ -73,11 +81,18 @@ button {
   background: none;
   border: 0;
   cursor: pointer;
+  /* The press shows at once; letting go settles. `down` is set from the finger in main.ts. */
+  transition: scale 160ms var(--ease-out), background-color 160ms ease, color 160ms ease;
+}
+
+button.down {
+  scale: 0.97;
+  transition-duration: 90ms, 0s, 0s;
 }
 
 button:disabled {
   cursor: default;
-  opacity: 0.38;
+  opacity: 0.5;
 }
 
 :focus-visible {
@@ -112,11 +127,12 @@ svg {
   inset: 0;
   background: radial-gradient(60% 90% at 78% 8%, color-mix(in srgb, var(--glow) 34%, transparent), transparent 75%);
   opacity: 0;
-  transition: opacity 0.8s ease;
+  transition: opacity 200ms ease;
 }
 
 body.at-home #glow {
   opacity: 1;
+  transition: opacity 800ms ease;
 }
 
 #tally {
@@ -127,14 +143,22 @@ body.at-home #glow {
   opacity: 0;
   transition: opacity 0.4s ease;
   --lamp: var(--live);
-  border: 2px solid var(--lamp);
+  border: 3px solid var(--lamp);
   border-radius: 22px;
-  box-shadow: inset 0 0 34px color-mix(in srgb, var(--lamp) 42%, transparent);
 }
 
 body[data-air="live"] #tally,
 body[data-air="away"] #tally {
-  opacity: 0.9;
+  opacity: 1;
+}
+
+/* Out of reach, it only says what was true last. */
+body.offline[data-air] #tally {
+  opacity: 0.35;
+}
+
+body.offline[data-air=""] #tally {
+  opacity: 0;
 }
 
 body[data-air="away"] #tally {
@@ -169,17 +193,17 @@ body.typing #pages {
 
 /* Through a door: the page comes forward. Back home: it settles back. */
 #pages.enter {
-  animation: enter 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+  animation: enter 200ms var(--ease-out);
 }
 
 #pages.leave {
-  animation: leave 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+  animation: leave 180ms var(--ease-out);
 }
 
 @keyframes enter {
   from {
     opacity: 0;
-    transform: scale(0.965);
+    transform: scale(0.96);
   }
 }
 
@@ -200,7 +224,7 @@ body.typing #pages {
   padding: 14px 14px 4px;
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
-  transition: opacity 0.4s;
+  transition: opacity 200ms ease;
 }
 
 .page.home {
@@ -209,7 +233,32 @@ body.typing #pages {
 }
 
 body.offline .page {
-  opacity: 0.45;
+  opacity: 0.62;
+  transition: opacity 300ms ease 700ms;
+}
+
+/* The page is dimmed already; dimming its keys again would make them unreadable. */
+body.offline button:disabled {
+  opacity: 1;
+}
+
+/* A dropped connection is usually back within a second, so the words wait that long too. */
+body.offline .clock-pc > span::after {
+  content: " can't be reached, trying again";
+  color: var(--warn);
+  animation: appear 200ms ease 700ms both;
+}
+
+@media (min-width: 621px) {
+  body.offline #status::before {
+    content: "Can't reach PC";
+    font-weight: 600;
+    color: var(--warn);
+    animation: appear 200ms ease 700ms both;
+  }
+  body.offline #bar-time {
+    display: none;
+  }
 }
 
 /* ---------- bottom bar: home, the section's tabs, time ---------- */
@@ -221,6 +270,13 @@ body.offline .page {
   align-items: center;
   gap: 8px;
   padding: 0 18px 4px;
+  transition: opacity 200ms var(--ease-out);
+}
+
+@starting-style {
+  #bar {
+    opacity: 0;
+  }
 }
 
 body.at-home #bar {
@@ -238,9 +294,11 @@ body.at-home #bar {
   font-size: 15px;
   font-weight: 600;
   background: var(--tile-2);
+  position: relative;
+  box-shadow: var(--edge);
 }
 
-#home:active {
+#home.down {
   background: var(--tile-3);
 }
 
@@ -264,7 +322,24 @@ body.at-home #bar {
   font-size: 15px;
   font-weight: 600;
   color: var(--muted);
-  transition: background 0.2s, color 0.2s;
+  position: relative;
+  white-space: nowrap;
+}
+
+/* The bar is slim, so a finger gets the empty space around each name too. */
+.tab::after,
+#home::after {
+  content: "";
+  position: absolute;
+  inset: -6px -1px;
+}
+
+#home::after {
+  inset: -6px -5px;
+}
+
+.tab.down {
+  color: var(--text);
 }
 
 .tab svg {
@@ -274,7 +349,7 @@ body.at-home #bar {
 
 .tab.active {
   color: var(--text);
-  background: color-mix(in srgb, var(--page-accent) 20%, transparent);
+  background: var(--tile-3);
 }
 
 .tab.active svg {
@@ -304,11 +379,11 @@ body.at-home #bar {
   border-radius: 999px;
   font-weight: 600;
   color: #fff;
-  background: var(--live);
+  background: var(--live-fill);
 }
 
 body[data-air="away"] #air {
-  color: #1c1200;
+  color: var(--on-warn);
   background: var(--warn);
 }
 
@@ -327,7 +402,6 @@ body[data-conn="online"] .conn-dot {
 
 body[data-conn="connecting"] .conn-dot {
   background: var(--warn);
-  animation: pulse 1.2s ease-in-out infinite;
 }
 
 body[data-conn="offline"] .conn-dot,
@@ -355,6 +429,10 @@ body[data-conn="unpaired"] .conn-dot {
     font-size: 14px;
   }
   .tab svg {
+    display: none;
+  }
+  /* Four names or more need the whole width. The red edge still says you are live. */
+  #tabs:has(.tab:nth-child(4)) ~ #status #air {
     display: none;
   }
 }
@@ -391,6 +469,10 @@ body[data-conn="unpaired"] .conn-dot {
   border-radius: 6px;
 }
 
+#notice.soon > * {
+  animation: appear 200ms ease 400ms both;
+}
+
 #toast {
   position: absolute;
   left: 50%;
@@ -405,11 +487,27 @@ body[data-conn="unpaired"] .conn-dot {
   font-size: 15px;
   line-height: 1.4;
   z-index: 30;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px var(--line-2), 0 8px 24px rgb(0 0 0 / 0.6);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), display 200ms allow-discrete;
 }
 
 #toast.info {
   background: var(--tile-3);
   color: var(--text);
+}
+
+#toast[hidden] {
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition-duration: 150ms;
+}
+
+@starting-style {
+  #toast:not([hidden]) {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
 }
 
 #dim {
@@ -435,6 +533,7 @@ body[data-conn="unpaired"] .conn-dot {
   border-radius: var(--radius);
   overflow: hidden;
   --accent: var(--page-accent);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 /* Sits straight on the black: groups of keys, the clock. */
@@ -443,6 +542,7 @@ body[data-conn="unpaired"] .conn-dot {
   background: none;
   border-radius: 0;
   overflow: visible;
+  box-shadow: none;
 }
 
 .label {
@@ -504,19 +604,19 @@ body[data-conn="unpaired"] .conn-dot {
   justify-content: space-between;
   gap: 6px;
   text-align: left;
-  background: color-mix(in srgb, var(--accent) 11%, rgb(17 20 25 / 0.82));
-  transition: transform 0.1s ease, background 0.2s;
+  background: color-mix(in srgb, var(--accent) 4%, var(--tile-2));
+  box-shadow: var(--edge);
 }
 
-.door:active {
-  transform: scale(0.97);
-  background: color-mix(in srgb, var(--accent) 24%, #11141a);
+.door.down {
+  background: color-mix(in srgb, var(--accent) 18%, var(--tile-3));
 }
 
 .door svg {
   width: clamp(26px, 30cqh, 44px);
   height: auto;
   color: var(--accent);
+  margin-left: calc(clamp(26px, 30cqh, 44px) * var(--inset, 0) / -24);
 }
 
 .door-words {
@@ -532,7 +632,7 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .door-fact {
-  font-size: clamp(13px, 12cqh,17px);
+  font-size: clamp(13px, min(14.5cqh, 9cqw), 18px);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -540,7 +640,8 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .door[data-tone="live"] {
-  background: var(--live);
+  background: var(--live-fill);
+  color: #fff;
 }
 
 .door[data-tone="live"] svg,
@@ -647,17 +748,16 @@ body[data-conn="unpaired"] .conn-dot {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  transition: transform 0.08s ease, background 0.15s;
 }
 
 .icon-btn svg {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
 }
 
-.icon-btn:active {
-  transform: scale(0.92);
+.icon-btn.down {
   background: var(--tile-3);
+  scale: 0.94;
 }
 
 .controls .play {
@@ -689,7 +789,7 @@ body[data-conn="unpaired"] .conn-dot {
 .fader-value {
   flex: none;
   width: 2em;
-  font-size: 15px;
+  font-size: 18px;
   text-align: right;
   color: var(--muted);
 }
@@ -706,29 +806,29 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .fader::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 3px;
-  background: linear-gradient(to right, var(--text) var(--fill, 0%), rgb(255 255 255 / 0.18) var(--fill, 0%));
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--text) var(--fill, 0%), rgb(255 255 255 / 0.28) var(--fill, 0%));
 }
 
 .fader::-moz-range-track {
-  height: 6px;
-  border-radius: 3px;
-  background: linear-gradient(to right, var(--text) var(--fill, 0%), rgb(255 255 255 / 0.18) var(--fill, 0%));
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--text) var(--fill, 0%), rgb(255 255 255 / 0.28) var(--fill, 0%));
 }
 
 .fader::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 22px;
-  height: 22px;
-  margin-top: -8px;
+  width: 28px;
+  height: 28px;
+  margin-top: -10px;
   border-radius: 50%;
   background: var(--text);
 }
 
 .fader::-moz-range-thumb {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 50%;
   background: var(--text);
@@ -739,7 +839,7 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .vol.muted .vol-mute {
-  color: var(--hot);
+  color: var(--warn);
 }
 
 /* Narrow: the volume goes on its own line. */
@@ -761,6 +861,7 @@ body[data-conn="unpaired"] .conn-dot {
 
 .volume .vol {
   flex: none;
+  margin-left: -9px;
 }
 
 .volume .key-mic {
@@ -770,29 +871,12 @@ body[data-conn="unpaired"] .conn-dot {
 /* ---------- PC numbers ---------- */
 
 .meter {
-  --tint: var(--info);
-}
-.meter.cpu {
-  --tint: #35c9b4;
-}
-.meter.gpu {
-  --tint: #93cc3a;
-}
-.meter.ram {
-  --tint: #6aa8ff;
-}
-.meter.network {
-  --tint: #f0a43c;
-}
-.meter.battery {
-  --tint: var(--ok);
-}
-.meter.disk {
-  --tint: #a9b4c6;
+  --tint: var(--page-accent);
+  --spark: clamp(24px, 19cqh, 110px);
 }
 
 .meter .label {
-  color: var(--tint);
+  font-size: clamp(13px, 12cqmin, 18px);
 }
 
 .meter > :not(.spark) {
@@ -802,16 +886,16 @@ body[data-conn="unpaired"] .conn-dot {
 
 .value {
   margin-top: 4px;
-  font-size: clamp(30px, 36cqmin,64px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: clamp(30px, 40cqmin, 72px);
+  font-weight: 300;
+  letter-spacing: -0.03em;
   line-height: 1;
   white-space: nowrap;
 }
 
 .unit {
   margin-left: 4px;
-  font-size: 0.42em;
+  font-size: 0.38em;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--muted);
@@ -819,11 +903,18 @@ body[data-conn="unpaired"] .conn-dot {
 
 .sub {
   margin-top: 5px;
-  font-size: clamp(13px, 10.5cqmin,17px);
+  font-size: clamp(13px, 12cqmin, 17px);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.meter .sub {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .bar {
@@ -846,32 +937,61 @@ body[data-conn="unpaired"] .conn-dot {
 
 .meter[data-level="warn"] {
   --tint: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, #0d0f12);
 }
 .meter[data-level="hot"] {
   --tint: var(--hot);
+  background: color-mix(in srgb, var(--hot) 14%, #0d0f12);
+}
+
+.meter:is([data-level="warn"], [data-level="hot"]) .value,
+.meter:is([data-level="warn"], [data-level="hot"]) .unit {
+  color: var(--tint);
 }
 
 .spark {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: 38%;
+  left: 14px;
+  bottom: 14px;
+  width: calc(100% - 28px);
+  height: var(--spark);
   pointer-events: none;
+  overflow: visible;
+  background: linear-gradient(var(--line) 0 0) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line) 0 0) 0 100% / 100% 1px no-repeat;
+}
+
+/* "485 KB/s" is the longest number here. */
+.meter.network .value {
+  font-size: clamp(30px, min(40cqmin, 25cqw), 72px);
+}
+
+/* The top line means 100%, which a network doesn't have. */
+.meter.network .spark {
+  background: linear-gradient(var(--line) 0 0) 0 100% / 100% 1px no-repeat;
+}
+
+.meter > .spark-dot {
+  position: absolute;
+  right: 10px;
+  bottom: calc(14px + var(--spark) * var(--y, 0) / 100);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tint);
+  transform: translateY(50%);
 }
 
 .spark polyline {
   fill: none;
-  stroke: var(--tint);
+  stroke: var(--page-accent);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
 
 .spark polygon {
-  fill: var(--tint);
-  opacity: 0.12;
+  fill: var(--page-accent);
+  opacity: 0.14;
 }
 
 .empty .value {
@@ -894,27 +1014,25 @@ body[data-conn="unpaired"] .conn-dot {
   padding: 6px;
   border-radius: var(--radius);
   text-align: center;
-  transition: transform 0.08s ease, background 0.2s, color 0.2s;
 }
 
 .btn {
-  background: color-mix(in srgb, var(--accent) 13%, rgb(17 20 25 / 0.9));
+  background: color-mix(in srgb, var(--accent) 3%, var(--tile-2));
+  box-shadow: var(--edge);
 }
 
-.btn:active,
-.key:active,
-.auto:active,
-.copy:active,
-.kit-title:active {
-  transform: scale(0.97);
+.auto.down,
+.copy.down,
+.kit-title.down {
+  background: var(--tile-3);
 }
 
-.btn:active {
-  background: color-mix(in srgb, var(--accent) 30%, #11141a);
+.btn.down {
+  background: color-mix(in srgb, var(--accent) 18%, var(--tile-3));
 }
 
 .btn.active {
-  background: color-mix(in srgb, var(--accent) 36%, #11141a);
+  background: color-mix(in srgb, var(--accent) 26%, var(--tile-3));
 }
 
 .chip {
@@ -957,24 +1075,26 @@ body[data-conn="unpaired"] .conn-dot {
 
 .key {
   background: var(--tile-2);
-  font-size: clamp(14px, 2.2vmin + 6px,18px);
+  font-size: clamp(15px, 3.4vmin + 4px, 20px);
   font-weight: 600;
   line-height: 1.15;
+  box-shadow: var(--edge);
 }
 
 .key svg {
-  width: clamp(24px, 7vmin, 34px);
+  width: clamp(26px, 14cqh, 40px);
   height: auto;
   color: var(--muted);
 }
 
-.key:active {
+.key.down {
   background: var(--tile-3);
 }
 
 .key.on {
-  color: #000;
-  background: var(--text);
+  color: var(--text);
+  background: var(--tile-3);
+  box-shadow: inset 0 0 0 2px var(--text);
 }
 
 .key.on svg {
@@ -983,17 +1103,24 @@ body[data-conn="unpaired"] .conn-dot {
 
 .key.on-air {
   color: #fff;
-  background: var(--live);
+  background: var(--live-fill);
+  box-shadow: none;
 }
 
 .key-brb:not(.on) svg {
   color: var(--warn);
 }
 
-.key-brb.on,
+/* A break is amber, on air or not. */
+.key-brb.on {
+  color: var(--warn);
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+
 .key-brb.on-air {
-  color: #1c1200;
+  color: var(--on-warn);
   background: var(--warn);
+  box-shadow: none;
 }
 
 .key-mic svg {
@@ -1001,16 +1128,28 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .key-mic.muted {
-  color: #fff;
-  background: #7d1f29;
+  color: var(--on-warn);
+  background: var(--warn);
+  box-shadow: none;
 }
 
 .key-mic.muted svg {
   color: inherit;
 }
 
+/* Already lit: pressing darkens them. */
+.key.on.down,
+.key-mic.muted.down,
+.pill-btn.down,
+.power-cancel.down,
+.controls .play.down,
+.c-more.down {
+  filter: brightness(0.8);
+}
+
+/* Only when the PC takes its time; a quick answer shouldn't blink. */
 .busy {
-  opacity: 0.6;
+  animation: busy 150ms ease 300ms forwards;
 }
 
 .hold-btn {
@@ -1021,15 +1160,24 @@ body[data-conn="unpaired"] .conn-dot {
 .hold-fill {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
   transform: scaleX(0);
   transform-origin: left;
   pointer-events: none;
+  opacity: 0;
+  transition: transform 200ms var(--ease-out), opacity 0s linear 200ms;
 }
 
 .holding .hold-fill {
   transform: scaleX(1);
-  transition: transform var(--hold-ms) linear;
+  transition: transform var(--hold-ms) linear, opacity 0s;
+  opacity: 1;
+}
+
+.held .hold-fill {
+  opacity: 0;
+  transform: scaleX(1);
+  transition: opacity 320ms ease;
 }
 
 .hold-hint {
@@ -1051,7 +1199,7 @@ body[data-conn="unpaired"] .conn-dot {
   color: var(--muted);
 }
 
-.text-btn:active {
+.text-btn.down {
   color: var(--text);
   background: var(--tile-2);
 }
@@ -1071,6 +1219,7 @@ body[data-conn="unpaired"] .conn-dot {
   border-radius: 999px;
   font-weight: 600;
   background: var(--tile-3);
+  box-shadow: var(--edge);
 }
 
 .pill-btn.go {
@@ -1089,7 +1238,8 @@ body[data-conn="unpaired"] .conn-dot {
   gap: 4px;
   padding: 4px;
   border-radius: 16px;
-  background: var(--tile-2);
+  background: #0f1216;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .seg {
@@ -1098,35 +1248,80 @@ body[data-conn="unpaired"] .conn-dot {
   min-height: 40px;
   padding: 4px 8px;
   border-radius: 12px;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   line-height: 1.15;
   color: var(--muted);
-  transition: background 0.15s, color 0.15s;
+}
+
+.seg.down {
+  color: var(--text);
+  background: var(--tile-3);
 }
 
 .seg.on {
-  color: #000;
-  background: var(--text);
+  color: var(--text);
+  background: var(--line-2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
 }
 
 /* ---------- stream: what viewers see ---------- */
 
 .preview {
   padding: 0;
-  background: #05070a;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  justify-content: center;
 }
 
 .pv-img {
   width: 100%;
-  height: 100%;
+  height: auto;
   object-fit: contain;
+  flex: none;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  transition: opacity 150ms ease;
+}
+
+@starting-style {
+  .pv-img {
+    opacity: 0;
+  }
+}
+
+.stage .pv-img {
+  height: 100%;
+  border-radius: 0;
+}
+
+/* The frame around the picture is its own tally light. */
+.preview::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  aspect-ratio: 16 / 9;
+  transform: translateY(-50%);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  pointer-events: none;
+}
+
+body[data-air="live"] .preview::after {
+  box-shadow: inset 0 0 0 3px var(--live);
+}
+
+body[data-air="away"] .preview::after {
+  box-shadow: inset 0 0 0 3px var(--warn);
 }
 
 .pv-caption {
   position: absolute;
-  left: 10px;
-  bottom: 10px;
+  left: 14px;
+  bottom: calc(50cqh - 28.125cqw + 14px);
   padding: 4px 11px;
   border-radius: 999px;
   font-size: 14px;
@@ -1136,7 +1331,7 @@ body[data-conn="unpaired"] .conn-dot {
 
 .pv-card {
   position: absolute;
-  inset: 0;
+  inset: calc(50cqh - 28.125cqw) 0;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -1146,6 +1341,22 @@ body[data-conn="unpaired"] .conn-dot {
   font-size: 16px;
   line-height: 1.45;
   background: rgb(5 7 10 / 0.86);
+  border-radius: 12px;
+  z-index: 1;
+  transition: opacity 150ms ease;
+}
+
+@starting-style {
+  .pv-card {
+    opacity: 0;
+  }
+}
+
+/* Upright, the picture is too low for the words. */
+@container (max-aspect-ratio: 1/1) {
+  .pv-card {
+    inset: 0;
+  }
 }
 
 .pv-words {
@@ -1166,7 +1377,7 @@ body[data-conn="unpaired"] .conn-dot {
   border-radius: var(--radius);
   text-align: left;
   background: var(--tile-2);
-  transition: transform 0.08s ease, background 0.2s;
+  box-shadow: var(--edge);
 }
 
 .auto svg {
@@ -1196,11 +1407,15 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .auto.on {
-  background: color-mix(in srgb, var(--ok) 17%, #11141a);
+  background: var(--tile-2);
 }
 
 .auto.on svg {
   color: var(--ok);
+}
+
+.auto.on:disabled svg {
+  color: var(--muted);
 }
 
 .key-grid {
@@ -1241,12 +1456,35 @@ body[data-conn="unpaired"] .conn-dot {
   aspect-ratio: 16 / 9;
   border-radius: 14px;
   overflow: hidden;
-  background: #12161c;
+  background: #0d1014;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .hud i {
   position: absolute;
-  background: rgb(255 255 255 / 0.09);
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  color: #8a94a3;
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1;
+}
+
+.hud-radar::before {
+  content: "Radar";
+}
+
+.hud-feed::before {
+  content: "Kill feed";
+}
+
+.hud-health::before {
+  content: "Health";
+}
+
+.hud-ammo::before {
+  content: "Ammo";
 }
 
 .hud-radar {
@@ -1285,11 +1523,22 @@ body[data-conn="unpaired"] .conn-dot {
   position: absolute;
   display: grid;
   place-items: center;
-  border: 2px dashed rgb(255 255 255 / 0.42);
-  border-radius: 8px;
-  color: rgb(255 255 255 / 0.6);
-  background: rgb(0 0 0 / 0.28);
-  transition: width 0.2s ease, height 0.2s ease, left 0.2s ease, top 0.2s ease, background 0.2s;
+  border-radius: 0;
+  color: transparent;
+  /* Four corners, like a camera's viewfinder: the camera fits here. */
+  background:
+    linear-gradient(var(--corner) 0 0) 0 0 / 14px 2px,
+    linear-gradient(var(--corner) 0 0) 0 0 / 2px 14px,
+    linear-gradient(var(--corner) 0 0) 0 100% / 14px 2px,
+    linear-gradient(var(--corner) 0 0) 0 100% / 2px 14px,
+    linear-gradient(var(--corner) 0 0) 100% 0 / 14px 2px,
+    linear-gradient(var(--corner) 0 0) 100% 0 / 2px 14px,
+    linear-gradient(var(--corner) 0 0) 100% 100% / 14px 2px,
+    linear-gradient(var(--corner) 0 0) 100% 100% / 2px 14px,
+    rgb(0 0 0 / 0.3);
+  transition: scale 160ms var(--ease-out), width 0.2s ease, height 0.2s ease, left 0.2s ease, top 0.2s ease;
+  --corner: rgb(255 255 255 / 0.5);
+  background-repeat: no-repeat;
 }
 
 .spot svg {
@@ -1298,10 +1547,19 @@ body[data-conn="unpaired"] .conn-dot {
   height: auto;
 }
 
+.spot.down {
+  background-color: rgb(255 255 255 / 0.2);
+}
+
 .spot.on {
-  border: 2px solid var(--text);
-  color: #000;
-  background: rgb(241 243 246 / 0.92);
+  color: var(--text);
+  background: var(--tile-3);
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+body[data-air="live"] .spot.on {
+  box-shadow: 0 0 0 3px var(--live);
 }
 
 /* Over the live picture the camera itself is there to see. */
@@ -1379,7 +1637,7 @@ body[data-conn="unpaired"] .conn-dot {
   gap: 4px;
   overflow-y: auto;
   scrollbar-width: none;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
 }
 
 .kit-title {
@@ -1388,15 +1646,15 @@ body[data-conn="unpaired"] .conn-dot {
   padding: 6px 14px;
   border-radius: 14px;
   text-align: left;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1.25;
   color: var(--muted);
-  transition: transform 0.08s ease, background 0.15s, color 0.15s;
 }
 
 .kit-title.on {
   color: var(--text);
-  background: color-mix(in srgb, var(--page-accent) 22%, #11141a);
+  background: var(--tile-3);
+  box-shadow: var(--edge);
 }
 
 .kit-problem {
@@ -1423,7 +1681,7 @@ body[data-conn="unpaired"] .conn-dot {
   border-radius: 16px;
   text-align: left;
   background: var(--tile-2);
-  transition: transform 0.08s ease, background 0.2s;
+  box-shadow: var(--edge);
 }
 
 .copy svg {
@@ -1447,12 +1705,12 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .copy .lbl {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
 }
 
 .copy-hint {
-  font-size: 14px;
+  font-size: 16px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1502,37 +1760,41 @@ body[data-conn="unpaired"] .conn-dot {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: clamp(3px, 2.4cqh, 10px);
   border-radius: var(--radius-ctl);
   background: var(--tile-2);
   color: var(--text);
-  transition: transform 0.08s ease, background 0.2s;
   --accent: var(--info);
+  box-shadow: var(--edge);
 }
 
-.power-btn:active {
-  transform: scale(0.96);
+/* Keys without a "Hold" line keep its room, so every icon and name sits at the same height. */
+.power-btn:not(.hold-btn)::after {
+  content: "\00a0";
+  font-size: clamp(12px, 7cqh, 16px);
+}
+
+.power-btn.down {
   background: var(--tile-3);
 }
 
 .power-btn svg {
   position: relative;
-  width: clamp(18px, 20cqh, 28px);
+  width: clamp(18px, 20cqh, 40px);
   height: auto;
   fill: currentColor;
 }
 
 .power-btn.danger {
   color: var(--hot);
-  background: color-mix(in srgb, var(--hot) 9%, var(--tile-2));
-  border-color: color-mix(in srgb, var(--hot) 30%, transparent);
+  background: var(--tile-2);
   --accent: var(--hot);
 }
 
 .power-label {
   position: relative;
   max-width: 100%;
-  font-size: clamp(12px, 9cqh,14px);
+  font-size: clamp(12px, 9cqh, 18px);
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -1542,11 +1804,12 @@ body[data-conn="unpaired"] .conn-dot {
 
 .power-btn .hold-hint {
   position: relative;
-  font-size: clamp(12px, 7cqh,14px);
+  font-size: clamp(12px, 7cqh, 16px);
 }
 
 @container (max-height: 96px) {
-  .power-btn .hold-hint {
+  .power-btn .hold-hint,
+  .power-btn:not(.hold-btn)::after {
     display: none;
   }
 }
@@ -1558,8 +1821,7 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .power.counting {
-  background: color-mix(in srgb, var(--hot) 10%, var(--tile));
-  border-color: color-mix(in srgb, var(--hot) 55%, transparent);
+  background: color-mix(in srgb, var(--hot) 8%, #0a0c0f);
 }
 
 .power-pending {
@@ -1569,6 +1831,13 @@ body[data-conn="unpaired"] .conn-dot {
   display: flex;
   align-items: stretch;
   gap: 10px;
+  transition: opacity 150ms ease;
+}
+
+@starting-style {
+  .power-pending {
+    opacity: 0;
+  }
 }
 
 .power-count {
@@ -1580,16 +1849,16 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .power-doing {
-  font-size: clamp(12px, 11cqh,15px);
+  font-size: clamp(12px, 11cqh, 20px);
   font-weight: 600;
   color: var(--muted);
 }
 
 .power-seconds {
-  font-size: clamp(24px, 42cqh,56px);
-  font-weight: 600;
+  font-size: clamp(24px, 70cqh, 190px);
+  font-weight: 200;
   letter-spacing: -0.04em;
-  line-height: 1;
+  line-height: 0.9;
   color: var(--hot);
 }
 
@@ -1602,12 +1871,12 @@ body[data-conn="unpaired"] .conn-dot {
   border-radius: var(--radius-ctl);
   background: var(--text);
   color: #000;
-  font-size: clamp(14px, 13cqh,18px);
+  font-size: clamp(14px, 13cqh, 28px);
   font-weight: 600;
 }
 
 .power-cancel svg {
-  width: 20px;
+  width: clamp(20px, 12cqh, 30px);
   fill: currentColor;
 }
 
@@ -1656,14 +1925,16 @@ body[data-conn="unpaired"] .conn-dot {
 
 .pill.live {
   color: #fff;
-  background: var(--live);
-  border-color: transparent;
-  animation: glow 2s ease-in-out infinite;
+  background: var(--live-fill);
+}
+
+body[data-air="away"] .pill.live {
+  color: var(--on-warn);
+  background: var(--warn);
 }
 
 .pill.rec {
   color: var(--hot);
-  border-color: color-mix(in srgb, var(--hot) 45%, transparent);
 }
 
 .pill.paused {
@@ -1723,7 +1994,6 @@ body[data-conn="unpaired"] .conn-dot {
   background: var(--tile-2);
   font-size: clamp(12px, 7cqmin,15px);
   font-weight: 600;
-  transition: transform 0.08s ease;
   --accent: var(--live);
 }
 
@@ -1734,13 +2004,8 @@ body[data-conn="unpaired"] .conn-dot {
   fill: currentColor;
 }
 
-.big-btn:active {
-  transform: scale(0.97);
-}
-
 .big-btn.go {
   background: color-mix(in srgb, var(--live) 16%, var(--tile));
-  border-color: color-mix(in srgb, var(--live) 55%, transparent);
 }
 
 .big-btn.rec svg {
@@ -1749,7 +2014,6 @@ body[data-conn="unpaired"] .conn-dot {
 
 .big-btn.rec-on {
   color: var(--hot);
-  border-color: color-mix(in srgb, var(--hot) 45%, transparent);
 }
 
 .big-btn.open {
@@ -1757,7 +2021,6 @@ body[data-conn="unpaired"] .conn-dot {
   width: 100%;
   color: var(--text);
   background: color-mix(in srgb, var(--info) 16%, var(--tile));
-  border-color: color-mix(in srgb, var(--info) 50%, transparent);
 }
 
 .big-btn .lbl {
@@ -1785,21 +2048,14 @@ body[data-conn="unpaired"] .conn-dot {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: transform 0.08s ease, background 0.2s, border-color 0.2s;
-}
-
-.scene:active {
-  transform: scale(0.97);
 }
 
 .scene.current {
   background: color-mix(in srgb, var(--info) 22%, var(--tile));
-  border-color: var(--info);
 }
 
 .obs-scenes.on-air .scene.current {
   background: color-mix(in srgb, var(--live) 22%, var(--tile));
-  border-color: var(--live);
 }
 
 .placeholder {
@@ -1819,11 +2075,6 @@ body[data-conn="unpaired"] .conn-dot {
   gap: clamp(2px, 4cqh, 6px);
   text-align: center;
   color: var(--ok);
-  transition: transform 0.08s ease, background 0.2s, border-color 0.2s, color 0.2s;
-}
-
-.mute:active {
-  transform: scale(0.96);
 }
 
 .mute svg {
@@ -1846,7 +2097,6 @@ body[data-conn="unpaired"] .conn-dot {
 .mute.is-muted {
   color: var(--hot);
   background: color-mix(in srgb, var(--hot) 14%, var(--tile));
-  border-color: color-mix(in srgb, var(--hot) 55%, transparent);
 }
 
 .mute.missing {
@@ -1860,12 +2110,13 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .obs-live[data-health="warn"] {
-  border-color: color-mix(in srgb, var(--warn) 65%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, #0d0f12);
+  box-shadow: inset 0 0 0 2px var(--warn);
 }
 
 .obs-live[data-health="bad"] {
-  border-color: var(--hot);
-  background: color-mix(in srgb, var(--hot) 10%, var(--tile));
+  background: color-mix(in srgb, var(--hot) 16%, #0d0f12);
+  box-shadow: inset 0 0 0 2px var(--hot);
 }
 
 .live-row {
@@ -1887,20 +2138,21 @@ body[data-conn="unpaired"] .conn-dot {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   border-radius: var(--radius-ctl);
   background: var(--tile-2);
-  font-size: clamp(12px, 12cqh,15px);
+  box-shadow: var(--edge);
+  font-size: clamp(15px, 12cqh, 17px);
   font-weight: 600;
-  transition: transform 0.08s ease, background 0.2s, border-color 0.2s, color 0.2s;
+  line-height: 1.1;
 }
 
-.live-go:active,
-.live-mic:active,
-.live-rec:active,
-.live-open:active {
-  transform: scale(0.97);
+.live-go.down,
+.live-mic.down,
+.live-rec.down,
+.live-open.down {
+  background: var(--tile-3);
 }
 
 .live-go svg,
@@ -1908,9 +2160,18 @@ body[data-conn="unpaired"] .conn-dot {
 .live-rec svg,
 .live-open svg {
   position: relative;
-  width: clamp(18px, 26cqh, 32px);
+  width: clamp(22px, 26cqh, 32px);
   height: auto;
   fill: currentColor;
+}
+
+.live-go .hold-hint {
+  font-size: 13px;
+}
+
+.obs-live .pill {
+  padding: 3px 9px;
+  font-size: 13px;
 }
 
 .live-go .lbl,
@@ -1921,19 +2182,14 @@ body[data-conn="unpaired"] .conn-dot {
 .live-go {
   width: clamp(70px, 24cqw, 120px);
   --accent: var(--live);
-  background: color-mix(in srgb, var(--live) 16%, var(--tile));
-  border-color: color-mix(in srgb, var(--live) 60%, transparent);
 }
 
-.live-go.is-live {
-  color: #fff;
-  background: var(--live);
-  border-color: transparent;
-  --accent: #000;
+.live-go svg {
+  color: var(--live);
 }
 
-.live-go.is-live .hold-hint {
-  color: rgb(255 255 255 / 0.8);
+.live-go.is-live svg {
+  color: var(--muted);
 }
 
 .live-status {
@@ -1942,7 +2198,7 @@ body[data-conn="unpaired"] .conn-dot {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
+  gap: 3px;
 }
 
 /* The timer drops under the LIVE pill when the strip is narrow, instead of being cut off. */
@@ -1955,21 +2211,41 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .live-tc {
-  font-size: clamp(16px, 21cqh,28px);
+  font-size: clamp(20px, 21cqh, 28px);
   font-weight: 600;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  line-height: 1.1;
+}
+
+/* No room beside the longer word; the bar at the bottom keeps counting. */
+.pill.reconnecting ~ .live-tc {
+  display: none;
 }
 
 .live-health {
-  font-size: clamp(12px, 11cqh,14px);
+  font-size: clamp(15px, 11cqh, 16px);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.15;
   color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  flex: none;
+  font-stretch: 75%;
+  white-space: pre-line;
+  padding-bottom: 2px;
+}
+
+/* The reason needs every line, and it starts by saying you're not live. */
+.live-top:has(~ .is-error) {
+  display: none;
+}
+
+.live-health.is-error {
+  font-stretch: 65%;
+  -webkit-line-clamp: 3;
 }
 
 .obs-live[data-health="good"] .live-health {
@@ -1981,22 +2257,25 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .obs-live[data-health="bad"] .live-health {
-  color: var(--hot);
-}
-
-.live-health.is-error {
-  -webkit-line-clamp: 3;
+  color: #ff8c97;
 }
 
 .live-mic {
   width: clamp(64px, 20cqw, 104px);
+}
+
+.live-mic svg {
   color: var(--ok);
 }
 
 .live-mic.is-muted {
-  color: #fff;
-  background: var(--hot);
-  border-color: transparent;
+  color: var(--on-warn);
+  background: var(--warn);
+  box-shadow: none;
+}
+
+.live-mic.is-muted svg {
+  color: inherit;
 }
 
 .live-rec {
@@ -2004,12 +2283,15 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .live-rec svg {
-  color: var(--hot);
+  color: var(--muted);
 }
 
 .live-rec.is-rec {
+  font-stretch: 80%;
+}
+
+.live-rec.is-rec svg {
   color: var(--hot);
-  border-color: color-mix(in srgb, var(--hot) 55%, transparent);
 }
 
 .live-open {
@@ -2018,7 +2300,6 @@ body[data-conn="unpaired"] .conn-dot {
   gap: 8px;
   color: var(--text);
   background: color-mix(in srgb, var(--info) 16%, var(--tile));
-  border-color: color-mix(in srgb, var(--info) 50%, transparent);
 }
 
 /* Portrait turns the strip into a tall column. */
@@ -2036,8 +2317,21 @@ body[data-conn="unpaired"] .conn-dot {
   .live-status {
     flex: 1.4 1 0;
   }
-  .live-tc {
-    font-size: clamp(16px, 15cqw,28px);
+  .live-tc,
+  .pill.reconnecting ~ .live-tc {
+    display: block;
+    font-size: clamp(16px, 22cqw, 28px);
+  }
+  .live-health,
+  .live-health.is-error {
+    -webkit-line-clamp: 8;
+  }
+  .obs-live .pill.reconnecting {
+    padding: 3px 6px;
+    font-stretch: 62%;
+  }
+  .obs-live .pill.reconnecting::before {
+    display: none;
   }
 }
 
@@ -2065,11 +2359,6 @@ body[data-conn="unpaired"] .conn-dot {
   padding: 4px;
   border-radius: var(--radius-ctl);
   background: var(--tile-2);
-  transition: transform 0.08s ease, background 0.2s, border-color 0.2s;
-}
-
-.moment:active {
-  transform: scale(0.96);
 }
 
 .moment svg {
@@ -2097,12 +2386,10 @@ body[data-conn="unpaired"] .conn-dot {
 
 .moment.current {
   background: color-mix(in srgb, var(--info) 22%, var(--tile));
-  border-color: var(--info);
 }
 
 .moment.on-air {
   background: color-mix(in srgb, var(--live) 26%, var(--tile));
-  border-color: var(--live);
 }
 
 .moment.current svg,
@@ -2123,7 +2410,7 @@ body[data-conn="unpaired"] .conn-dot {
 /* ---------- Stream: mixer ---------- */
 
 .obs-mixer {
-  padding: 8px 10px;
+  padding: clamp(8px, 4cqh, 14px) clamp(10px, 2cqw, 18px);
 }
 
 .mx-rows {
@@ -2138,19 +2425,20 @@ body[data-conn="unpaired"] .conn-dot {
 .mx-row {
   display: grid;
   /* Room for a name like "Game and PC" on a wide tile; every row the same, so the faders line up. */
-  grid-template-columns: auto clamp(4.2em, 16cqw, 8em) minmax(0, 1fr) 3em;
+  grid-template-columns: auto clamp(4.2em, 16cqw, 8em) minmax(0, 1fr) 5em;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
 }
 
 .mx-mute {
-  width: clamp(28px, 21cqh, 40px);
-  height: clamp(28px, 21cqh, 40px);
+  width: clamp(28px, 21cqh, 56px);
+  height: clamp(28px, 21cqh, 56px);
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 13px;
   background: var(--tile-2);
   color: var(--ok);
+  box-shadow: var(--edge);
 }
 
 .mx-mute svg {
@@ -2159,14 +2447,18 @@ body[data-conn="unpaired"] .conn-dot {
   fill: currentColor;
 }
 
+.mx-mute.down {
+  background: var(--tile-3);
+}
+
 .mx-row.muted .mx-mute {
-  color: #fff;
-  background: var(--hot);
-  border-color: transparent;
+  color: var(--on-warn);
+  background: var(--warn);
+  box-shadow: none;
 }
 
 .mx-name {
-  font-size: clamp(12px, 10cqh,14px);
+  font-size: clamp(12px, 10cqh, 18px);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -2174,9 +2466,9 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .mx-value {
-  font-size: clamp(12px, 9cqh,14px);
+  font-size: clamp(12px, 9cqh, 18px);
   font-weight: 600;
-  color: var(--muted);
+  color: var(--text);
   text-align: right;
   white-space: nowrap;
 }
@@ -2188,47 +2480,48 @@ body[data-conn="unpaired"] .conn-dot {
 
 .mx-row.missing .mx-value {
   color: var(--faint);
+  font-size: 14px;
 }
 
 .mx-range {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: clamp(22px, 18cqh, 34px);
+  height: clamp(22px, 18cqh, 56px);
   margin: 0;
-  border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--info) 60%, transparent) var(--fill, 0%),
-    var(--tile-3) var(--fill, 0%)
-  );
+  border-radius: 0;
+  background:
+    linear-gradient(to right, var(--text) var(--fill, 0%), #343b46 var(--fill, 0%)) 0 50% / 100% 6px no-repeat,
+    repeating-linear-gradient(to right, #39414d 0 1px, transparent 1px calc((100% - 1px) / 10)) 13px 100% / calc(100% - 26px) 8px no-repeat;
   touch-action: none;
   cursor: ew-resize;
 }
 
 .mx-row.muted .mx-range {
-  background: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--muted) 35%, transparent) var(--fill, 0%),
-    var(--tile-3) var(--fill, 0%)
-  );
+  background:
+    linear-gradient(to right, #6b7482 var(--fill, 0%), #2a3039 var(--fill, 0%)) 0 50% / 100% 6px no-repeat,
+    repeating-linear-gradient(to right, #39414d 0 1px, transparent 1px calc((100% - 1px) / 10)) 13px 100% / calc(100% - 26px) 8px no-repeat;
 }
 
 .mx-range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px;
-  height: clamp(22px, 18cqh, 34px);
-  border-radius: 999px;
-  background: var(--text);
-  box-shadow: 0 0 0 3px var(--tile);
+  width: 26px;
+  height: clamp(20px, 15cqh, 46px);
+  border-radius: 7px;
+  background: linear-gradient(to right, transparent 12px, #000 12px 14px, transparent 14px), var(--text);
+  box-shadow: 0 0 0 4px #0a0c0f;
 }
 
 .mx-range::-moz-range-thumb {
-  width: 14px;
-  height: 24px;
+  width: 26px;
+  height: 30px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 7px;
   background: var(--text);
+}
+
+.mx-row.missing .mx-range::-webkit-slider-thumb {
+  opacity: 0;
 }
 
 .mx-range:disabled {
@@ -2239,7 +2532,7 @@ body[data-conn="unpaired"] .conn-dot {
 @container (max-aspect-ratio: 6/5) {
   .mx-row {
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 4px 8px;
+    gap: 4px 12px;
   }
   .mx-value {
     display: none;
@@ -2253,12 +2546,14 @@ body[data-conn="unpaired"] .conn-dot {
     grid-column: 1 / -1;
   }
   .mx-mute {
-    width: clamp(26px, 14cqw, 36px);
-    height: clamp(26px, 14cqw, 36px);
+    width: clamp(26px, 14cqw, 48px);
+    height: clamp(26px, 14cqw, 48px);
   }
-  .mx-range,
+  .mx-range {
+    height: clamp(24px, 9cqh, 48px);
+  }
   .mx-range::-webkit-slider-thumb {
-    height: clamp(22px, 9cqh, 30px);
+    height: clamp(20px, 7cqh, 38px);
   }
 }
 
@@ -2293,7 +2588,7 @@ body[data-conn="unpaired"] .conn-dot {
   gap: 5px;
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   color: var(--muted);
@@ -2347,7 +2642,6 @@ body[data-conn="unpaired"] .conn-dot {
   list-style: none;
   flex: 1;
   min-height: 0;
-  margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2355,9 +2649,13 @@ body[data-conn="unpaired"] .conn-dot {
   overscroll-behavior: contain;
   touch-action: pan-y;
   scrollbar-width: none;
-  font-size: clamp(14px, 3.5cqw,17px);
+  font-size: clamp(15px, 4.4cqw, 20px);
   font-weight: 500;
   line-height: 1.35;
+  padding-top: 14px;
+  /* A line scrolling out fades instead of being sliced. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px);
+  mask-image: linear-gradient(to bottom, transparent, #000 14px);
 }
 
 .c-log::-webkit-scrollbar {
@@ -2397,7 +2695,7 @@ body[data-conn="unpaired"] .conn-dot {
   margin-right: 5px;
   padding: 1px 5px;
   border-radius: 5px;
-  font-size: 0.64em;
+  font-size: max(12px, 0.7em);
   font-weight: 600;
   vertical-align: 0.14em;
   color: var(--muted);
@@ -2428,7 +2726,7 @@ body[data-conn="unpaired"] .conn-dot {
   margin-right: 6px;
   padding: 1px 6px;
   border-radius: 5px;
-  font-size: 0.8em;
+  font-size: max(13px, 0.8em);
   font-weight: 600;
   color: #000;
   background: var(--ok);
@@ -2451,8 +2749,8 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .c-msg.event {
-  color: var(--muted);
-  font-style: italic;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.08);
 }
 
 .c-empty {
@@ -2491,11 +2789,7 @@ body[data-conn="unpaired"] .conn-dot {
   background: var(--tile-3);
   font-size: 15px;
   font-weight: 600;
-  transition: transform 0.08s ease;
-}
-
-.t-btn:active {
-  transform: scale(0.96);
+  box-shadow: var(--edge);
 }
 
 .t-btn svg {
@@ -2507,7 +2801,6 @@ body[data-conn="unpaired"] .conn-dot {
 .t-btn.go {
   color: #04140d;
   background: var(--page-accent);
-  border-color: transparent;
 }
 
 .t-btn.small {
@@ -2518,9 +2811,15 @@ body[data-conn="unpaired"] .conn-dot {
 
 /* ---------- motion ---------- */
 
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes busy {
+  to {
+    opacity: 0.6;
   }
 }
 
@@ -2535,15 +2834,11 @@ body[data-conn="unpaired"] .conn-dot {
   }
 }
 
-@keyframes glow {
-  50% {
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 25%, transparent);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before {
+  /* The hold bar shows time passing, so it stays. */
+  *:not(.hold-fill),
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
   }
