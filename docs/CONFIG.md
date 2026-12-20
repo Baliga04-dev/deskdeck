@@ -86,8 +86,8 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 { "id": "stream", "title": "Stream", "icon": "broadcast", "accent": "#ff2d3f", "columns": 6, "rows": 3, "widgets": [ … ] }
 ```
 
-`icon` (optional) shows on the page's tab; `accent` (optional) colours that icon while
-the page is open, the page's graphs, and buttons without their own `color`; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
+`icon` (optional) shows on the page's tab; `accent` (optional) colours the page's
+background, its open tab, its faders, and buttons without their own `color`; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
 
 **Home and doors.** When the first page has `door` widgets it becomes the home screen: the phone opens on it,
 and each door opens its page together with the other pages of that page's `group` (tabs along the bottom, and

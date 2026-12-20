@@ -34,7 +34,7 @@ export function powerWidget(def: Def<"power">, ctx: WidgetContext): HTMLElement 
   for (const command of buttons) {
     const spec = BUTTONS[command];
     const hold = isDelayedPower(command);
-    const btn = el("button", `power-btn${command === "shutdown" ? " danger" : ""}`);
+    const btn = el("button", `power-btn power-${command}`);
     btn.type = "button";
     btn.setAttribute("aria-label", hold ? `${spec.label} (press and hold)` : spec.label);
     if (hold) btn.append(el("span", "hold-fill"));

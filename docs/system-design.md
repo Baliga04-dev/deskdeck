@@ -241,16 +241,17 @@ start opens home. A deck with no doors keeps the old behaviour: every page in on
 
 ### Colour (`panel/static/styles.css`)
 
-The panel uses colour like the tally light on a studio camera, so a glance is enough:
+Every section has a colour: its page's `accent` in `deck.jsonc`. It fills the door, then the page behind it. Keys are
+solid blocks of their own colour, with white or near-black words, whichever reads on it. Numbers are dark glass
+tinted with a colour each. The home screen takes its colour from the cover of what is playing.
 
-| Colour | Means |
-|--------|-------|
-| red | viewers are getting this now |
-| amber | something is held back from them, or needs you: a break, a muted mic, a hot GPU |
-| white ring | chosen, but not on air |
+Because everything has a hue, state never rests on hue alone:
 
-Doors, apps and graphs keep their own colours. Keys are graphite with a lit top edge; tiles you only read are black
-glass, so what can be pressed is clear without reading it.
+| Looks like | Means |
+|------------|-------|
+| white ring | chosen |
+| red with a white ring, red edge around the phone, other shots dark | viewers are getting this now |
+| amber | held back from viewers, or needs you: a break, a muted mic, a hot GPU |
 
 ### Touch (`panel/src/main.ts`, `panel/src/widgets/context.ts`)
 

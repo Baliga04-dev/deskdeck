@@ -1,9 +1,11 @@
-/* DeskDeck panel. True black for AMOLED, one typeface, and colour used like the tally light on a studio camera:
-     red     viewers are getting this now
-     amber   something is held back from them, or needs you: a break, a muted mic, a hot GPU
-     white ring   chosen, but not on air
-   Everything else stays quiet. Things you press are graphite with a lit top edge (--tile-2, --edge); things you only
-   read are black glass with a thin rim (--tile). Doors and apps keep their own colours (--accent, from deck.jsonc). */
+/* DeskDeck panel. One typeface, and colour everywhere:
+     - Every section has a colour (its page's accent in deck.jsonc). It fills the door, then the page behind it.
+     - Things you press are solid blocks of their own colour, with ink picked to stay readable on it (--ink).
+     - Things you read are dark glass tinted with their colour.
+   State never rests on hue alone, now that everything has one:
+     white ring            chosen
+     red with a ring       viewers are getting this now; the phone gets a red edge and the other shots go dark
+     amber                 held back from viewers, or needs you: a break, a muted mic, a hot GPU */
 
 @font-face {
   font-family: "Saira";
@@ -35,7 +37,7 @@
   --twitch: #a970ff;
   --youtube: #ff4e45;
   --page-accent: var(--info);
-  --glow: #24405a;
+  --glow: #4a5cff;
   --radius: 20px;
   --radius-ctl: 13px;
   --gap: 10px;
@@ -125,14 +127,22 @@ svg {
 #glow {
   position: absolute;
   inset: 0;
-  background: radial-gradient(60% 90% at 78% 8%, color-mix(in srgb, var(--glow) 34%, transparent), transparent 75%);
-  opacity: 0;
-  transition: opacity 200ms ease;
+  background:
+    radial-gradient(75% 110% at 92% 0%, color-mix(in srgb, var(--page-accent) 62%, transparent), transparent 78%),
+    radial-gradient(70% 100% at 0% 100%, color-mix(in srgb, var(--page-accent) 34%, transparent), transparent 80%),
+    color-mix(in srgb, var(--page-accent) 24%, #08080f);
 }
 
-body.at-home #glow {
-  opacity: 1;
-  transition: opacity 800ms ease;
+/* At home the light comes from the cover of what is playing. */
+body.at-home {
+  --page-accent: var(--glow);
+}
+
+/* An average of a picture is always a bit muddy: bring its colour back up, and leave grey covers grey. */
+@supports (color: oklch(from red l c h)) {
+  body.at-home {
+    --page-accent: oklch(from var(--glow) 0.6 min(0.2, c * 2.4) h);
+  }
 }
 
 #tally {
@@ -357,8 +367,10 @@ body.at-home #bar {
 }
 
 /* A section with one page has nothing to switch to: its name is a heading, not a tab. */
-#tabs.only .tab {
+#tabs.only .tab.active {
+  color: var(--text);
   background: none;
+  box-shadow: none;
   pointer-events: none;
 }
 
@@ -608,10 +620,6 @@ body[data-conn="unpaired"] .conn-dot {
   box-shadow: var(--edge);
 }
 
-.door.down {
-  background: color-mix(in srgb, var(--accent) 18%, var(--tile-3));
-}
-
 .door svg {
   width: clamp(26px, 30cqh, 44px);
   height: auto;
@@ -637,21 +645,6 @@ body[data-conn="unpaired"] .conn-dot {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.door[data-tone="live"] {
-  background: var(--live-fill);
-  color: #fff;
-}
-
-.door[data-tone="live"] svg,
-.door[data-tone="live"] .door-fact {
-  color: #fff;
-}
-
-.door[data-tone="away"] .door-fact,
-.door[data-tone="warn"] .door-fact {
-  color: var(--warn);
 }
 
 @media (orientation: portrait) {
@@ -808,13 +801,13 @@ body[data-conn="unpaired"] .conn-dot {
 .fader::-webkit-slider-runnable-track {
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(to right, var(--text) var(--fill, 0%), rgb(255 255 255 / 0.28) var(--fill, 0%));
+  background: linear-gradient(to right, var(--level) var(--fill, 0%), rgb(255 255 255 / 0.28) var(--fill, 0%));
 }
 
 .fader::-moz-range-track {
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(to right, var(--text) var(--fill, 0%), rgb(255 255 255 / 0.28) var(--fill, 0%));
+  background: linear-gradient(to right, var(--level) var(--fill, 0%), rgb(255 255 255 / 0.28) var(--fill, 0%));
 }
 
 .fader::-webkit-slider-thumb {
@@ -983,15 +976,15 @@ body[data-conn="unpaired"] .conn-dot {
 
 .spark polyline {
   fill: none;
-  stroke: var(--page-accent);
-  stroke-width: 2;
+  stroke: color-mix(in srgb, var(--tint) 75%, #fff);
+  stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
 
 .spark polygon {
-  fill: var(--page-accent);
-  opacity: 0.14;
+  fill: var(--tint);
+  opacity: 0.4;
 }
 
 .empty .value {
@@ -1025,10 +1018,6 @@ body[data-conn="unpaired"] .conn-dot {
 .copy.down,
 .kit-title.down {
   background: var(--tile-3);
-}
-
-.btn.down {
-  background: color-mix(in srgb, var(--accent) 18%, var(--tile-3));
 }
 
 .btn.active {
@@ -1085,56 +1074,6 @@ body[data-conn="unpaired"] .conn-dot {
   width: clamp(26px, 14cqh, 40px);
   height: auto;
   color: var(--muted);
-}
-
-.key.down {
-  background: var(--tile-3);
-}
-
-.key.on {
-  color: var(--text);
-  background: var(--tile-3);
-  box-shadow: inset 0 0 0 2px var(--text);
-}
-
-.key.on svg {
-  color: inherit;
-}
-
-.key.on-air {
-  color: #fff;
-  background: var(--live-fill);
-  box-shadow: none;
-}
-
-.key-brb:not(.on) svg {
-  color: var(--warn);
-}
-
-/* A break is amber, on air or not. */
-.key-brb.on {
-  color: var(--warn);
-  box-shadow: inset 0 0 0 2px var(--warn);
-}
-
-.key-brb.on-air {
-  color: var(--on-warn);
-  background: var(--warn);
-  box-shadow: none;
-}
-
-.key-mic svg {
-  color: var(--ok);
-}
-
-.key-mic.muted {
-  color: var(--on-warn);
-  background: var(--warn);
-  box-shadow: none;
-}
-
-.key-mic.muted svg {
-  color: inherit;
 }
 
 /* Already lit: pressing darkens them. */
@@ -1238,7 +1177,7 @@ body[data-conn="unpaired"] .conn-dot {
   gap: 4px;
   padding: 4px;
   border-radius: 16px;
-  background: #0f1216;
+  background: color-mix(in srgb, var(--page-accent) 14%, #0a0b13);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -1691,14 +1630,6 @@ body[data-air="live"] .spot.on {
   color: var(--muted);
 }
 
-.copy.done {
-  background: color-mix(in srgb, var(--ok) 20%, #11141a);
-}
-
-.copy.done svg {
-  color: var(--ok);
-}
-
 .copy-words {
   min-width: 0;
   display: grid;
@@ -1774,21 +1705,11 @@ body[data-air="live"] .spot.on {
   font-size: clamp(12px, 7cqh, 16px);
 }
 
-.power-btn.down {
-  background: var(--tile-3);
-}
-
 .power-btn svg {
   position: relative;
   width: clamp(18px, 20cqh, 40px);
   height: auto;
   fill: currentColor;
-}
-
-.power-btn.danger {
-  color: var(--hot);
-  background: var(--tile-2);
-  --accent: var(--hot);
 }
 
 .power-label {
@@ -2184,14 +2105,6 @@ body[data-air="away"] .pill.live {
   --accent: var(--live);
 }
 
-.live-go svg {
-  color: var(--live);
-}
-
-.live-go.is-live svg {
-  color: var(--muted);
-}
-
 .live-status {
   flex: 1;
   min-width: 0;
@@ -2447,16 +2360,6 @@ body[data-air="away"] .pill.live {
   fill: currentColor;
 }
 
-.mx-mute.down {
-  background: var(--tile-3);
-}
-
-.mx-row.muted .mx-mute {
-  color: var(--on-warn);
-  background: var(--warn);
-  box-shadow: none;
-}
-
 .mx-name {
   font-size: clamp(12px, 10cqh, 18px);
   font-weight: 600;
@@ -2491,7 +2394,7 @@ body[data-air="away"] .pill.live {
   margin: 0;
   border-radius: 0;
   background:
-    linear-gradient(to right, var(--text) var(--fill, 0%), #343b46 var(--fill, 0%)) 0 50% / 100% 6px no-repeat,
+    linear-gradient(to right, var(--level, var(--text)) var(--fill, 0%), rgb(255 255 255 / 0.16) var(--fill, 0%)) 0 50% / 100% 12px no-repeat,
     repeating-linear-gradient(to right, #39414d 0 1px, transparent 1px calc((100% - 1px) / 10)) 13px 100% / calc(100% - 26px) 8px no-repeat;
   touch-action: none;
   cursor: ew-resize;
@@ -2807,6 +2710,213 @@ body[data-air="away"] .pill.live {
   min-height: 34px;
   padding: 0 10px;
   font-size: 14px;
+}
+
+/* ---------- colour ---------- */
+
+/* The quiet parts take a little of the section's colour too, so nothing is plain grey. */
+body,
+.page {
+  --tile: color-mix(in srgb, color-mix(in srgb, var(--page-accent) 20%, #090a12) 80%, transparent);
+  --tile-2: color-mix(in srgb, var(--page-accent) 30%, #171926);
+  --tile-3: color-mix(in srgb, var(--page-accent) 46%, #232637);
+  --line: color-mix(in srgb, var(--page-accent) 34%, #1b1e2b);
+  --line-2: color-mix(in srgb, var(--page-accent) 62%, #30344a);
+  --muted: color-mix(in srgb, var(--page-accent) 22%, #d3d8e4);
+  --faint: color-mix(in srgb, var(--page-accent) 30%, #a3abbb);
+}
+
+.door,
+.btn,
+.key,
+.copy,
+.power-btn,
+.live-go,
+.live-open,
+.mx-mute,
+.auto.on,
+.tab.active,
+.seg.on,
+.kit-title.on,
+.controls .play {
+  --ink: #fff;
+  --solid: color-mix(in srgb, var(--accent, var(--page-accent)) 62%, #000);
+  color: var(--ink);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--solid) 88%, #fff), var(--solid) 42%, color-mix(in srgb, var(--solid) 84%, #000));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
+}
+
+/* White or near-black, whichever reads on this colour. */
+@supports (color: oklch(from red l c h)) {
+  .door,
+  .btn,
+  .key,
+  .copy,
+  .power-btn,
+  .live-go,
+  .live-open,
+  .mx-mute,
+  .auto.on,
+  .tab.active,
+  .seg.on,
+  .kit-title.on,
+  .controls .play {
+    --solid: var(--accent, var(--page-accent));
+    --ink: oklch(from var(--accent, var(--page-accent)) clamp(0.17, (0.64 - l) * 1000, 1) 0.02 h);
+  }
+}
+
+.door svg,
+.chip,
+.key svg,
+.copy svg,
+.power-btn svg,
+.live-go svg,
+.auto.on svg,
+.tab.active svg,
+.key-brb:not(.on) svg {
+  color: inherit;
+}
+
+.door-fact,
+.copy-hint,
+.auto.on .auto-why,
+:is(.btn, .power-btn, .live-go) .hold-hint,
+.power-label {
+  color: inherit;
+}
+
+.door-fact,
+.copy-hint,
+.auto.on .auto-why {
+  opacity: 0.86;
+}
+
+:is(.door, .btn, .key, .copy, .power-btn, .live-go, .live-open, .mx-mute).down {
+  filter: brightness(1.14);
+}
+
+.hold-fill {
+  background: rgb(0 0 0 / 0.38);
+}
+
+/* What a key is, by colour. Apps and doors get theirs from deck.jsonc. */
+.key-game { --accent: #8b4dff; }
+.key-clean { --accent: #1f9dff; }
+.key-camera { --accent: #ff5c9e; }
+.key-starting { --accent: #17c787; }
+.key-brb { --accent: #ffb224; }
+.key-ending { --accent: #ff7a3d; }
+.key-mic,
+.mx-mute { --accent: #17c787; }
+.auto { --accent: #14bfc4; }
+.live-go { --accent: #dc2730; }
+.live-open { --accent: #1f9dff; }
+.power-lock { --accent: #1f9dff; }
+.power-screenOff { --accent: #5b63f5; }
+.power-sleep { --accent: #8b4dff; }
+.power-signout { --accent: #14bfc4; }
+.power-restart { --accent: #ff8f1f; }
+.power-shutdown { --accent: #dc2730; }
+.copy:nth-of-type(1) { --accent: #1f9dff; }
+.copy:nth-of-type(2) { --accent: #17c787; }
+.copy:nth-of-type(3) { --accent: #9146ff; }
+.copy:nth-of-type(4) { --accent: #dc2b26; }
+.copy.done { --accent: #35d07f; }
+.tab,
+.seg,
+.kit-title,
+.controls { --accent: var(--page-accent); }
+
+/* Chosen, and on air. */
+.key.on {
+  box-shadow: inset 0 0 0 4px #fff;
+}
+
+.key.on-air {
+  --accent: #dc2730;
+}
+
+.key-brb.on-air {
+  --accent: #ffb224;
+}
+
+/* While you are live, the shot viewers see is the only bright one. */
+body:is([data-air="live"], [data-air="away"]) .auto.on,
+body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 30%, #12131d);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+body:is([data-air="live"], [data-air="away"]) .auto.on svg,
+body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) svg {
+  color: color-mix(in srgb, var(--accent) 78%, #fff);
+}
+
+/* Muted is the one that should catch your eye. */
+.key-mic.muted,
+.mx-row.muted .mx-mute {
+  --accent: #ffb224;
+  box-shadow: inset 0 0 0 4px #fff;
+}
+
+.live-go.is-live {
+  color: var(--text);
+  background: var(--tile-2);
+  box-shadow: var(--edge);
+}
+
+.live-mic:not(.is-muted) {
+  background: color-mix(in srgb, #17c787 38%, #10131a);
+}
+
+/* Doors carry their own colour inline; live has to win over it. */
+.door[data-tone="live"] {
+  --accent: #dc2730 !important;
+  box-shadow: inset 0 0 0 3px #fff;
+}
+
+.door[data-tone="away"] .door-fact,
+.door[data-tone="warn"] .door-fact {
+  justify-self: start;
+  max-width: 100%;
+  padding: 1px 9px;
+  border-radius: 999px;
+  color: var(--warn);
+  background: rgb(0 0 0 / 0.74);
+  opacity: 1;
+}
+
+/* Numbers: a colour each, so you find the one you want before reading its name. */
+.meter {
+  --muted: color-mix(in srgb, var(--tint) 24%, #dfe4ee);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--tint) 50%, #0b0c15), color-mix(in srgb, var(--tint) 22%, #0b0c15));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 45%, transparent);
+  --line: color-mix(in srgb, var(--tint) 36%, transparent);
+}
+
+.meter.cpu { --tint: #1f9dff; }
+.meter.gpu { --tint: #7ed32f; }
+.meter.ram { --tint: #a06bff; }
+.meter.network { --tint: #14cfc9; }
+.meter.disk { --tint: #ff5c9e; }
+.meter.battery { --tint: #22d088; }
+
+.meter[data-level="warn"] { --tint: var(--warn); }
+.meter[data-level="hot"] { --tint: var(--hot); }
+.meter:is([data-level="warn"], [data-level="hot"]) {
+  box-shadow: inset 0 0 0 3px var(--tint);
+}
+
+.mx-row:nth-child(1) { --level: #17c787; }
+.mx-row:nth-child(2) { --level: #a06bff; }
+.mx-row:nth-child(3) { --level: #1f9dff; }
+.mx-row:nth-child(4) { --level: #ff5c9e; }
+.mx-row:not(.muted) .mx-mute { --accent: var(--level, #17c787); }
+
+.fader {
+  --level: color-mix(in srgb, var(--page-accent) 80%, #fff);
 }
 
 /* ---------- motion ---------- */

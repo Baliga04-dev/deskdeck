@@ -22,7 +22,6 @@ const connEl = $("conn");
 const homeEl = $("home");
 const airEl = $("air");
 const barTimeEl = $("bar-time");
-const glowEl = $("glow");
 const noticeEl = $("notice");
 const toastEl = $("toast");
 const dimEl = $("dim");
@@ -318,8 +317,8 @@ function watchAir(ctx: WidgetContext): void {
 
   // The home screen's glow takes its colour from the cover of what is playing.
   ctx.sub("art", (art) => {
-    if (!art) glowEl.style.removeProperty("--glow");
-    else void ambientColor(art).then((c) => c && glowEl.style.setProperty("--glow", c));
+    if (!art) document.body.style.removeProperty("--glow");
+    else void ambientColor(art).then((c) => c && document.body.style.setProperty("--glow", c));
   });
 }
 
