@@ -1,7 +1,9 @@
-/* DeskDeck panel. One typeface, and colour everywhere:
-     - Every section has a colour (its page's accent in deck.jsonc). It fills the door, then the page behind it.
-     - Things you press are solid blocks of their own colour, with ink picked to stay readable on it (--ink).
-     - Things you read are dark glass tinted with their colour.
+/* DeskDeck panel. One typeface, and enamel keycaps:
+     - Every section has a colour (its page's accent in deck.jsonc). It fills the door, then the page behind it, flat.
+     - Things you press are solid caps of one flat colour, lettered in a deep shade of that same colour (--ink), with a
+       lip at the bottom that goes under when you press.
+     - Things you read are cut into the page: a darker shade of it, no outline.
+     - Figures are heavy and condensed, so they read from across the desk.
    State never rests on hue alone, now that everything has one:
      white ring            chosen
      red with a ring       viewers are getting this now; the phone gets a red edge and the other shots go dark
@@ -38,11 +40,11 @@
   --youtube: #ff4e45;
   --page-accent: var(--info);
   --glow: #4a5cff;
-  --radius: 20px;
-  --radius-ctl: 13px;
+  --radius: 18px;
+  --radius-ctl: 12px;
   --gap: 10px;
   --hold-ms: 650ms;
-  --edge: inset 0 1px 0 rgb(255 255 255 / 0.1);
+  --edge: inset 0 -3px 0 rgb(0 0 0 / 0.24);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: dark;
 }
@@ -88,7 +90,7 @@ button {
 }
 
 button.down {
-  scale: 0.97;
+  scale: 0.98;
   transition-duration: 90ms, 0s, 0s;
 }
 
@@ -127,10 +129,7 @@ svg {
 #glow {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(75% 110% at 92% 0%, color-mix(in srgb, var(--page-accent) 62%, transparent), transparent 78%),
-    radial-gradient(70% 100% at 0% 100%, color-mix(in srgb, var(--page-accent) 34%, transparent), transparent 80%),
-    color-mix(in srgb, var(--page-accent) 24%, #08080f);
+  background: var(--ground);
 }
 
 /* At home the light comes from the cover of what is playing. */
@@ -545,7 +544,6 @@ body[data-conn="unpaired"] .conn-dot {
   border-radius: var(--radius);
   overflow: hidden;
   --accent: var(--page-accent);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 /* Sits straight on the black: groups of keys, the clock. */
@@ -578,42 +576,44 @@ body[data-conn="unpaired"] .conn-dot {
   gap: 9px;
   font-size: 15px;
   color: var(--muted);
+  font-weight: 500;
 }
 
 .time {
   display: flex;
   align-items: flex-start;
-  margin: clamp(2px, 3cqh, 10px) 0 0 -0.03em;
-  font-size: min(64cqh, 33cqw);
-  line-height: 0.86;
+  margin: clamp(6px, 5cqh, 14px) 0 0 -0.02em;
+  font-size: min(78cqh, 46cqw);
+  line-height: 0.8;
 }
 
 .time-main {
-  font-weight: 200;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  font-stretch: 76%;
 }
 
 .time-side {
   display: flex;
   flex-direction: column;
   gap: 0.25em;
-  margin: 0.2em 0 0 0.5em;
-  font-size: 0.2em;
-  font-weight: 400;
+  margin: 0.1em 0 0 0.6em;
+  font-size: 0.17em;
+  font-weight: 600;
   line-height: 1;
   color: var(--muted);
 }
 
 .date {
-  margin-top: clamp(4px, 5cqh, 14px);
-  font-size: clamp(16px, 9.5cqh,24px);
-  font-weight: 400;
+  margin-top: clamp(8px, 7cqh, 18px);
+  font-size: clamp(17px, 10.5cqh, 26px);
+  font-weight: 600;
 }
 
 /* ---------- home: doors ---------- */
 
 .door {
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 6px;
   text-align: left;
   background: color-mix(in srgb, var(--accent) 4%, var(--tile-2));
@@ -621,22 +621,26 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .door svg {
-  width: clamp(26px, 30cqh, 44px);
+  width: min(78cqh, 62cqw);
   height: auto;
   color: var(--accent);
-  margin-left: calc(clamp(26px, 30cqh, 44px) * var(--inset, 0) / -24);
+  position: absolute;
+  right: -6cqw;
+  top: -8cqh;
 }
 
 .door-words {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: 1px;
+  position: relative;
 }
 
 .door-name {
-  font-size: clamp(19px, 20cqh,28px);
-  font-weight: 600;
-  line-height: 1.1;
+  font-size: clamp(24px, 27cqh, 40px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
 }
 
 .door-fact {
@@ -645,6 +649,7 @@ body[data-conn="unpaired"] .conn-dot {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 600;
 }
 
 @media (orientation: portrait) {
@@ -680,7 +685,7 @@ body[data-conn="unpaired"] .conn-dot {
   max-height: 46cqw;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--tile-2);
 }
 
@@ -707,12 +712,13 @@ body[data-conn="unpaired"] .conn-dot {
 .track .title {
   margin-top: 2px;
   font-size: clamp(18px, 12cqh,30px);
-  font-weight: 600;
-  line-height: 1.15;
+  font-weight: 700;
+  line-height: 1.25;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  letter-spacing: -0.01em;
 }
 
 .media.idle .title {
@@ -784,7 +790,8 @@ body[data-conn="unpaired"] .conn-dot {
   width: 2em;
   font-size: 18px;
   text-align: right;
-  color: var(--muted);
+  color: var(--text);
+  font-weight: 700;
 }
 
 .fader {
@@ -865,7 +872,7 @@ body[data-conn="unpaired"] .conn-dot {
 
 .meter {
   --tint: var(--page-accent);
-  --spark: clamp(24px, 19cqh, 110px);
+  --spark: clamp(28px, 28cqh, 170px);
 }
 
 .meter .label {
@@ -878,20 +885,22 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .value {
-  margin-top: 4px;
-  font-size: clamp(30px, 40cqmin, 72px);
-  font-weight: 300;
-  letter-spacing: -0.03em;
-  line-height: 1;
+  margin-top: 6px;
+  font-size: clamp(34px, 50cqmin, 104px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 0.9;
   white-space: nowrap;
+  font-stretch: 66%;
 }
 
 .unit {
   margin-left: 4px;
-  font-size: 0.38em;
-  font-weight: 500;
+  font-size: 0.36em;
+  font-weight: 600;
   letter-spacing: 0;
   color: var(--muted);
+  font-stretch: 100%;
 }
 
 .sub {
@@ -901,6 +910,7 @@ body[data-conn="unpaired"] .conn-dot {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
 }
 
 .meter .sub {
@@ -911,9 +921,9 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .bar {
-  height: 6px;
+  height: 14px;
   margin-top: auto;
-  border-radius: 3px;
+  border-radius: 7px;
   background: rgb(255 255 255 / 0.12);
   overflow: hidden;
   flex: none;
@@ -944,47 +954,31 @@ body[data-conn="unpaired"] .conn-dot {
 
 .spark {
   position: absolute;
-  left: 14px;
-  bottom: 14px;
-  width: calc(100% - 28px);
+  left: 0;
+  bottom: 0;
+  width: 100%;
   height: var(--spark);
   pointer-events: none;
   overflow: visible;
-  background: linear-gradient(var(--line) 0 0) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line) 0 0) 0 100% / 100% 1px no-repeat;
+  background: none;
 }
 
 /* "485 KB/s" is the longest number here. */
 .meter.network .value {
-  font-size: clamp(30px, min(40cqmin, 25cqw), 72px);
-}
-
-/* The top line means 100%, which a network doesn't have. */
-.meter.network .spark {
-  background: linear-gradient(var(--line) 0 0) 0 100% / 100% 1px no-repeat;
-}
-
-.meter > .spark-dot {
-  position: absolute;
-  right: 10px;
-  bottom: calc(14px + var(--spark) * var(--y, 0) / 100);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--tint);
-  transform: translateY(50%);
+  font-size: clamp(34px, min(50cqmin, 32cqw), 104px);
 }
 
 .spark polyline {
   fill: none;
-  stroke: color-mix(in srgb, var(--tint) 75%, #fff);
-  stroke-width: 2.5;
+  stroke: var(--tint);
+  stroke-width: 3;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
 
 .spark polygon {
   fill: var(--tint);
-  opacity: 0.4;
+  opacity: 0.5;
 }
 
 .empty .value {
@@ -1001,12 +995,14 @@ body[data-conn="unpaired"] .conn-dot {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(4px, 1.6vmin, 9px);
-  padding: 6px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: clamp(9px, 1.4vmin + 4px, 15px);
   border-radius: var(--radius);
-  text-align: center;
+  text-align: left;
+  font-size: clamp(14px, 3.2vmin + 4px, 20px);
+  font-weight: 700;
 }
 
 .btn {
@@ -1027,14 +1023,14 @@ body[data-conn="unpaired"] .conn-dot {
 .chip {
   flex: none;
   display: grid;
-  place-items: center;
-  width: clamp(30px, 34cqmin, 54px);
+  place-items: start;
+  width: clamp(30px, 46cqmin, 92px);
   aspect-ratio: 1;
   color: var(--accent);
 }
 
 .chip svg {
-  width: 82%;
+  width: 100%;
   height: auto;
 }
 
@@ -1044,18 +1040,23 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .btn .text {
-  font-size: clamp(13px, 12.5cqmin,18px);
-  font-weight: 600;
+  font-size: clamp(14px, 14.5cqmin, 24px);
+  font-weight: 700;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.6;
+  margin-block: -0.16em;
 }
 
 /* Very short buttons: icon beside the label. */
 @container (max-height: 78px) {
   .btn {
     flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
   }
   .btn .chip {
     width: clamp(24px, 46cqh, 36px);
@@ -1071,7 +1072,7 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .key svg {
-  width: clamp(26px, 14cqh, 40px);
+  width: clamp(30px, 17cqh, 58px);
   height: auto;
   color: var(--muted);
 }
@@ -1176,9 +1177,8 @@ body[data-conn="unpaired"] .conn-dot {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--page-accent) 14%, #0a0b13);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: 13px;
+  background: var(--well);
 }
 
 .seg {
@@ -1186,7 +1186,7 @@ body[data-conn="unpaired"] .conn-dot {
   min-width: 0;
   min-height: 40px;
   padding: 4px 8px;
-  border-radius: 12px;
+  border-radius: 9px;
   font-size: 17px;
   font-weight: 600;
   line-height: 1.15;
@@ -1321,8 +1321,8 @@ body[data-air="away"] .preview::after {
 
 .auto svg {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   color: var(--muted);
 }
 
@@ -1332,8 +1332,8 @@ body[data-air="away"] .preview::after {
 }
 
 .auto-name {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
   line-height: 1.2;
 }
 
@@ -1617,7 +1617,7 @@ body[data-air="live"] .spot.on {
   align-items: center;
   gap: 14px;
   padding: 6px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius);
   text-align: left;
   background: var(--tile-2);
   box-shadow: var(--edge);
@@ -1625,8 +1625,8 @@ body[data-air="live"] .spot.on {
 
 .copy svg {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   color: var(--muted);
 }
 
@@ -1636,8 +1636,8 @@ body[data-air="live"] .spot.on {
 }
 
 .copy .lbl {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 19px;
+  font-weight: 700;
 }
 
 .copy-hint {
@@ -1680,7 +1680,7 @@ body[data-air="live"] .spot.on {
   margin-top: 8px;
   display: grid;
   grid-template-columns: repeat(var(--count, 4), minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .power-btn {
@@ -1689,14 +1689,15 @@ body[data-air="live"] .spot.on {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(3px, 2.4cqh, 10px);
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 2px;
   border-radius: var(--radius-ctl);
   background: var(--tile-2);
   color: var(--text);
   --accent: var(--info);
   box-shadow: var(--edge);
+  padding: 14px 12px 16px;
 }
 
 /* Keys without a "Hold" line keep its room, so every icon and name sits at the same height. */
@@ -1707,20 +1708,23 @@ body[data-air="live"] .spot.on {
 
 .power-btn svg {
   position: relative;
-  width: clamp(18px, 20cqh, 40px);
+  width: clamp(30px, 21cqh, 72px);
   height: auto;
   fill: currentColor;
+  margin-bottom: auto;
 }
 
 .power-label {
   position: relative;
   max-width: 100%;
-  font-size: clamp(12px, 9cqh, 18px);
-  font-weight: 600;
+  font-size: clamp(13px, min(9cqh, 2.6cqw), 23px);
+  font-weight: 700;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.6;
+  margin-block: -0.16em;
 }
 
 .power-btn .hold-hint {
@@ -1738,6 +1742,12 @@ body[data-air="live"] .spot.on {
 @container (max-aspect-ratio: 1/1) {
   .power-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .power-label {
+    font-size: 20px;
+  }
+  .power-btn svg {
+    width: clamp(30px, 8cqh, 60px);
   }
 }
 
@@ -1777,10 +1787,11 @@ body[data-air="live"] .spot.on {
 
 .power-seconds {
   font-size: clamp(24px, 70cqh, 190px);
-  font-weight: 200;
+  font-weight: 650;
   letter-spacing: -0.04em;
   line-height: 0.9;
   color: var(--hot);
+  font-stretch: 62%;
 }
 
 .power-cancel {
@@ -2125,10 +2136,11 @@ body[data-air="away"] .pill.live {
 
 .live-tc {
   font-size: clamp(20px, 21cqh, 28px);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
   line-height: 1.1;
+  font-stretch: 75%;
 }
 
 /* No room beside the longer word; the bar at the bottom keeps counting. */
@@ -2338,17 +2350,17 @@ body[data-air="away"] .pill.live {
 .mx-row {
   display: grid;
   /* Room for a name like "Game and PC" on a wide tile; every row the same, so the faders line up. */
-  grid-template-columns: auto clamp(4.2em, 16cqw, 8em) minmax(0, 1fr) 5em;
+  grid-template-columns: auto clamp(4.2em, 17cqw, 10em) minmax(0, 1fr) 4.4em;
   align-items: center;
   gap: 16px;
 }
 
 .mx-mute {
-  width: clamp(28px, 21cqh, 56px);
-  height: clamp(28px, 21cqh, 56px);
+  width: clamp(30px, 22cqh, 64px);
+  height: clamp(30px, 22cqh, 64px);
   display: grid;
   place-items: center;
-  border-radius: 13px;
+  border-radius: 14px;
   background: var(--tile-2);
   color: var(--ok);
   box-shadow: var(--edge);
@@ -2361,19 +2373,21 @@ body[data-air="away"] .pill.live {
 }
 
 .mx-name {
-  font-size: clamp(12px, 10cqh, 18px);
-  font-weight: 600;
+  font-size: clamp(13px, 11cqh, 21px);
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.6;
 }
 
 .mx-value {
-  font-size: clamp(12px, 9cqh, 18px);
-  font-weight: 600;
+  font-size: clamp(14px, 13cqh, 30px);
+  font-weight: 650;
   color: var(--text);
   text-align: right;
   white-space: nowrap;
+  font-stretch: 75%;
 }
 
 .mx-row.missing .mx-name,
@@ -2390,36 +2404,32 @@ body[data-air="away"] .pill.live {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: clamp(22px, 18cqh, 56px);
+  height: clamp(30px, 22cqh, 64px);
   margin: 0;
-  border-radius: 0;
-  background:
-    linear-gradient(to right, var(--level, var(--text)) var(--fill, 0%), rgb(255 255 255 / 0.16) var(--fill, 0%)) 0 50% / 100% 12px no-repeat,
-    repeating-linear-gradient(to right, #39414d 0 1px, transparent 1px calc((100% - 1px) / 10)) 13px 100% / calc(100% - 26px) 8px no-repeat;
+  border-radius: 14px;
+  background: linear-gradient(to right, var(--level, var(--text)) var(--fill, 0%), var(--well) var(--fill, 0%));
   touch-action: none;
   cursor: ew-resize;
 }
 
 .mx-row.muted .mx-range {
-  background:
-    linear-gradient(to right, #6b7482 var(--fill, 0%), #2a3039 var(--fill, 0%)) 0 50% / 100% 6px no-repeat,
-    repeating-linear-gradient(to right, #39414d 0 1px, transparent 1px calc((100% - 1px) / 10)) 13px 100% / calc(100% - 26px) 8px no-repeat;
+  background: linear-gradient(to right, var(--faint) var(--fill, 0%), var(--well) var(--fill, 0%));
 }
 
 .mx-range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 26px;
-  height: clamp(20px, 15cqh, 46px);
-  border-radius: 7px;
-  background: linear-gradient(to right, transparent 12px, #000 12px 14px, transparent 14px), var(--text);
-  box-shadow: 0 0 0 4px #0a0c0f;
+  width: 22px;
+  height: clamp(30px, 22cqh, 64px);
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 0 0 4px var(--ground);
 }
 
 .mx-range::-moz-range-thumb {
   width: 26px;
-  height: 30px;
+  height: 44px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 11px;
   background: var(--text);
 }
 
@@ -2452,11 +2462,9 @@ body[data-air="away"] .pill.live {
     width: clamp(26px, 14cqw, 48px);
     height: clamp(26px, 14cqw, 48px);
   }
-  .mx-range {
-    height: clamp(24px, 9cqh, 48px);
-  }
+  .mx-range,
   .mx-range::-webkit-slider-thumb {
-    height: clamp(20px, 7cqh, 38px);
+    height: clamp(28px, 11cqh, 60px);
   }
 }
 
@@ -2714,15 +2722,28 @@ body[data-air="away"] .pill.live {
 
 /* ---------- colour ---------- */
 
+/* Mixed towards a deep blue-black, a colour turns to mud (orange most of all). This keeps its chroma while it darkens. */
+@supports (color: oklch(from red l c h)) {
+  body,
+  .page {
+    --deep: oklch(from var(--page-accent) 0.33 min(0.115, c * 0.62) h);
+    --deeper: oklch(from var(--page-accent) 0.22 min(0.075, c * 0.42) h);
+    --deepest: oklch(from var(--page-accent) 0.16 min(0.05, c * 0.3) h);
+    --raised: oklch(from var(--page-accent) 0.44 min(0.13, c * 0.7) h);
+  }
+}
+
 /* The quiet parts take a little of the section's colour too, so nothing is plain grey. */
 body,
 .page {
-  --tile: color-mix(in srgb, color-mix(in srgb, var(--page-accent) 20%, #090a12) 80%, transparent);
-  --tile-2: color-mix(in srgb, var(--page-accent) 30%, #171926);
-  --tile-3: color-mix(in srgb, var(--page-accent) 46%, #232637);
-  --line: color-mix(in srgb, var(--page-accent) 34%, #1b1e2b);
-  --line-2: color-mix(in srgb, var(--page-accent) 62%, #30344a);
-  --muted: color-mix(in srgb, var(--page-accent) 22%, #d3d8e4);
+  --ground: var(--deep, color-mix(in srgb, var(--page-accent) 34%, #06060f));
+  --well: var(--deepest, color-mix(in srgb, var(--page-accent) 13%, #04040b));
+  --tile: var(--deeper, color-mix(in srgb, var(--page-accent) 19%, #05050d));
+  --tile-2: var(--raised, color-mix(in srgb, var(--page-accent) 42%, #0c0c1a));
+  --tile-3: color-mix(in srgb, var(--page-accent) 56%, #12121f);
+  --line: color-mix(in srgb, var(--page-accent) 34%, #12121f);
+  --line-2: color-mix(in srgb, var(--page-accent) 66%, #1c1c2c);
+  --muted: color-mix(in srgb, var(--page-accent) 24%, #e2e5ee);
   --faint: color-mix(in srgb, var(--page-accent) 30%, #a3abbb);
 }
 
@@ -2741,12 +2762,13 @@ body,
 .controls .play {
   --ink: #fff;
   --solid: color-mix(in srgb, var(--accent, var(--page-accent)) 62%, #000);
+  --lip: color-mix(in srgb, var(--solid) 74%, #000);
   color: var(--ink);
-  background: linear-gradient(165deg, color-mix(in srgb, var(--solid) 88%, #fff), var(--solid) 42%, color-mix(in srgb, var(--solid) 84%, #000));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
+  background: var(--solid);
+  box-shadow: inset 0 -5px 0 var(--lip);
 }
 
-/* White or near-black, whichever reads on this colour. */
+/* Lettered in its own colour, taken down to where it reads; white on the few that are dark themselves. */
 @supports (color: oklch(from red l c h)) {
   .door,
   .btn,
@@ -2762,7 +2784,7 @@ body,
   .kit-title.on,
   .controls .play {
     --solid: var(--accent, var(--page-accent));
-    --ink: oklch(from var(--accent, var(--page-accent)) clamp(0.17, (0.64 - l) * 1000, 1) 0.02 h);
+    --ink: oklch(from var(--accent, var(--page-accent)) clamp(0.2, (0.62 - l) * 1000, 1) clamp(0, (l - 0.62) * 1000, 0.075) h);
   }
 }
 
@@ -2786,14 +2808,22 @@ body,
   color: inherit;
 }
 
-.door-fact,
-.copy-hint,
-.auto.on .auto-why {
-  opacity: 0.86;
+:is(.door, .btn, .key, .copy, .power-btn, .live-go, .live-open, .mx-mute).down {
+  box-shadow: inset 0 0 0 var(--lip);
+  background: color-mix(in srgb, var(--solid) 88%, #000);
 }
 
-:is(.door, .btn, .key, .copy, .power-btn, .live-go, .live-open, .mx-mute).down {
-  filter: brightness(1.14);
+/* The door's picture is printed on the cap, bigger than the cap: a shade down, so the name stays first. */
+.door svg {
+  color: color-mix(in srgb, var(--solid) 72%, var(--ink));
+}
+
+/* Slim controls are too low for a lip. */
+.tab.active,
+.seg.on,
+.kit-title.on,
+.controls .play {
+  box-shadow: none;
 }
 
 .hold-fill {
@@ -2801,27 +2831,27 @@ body,
 }
 
 /* What a key is, by colour. Apps and doors get theirs from deck.jsonc. */
-.key-game { --accent: #8b4dff; }
-.key-clean { --accent: #1f9dff; }
-.key-camera { --accent: #ff5c9e; }
-.key-starting { --accent: #17c787; }
+.key-game { --accent: #a27bff; }
+.key-clean { --accent: #45aeff; }
+.key-camera { --accent: #ff7fb0; }
+.key-starting { --accent: #2bd391; }
 .key-brb { --accent: #ffb224; }
-.key-ending { --accent: #ff7a3d; }
+.key-ending { --accent: #ff8a5c; }
 .key-mic,
-.mx-mute { --accent: #17c787; }
-.auto { --accent: #14bfc4; }
+.mx-mute { --accent: #2bd391; }
+.auto { --accent: #2fcfd2; }
 .live-go { --accent: #dc2730; }
-.live-open { --accent: #1f9dff; }
-.power-lock { --accent: #1f9dff; }
-.power-screenOff { --accent: #5b63f5; }
-.power-sleep { --accent: #8b4dff; }
-.power-signout { --accent: #14bfc4; }
-.power-restart { --accent: #ff8f1f; }
+.live-open { --accent: #45aeff; }
+.power-lock { --accent: #45aeff; }
+.power-screenOff { --accent: #8f97ff; }
+.power-sleep { --accent: #a27bff; }
+.power-signout { --accent: #2fcfd2; }
+.power-restart { --accent: #ff9a3d; }
 .power-shutdown { --accent: #dc2730; }
-.copy:nth-of-type(1) { --accent: #1f9dff; }
-.copy:nth-of-type(2) { --accent: #17c787; }
-.copy:nth-of-type(3) { --accent: #9146ff; }
-.copy:nth-of-type(4) { --accent: #dc2b26; }
+.copy:nth-of-type(1) { --accent: #45aeff; }
+.copy:nth-of-type(2) { --accent: #2bd391; }
+.copy:nth-of-type(3) { --accent: #b892ff; }
+.copy:nth-of-type(4) { --accent: #ff7467; }
 .copy.done { --accent: #35d07f; }
 .tab,
 .seg,
@@ -2829,7 +2859,8 @@ body,
 .controls { --accent: var(--page-accent); }
 
 /* Chosen, and on air. */
-.key.on {
+.key.on,
+.key.on.down {
   box-shadow: inset 0 0 0 4px #fff;
 }
 
@@ -2845,8 +2876,9 @@ body,
 body:is([data-air="live"], [data-air="away"]) .auto.on,
 body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) {
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 30%, #12131d);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in oklab, var(--accent) 38%, #07070f);
+  background: oklch(from var(--accent) 0.33 min(0.085, c * 0.6) h);
+  box-shadow: none;
 }
 
 body:is([data-air="live"], [data-air="away"]) .auto.on svg,
@@ -2868,7 +2900,7 @@ body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) svg {
 }
 
 .live-mic:not(.is-muted) {
-  background: color-mix(in srgb, #17c787 38%, #10131a);
+  background: color-mix(in srgb, #2bd391 38%, #10131a);
 }
 
 /* Doors carry their own colour inline; live has to win over it. */
@@ -2891,17 +2923,17 @@ body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) svg {
 /* Numbers: a colour each, so you find the one you want before reading its name. */
 .meter {
   --muted: color-mix(in srgb, var(--tint) 24%, #dfe4ee);
-  background: linear-gradient(165deg, color-mix(in srgb, var(--tint) 50%, #0b0c15), color-mix(in srgb, var(--tint) 22%, #0b0c15));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 45%, transparent);
-  --line: color-mix(in srgb, var(--tint) 36%, transparent);
+  /* The second line is for browsers with relative colours. */
+  background: color-mix(in oklab, var(--tint) 44%, #06060f);
+  background: oklch(from var(--tint) 0.38 min(0.11, c * 0.72) h);
 }
 
-.meter.cpu { --tint: #1f9dff; }
-.meter.gpu { --tint: #7ed32f; }
-.meter.ram { --tint: #a06bff; }
-.meter.network { --tint: #14cfc9; }
-.meter.disk { --tint: #ff5c9e; }
-.meter.battery { --tint: #22d088; }
+.meter.cpu { --tint: #45aeff; }
+.meter.gpu { --tint: #a4dc3f; }
+.meter.ram { --tint: #b18aff; }
+.meter.network { --tint: #2fcfd2; }
+.meter.disk { --tint: #ff7fb0; }
+.meter.battery { --tint: #2bd391; }
 
 .meter[data-level="warn"] { --tint: var(--warn); }
 .meter[data-level="hot"] { --tint: var(--hot); }
@@ -2909,11 +2941,11 @@ body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) svg {
   box-shadow: inset 0 0 0 3px var(--tint);
 }
 
-.mx-row:nth-child(1) { --level: #17c787; }
-.mx-row:nth-child(2) { --level: #a06bff; }
-.mx-row:nth-child(3) { --level: #1f9dff; }
-.mx-row:nth-child(4) { --level: #ff5c9e; }
-.mx-row:not(.muted) .mx-mute { --accent: var(--level, #17c787); }
+.mx-row:nth-child(1) { --level: #2bd391; }
+.mx-row:nth-child(2) { --level: #b18aff; }
+.mx-row:nth-child(3) { --level: #45aeff; }
+.mx-row:nth-child(4) { --level: #ff7fb0; }
+.mx-row:not(.muted) .mx-mute { --accent: var(--level, #2bd391); }
 
 .fader {
   --level: color-mix(in srgb, var(--page-accent) 80%, #fff);

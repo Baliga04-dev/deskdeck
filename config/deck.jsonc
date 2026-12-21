@@ -68,9 +68,9 @@
         { "type": "clock", "x": 1, "y": 1, "w": 3, "h": 3, "seconds": true },
         { "type": "media", "x": 4, "y": 1, "w": 3, "h": 3 },
 
-        { "type": "door", "x": 1, "y": 4, "w": 2, "h": 2, "page": "stream", "label": "Stream", "icon": "broadcast", "fact": "stream", "color": "#8b4dff" },
-        { "type": "door", "x": 3, "y": 4, "w": 2, "h": 2, "page": "pc",     "label": "PC",     "icon": "monitor",   "fact": "pc",     "color": "#1f9dff" },
-        { "type": "door", "x": 5, "y": 4, "w": 2, "h": 2, "page": "apps",   "label": "Apps",   "icon": "apps",      "note": "Steam, CS2, YouTube", "color": "#ff8f1f" }
+        { "type": "door", "x": 1, "y": 4, "w": 2, "h": 2, "page": "stream", "label": "Stream", "icon": "broadcast", "fact": "stream", "color": "#a27bff" },
+        { "type": "door", "x": 3, "y": 4, "w": 2, "h": 2, "page": "pc",     "label": "PC",     "icon": "monitor",   "fact": "pc",     "color": "#45aeff" },
+        { "type": "door", "x": 5, "y": 4, "w": 2, "h": 2, "page": "apps",   "label": "Apps",   "icon": "apps",      "note": "Steam, CS2, YouTube", "color": "#ff9a3d" }
       ]
     },
 
@@ -80,7 +80,7 @@
       "id": "stream",
       "title": "On air",
       "group": "stream",
-      "accent": "#8b4dff",
+      "accent": "#a27bff",
       "columns": 6,
       "rows": 4,
       "widgets": [
@@ -93,20 +93,20 @@
       "id": "chat",
       "title": "Chat",
       "group": "stream",
-      "accent": "#8b4dff",
+      "accent": "#a27bff",
       "columns": 6,
       "rows": 4,
       "widgets": [
         { "type": "stream-chat", "x": 1, "y": 1, "w": 5, "h": 4 },
         { "type": "show-quick",  "x": 6, "y": 1, "h": 3 },
-        { "type": "button",      "x": 6, "y": 4, "label": "Clip it", "icon": "replay", "action": "obs.saveReplay", "color": "#14bfc4" }
+        { "type": "button",      "x": 6, "y": 4, "label": "Clip it", "icon": "replay", "action": "obs.saveReplay", "color": "#2fcfd2" }
       ]
     },
     {
       "id": "camera",
       "title": "Camera",
       "group": "stream",
-      "accent": "#8b4dff",
+      "accent": "#a27bff",
       "columns": 1,
       "rows": 1,
       "widgets": [{ "type": "show-camera", "x": 1, "y": 1 }]
@@ -115,7 +115,7 @@
       "id": "stream-sound",
       "title": "Sound",
       "group": "stream",
-      "accent": "#8b4dff",
+      "accent": "#a27bff",
       "columns": 1,
       "rows": 1,
       "widgets": [
@@ -130,7 +130,7 @@
       "id": "titles",
       "title": "Titles",
       "group": "stream",
-      "accent": "#8b4dff",
+      "accent": "#a27bff",
       "columns": 1,
       "rows": 1,
       // The words live in config/stream.jsonc.
@@ -148,7 +148,7 @@
       "id": "pc",
       "title": "Numbers",
       "group": "pc",
-      "accent": "#1f9dff",
+      "accent": "#45aeff",
       "columns": 3,
       "rows": 2,
       "widgets": [
@@ -164,7 +164,7 @@
       "id": "pc-sound",
       "title": "Sound",
       "group": "pc",
-      "accent": "#1f9dff",
+      "accent": "#45aeff",
       "columns": 5,
       "rows": 1,
       "widgets": [
@@ -176,7 +176,7 @@
       "id": "power",
       "title": "Power",
       "group": "pc",
-      "accent": "#1f9dff",
+      "accent": "#45aeff",
       "columns": 1,
       "rows": 1,
       "widgets": [
@@ -188,20 +188,20 @@
     {
       "id": "apps",
       "title": "Apps",
-      "accent": "#ff8f1f",
+      "accent": "#ff9a3d",
       "columns": 5,
       "rows": 2,
       "widgets": [
-        { "type": "button", "x": 1, "y": 1, "label": "CS2",       "icon": "crosshair", "action": "cs2",           "color": "#ff9f1c" },
-        { "type": "button", "x": 2, "y": 1, "label": "Steam",     "icon": "game",      "action": "steam",         "color": "#1f6bf0" },
-        { "type": "button", "x": 3, "y": 1, "label": "YouTube",   "icon": "video",     "action": "youtube",       "color": "#dc2b26" },
-        { "type": "button", "x": 4, "y": 1, "label": "YT Studio", "icon": "sliders",   "action": "yt-studio",     "color": "#ff5c9e" },
-        { "type": "button", "x": 5, "y": 1, "label": "Twitch",    "icon": "chat",      "action": "twitch",        "color": "#9146ff" },
-        { "type": "button", "x": 1, "y": 2, "label": "Restream",  "icon": "broadcast", "action": "restream",      "color": "#14bfa6" },
-        { "type": "button", "x": 2, "y": 2, "label": "Snip",      "icon": "scissors",  "action": "snip",          "color": "#17b5e0" },
-        { "type": "button", "x": 3, "y": 2, "label": "Files",     "icon": "folder",    "action": "explorer",      "color": "#ffc21f" },
-        { "type": "button", "x": 4, "y": 2, "label": "Task Manager", "icon": "activity", "action": "task-mgr",    "color": "#7ed32f" },
-        { "type": "button", "x": 5, "y": 2, "label": "Lock PC",   "icon": "lock",      "action": "power.lock",    "color": "#5b63f5" }
+        { "type": "button", "x": 1, "y": 1, "label": "CS2",       "icon": "crosshair", "action": "cs2",           "color": "#ffb02e" },
+        { "type": "button", "x": 2, "y": 1, "label": "Steam",     "icon": "game",      "action": "steam",         "color": "#7a9dff" },
+        { "type": "button", "x": 3, "y": 1, "label": "YouTube",   "icon": "video",     "action": "youtube",       "color": "#ff7467" },
+        { "type": "button", "x": 4, "y": 1, "label": "YT Studio", "icon": "sliders",   "action": "yt-studio",     "color": "#ff7fb0" },
+        { "type": "button", "x": 5, "y": 1, "label": "Twitch",    "icon": "chat",      "action": "twitch",        "color": "#b892ff" },
+        { "type": "button", "x": 1, "y": 2, "label": "Restream",  "icon": "broadcast", "action": "restream",      "color": "#35d3b5" },
+        { "type": "button", "x": 2, "y": 2, "label": "Snip",      "icon": "scissors",  "action": "snip",          "color": "#4cc8f0" },
+        { "type": "button", "x": 3, "y": 2, "label": "Files",     "icon": "folder",    "action": "explorer",      "color": "#ffd23f" },
+        { "type": "button", "x": 4, "y": 2, "label": "Task Manager", "icon": "activity", "action": "task-mgr",    "color": "#a4dc3f" },
+        { "type": "button", "x": 5, "y": 2, "label": "Lock PC",   "icon": "lock",      "action": "power.lock",    "color": "#8f97ff" }
       ]
     }
   ]

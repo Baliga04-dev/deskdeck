@@ -241,9 +241,12 @@ start opens home. A deck with no doors keeps the old behaviour: every page in on
 
 ### Colour (`panel/static/styles.css`)
 
-Every section has a colour: its page's `accent` in `deck.jsonc`. It fills the door, then the page behind it. Keys are
-solid blocks of their own colour, with white or near-black words, whichever reads on it. Numbers are dark glass
-tinted with a colour each. The home screen takes its colour from the cover of what is playing.
+Every section has a colour: its page's `accent` in `deck.jsonc`. It fills the door, then the page behind it, flat. Keys are
+enamel caps: one solid colour, lettered in a deep shade of that same colour (white on the red ones), with a lip at the
+bottom that goes under when pressed. A door's icon is printed on it larger than the door. Numbers and panels are cut into
+the page in a darker shade, without outlines, and figures are heavy and condensed to read from across the desk. The home
+screen takes its colour from the cover of what is playing. Pick key colours with an OKLCH lightness around 0.7 to 0.85;
+names then keep at least 4.5:1.
 
 Because everything has a hue, state never rests on hue alone:
 

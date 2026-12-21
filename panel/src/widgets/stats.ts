@@ -67,9 +67,7 @@ function sparkline(root: HTMLElement, graph: Graph, floor: number, ctx: WidgetCo
   const area = svgEl("polygon");
   const line = svgEl("polyline");
   svg.append(area, line);
-  const dot = el("i", "spark-dot");
-  dot.hidden = true;
-  root.append(svg, dot);
+  root.append(svg);
   const draw = () => {
     const list = history[graph];
     const last = list.at(-1);
@@ -81,8 +79,6 @@ function sparkline(root: HTMLElement, graph: Graph, floor: number, ctx: WidgetCo
     const path = pts.map((p) => p.join(",")).join(" ");
     line.setAttribute("points", path);
     area.setAttribute("points", `${pts[0]![0]},100 ${path} 60,100`);
-    dot.hidden = false;
-    dot.style.setProperty("--y", height(last.v).toFixed(1));
   };
   requestAnimationFrame(draw);
   ctx.every(1000, draw);
