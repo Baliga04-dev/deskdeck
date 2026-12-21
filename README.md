@@ -40,7 +40,7 @@ permission once; choose *Yes*. From then on:
 
 - **When the PC turns on**, the phone shows *Your PC is on* until you sign in, then turns into the deck by itself.
 - **When you sign in**, the deck starts within seconds. It doesn't need WSL or a terminal, and if it ever stops it
-  restarts itself.
+  restarts itself, within five minutes at worst.
 - **While a phone has the deck open**, the PC doesn't fall asleep on its own, as long as it's plugged in. While it does
   sleep (lid closed, *Sleep* tapped) the deck can't answer; it's back when the PC wakes.
 

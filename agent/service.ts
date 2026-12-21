@@ -1,11 +1,12 @@
 // Keeps DeskDeck running in the background: starts the agent, starts it again whenever it stops, and writes
-// what it prints to logs/deskdeck.log. Windows starts this at sign-in (see install.ts).
+// what it prints to logs/deskdeck.log. Windows starts this at sign-in, and looks every few minutes whether it is still
+// there (see install.ts).
 //   node agent/service.ts                 run (until told to stop)
-//   node agent/service.ts --background    start a windowless copy of this and return at once
-//   node agent/service.ts --stop          stop the one that's running
+//   node agent/service.ts --background    start a windowless copy of this, unless one runs already, and return at once
+//   node agent/service.ts --stop          stop the one that's running (Windows brings it back within minutes)
 
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { appendFileSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Server } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -146,6 +147,39 @@ export function requestStop(pipe = CONTROL_PIPE, timeoutMs = 10_000): Promise<bo
   });
 }
 
+/** Whether a DeskDeck service owns the control pipe. Asks nothing of it. */
+export function isRunning(pipe = CONTROL_PIPE): Promise<boolean> {
+  return new Promise((done) => {
+    const socket = createConnection(pipe);
+    const finish = (result: boolean) => {
+      socket.destroy();
+      done(result);
+    };
+    socket.once("connect", () => finish(true));
+    // Anything but "nobody there" (a busy pipe, say) means someone is.
+    socket.once("error", (err: NodeJS.ErrnoException) => finish(err.code !== "ENOENT" && err.code !== "ECONNREFUSED"));
+  });
+}
+
+/** An update that died halfway must not keep the deck away for good. */
+const HOLD_MS = 5 * 60_000;
+const holdPath = (root: string) => join(root, "logs", "updating");
+
+/** While an update swaps the files, Windows' regular look must not start the deck from half of them. */
+export function hold(root: string): void {
+  mkdirSync(dirname(holdPath(root)), { recursive: true });
+  writeFileSync(holdPath(root), "");
+}
+
+export function release(root: string): void {
+  rmSync(holdPath(root), { force: true });
+}
+
+export function isHeld(root: string, now = Date.now()): boolean {
+  const since = statSync(holdPath(root), { throwIfNoEntry: false })?.mtimeMs;
+  return since !== undefined && Math.abs(now - since) < HOLD_MS;
+}
+
 /** The scheduled task that runs waiting.ts until someone signs in (windows-setup.ps1). */
 export const WAITING_TASK = "DeskDeck before sign-in";
 
@@ -187,9 +221,10 @@ if (import.meta.main) {
     options: { background: { type: "boolean", default: false }, stop: { type: "boolean", default: false } },
   });
   if (flags.stop) {
-    console.log((await requestStop()) ? "DeskDeck stopped." : "DeskDeck wasn't running in the background.");
+    console.log((await requestStop()) ? "DeskDeck stopped. If it starts with Windows, it is back within a few minutes." : "DeskDeck wasn't running in the background.");
   } else if (flags.background) {
-    spawn(process.execPath, [import.meta.filename], { cwd: ROOT, detached: true, windowsHide: true, stdio: "ignore" }).unref();
+    // Windows runs this every few minutes, so it is quick and says nothing when there is nothing to do.
+    if (!isHeld(ROOT) && !(await isRunning())) spawn(process.execPath, [import.meta.filename], { cwd: ROOT, detached: true, windowsHide: true, stdio: "ignore" }).unref();
   } else {
     await run();
   }

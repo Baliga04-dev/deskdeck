@@ -2,12 +2,12 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { prepareDeskDeck, refuseWhileLive, runtimePackages, setupGaps, switchDeskDeck } from "../agent/install.ts";
-import { LogFile, Supervisor, listenForStop, nextWait, requestStop } from "../agent/service.ts";
+import { LogFile, Supervisor, hold, isHeld, isRunning, listenForStop, release, nextWait, requestStop } from "../agent/service.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "deskdeck-service-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -113,6 +113,32 @@ describe("background service", () => {
     assert.equal(stopped, 1);
     await new Promise((done) => first.close(done));
     assert.equal(await requestStop(pipe), false);
+  });
+
+  it("tells whether a service runs without disturbing it", async () => {
+    const pipe = join(dir, "look.sock");
+    assert.equal(await isRunning(pipe), false);
+    let stopped = 0;
+    const service = await listenForStop(pipe, async () => void stopped++);
+    assert.ok(service);
+    assert.equal(await isRunning(pipe), true);
+    assert.equal(await isRunning(pipe), true);
+    assert.equal(stopped, 0);
+    await new Promise((done) => service.close(done));
+    assert.equal(await isRunning(pipe), false);
+  });
+
+  it("stays down during an update, but not after one that died", () => {
+    const root = join(dir, "held");
+    assert.equal(isHeld(root), false);
+    hold(root);
+    assert.equal(isHeld(root), true);
+    release(root);
+    assert.equal(isHeld(root), false);
+    hold(root);
+    const old = new Date(Date.now() - 6 * 60_000);
+    utimesSync(join(root, "logs", "updating"), old, old);
+    assert.equal(isHeld(root), false);
   });
 
   it("starts a new log when the old one is big", () => {

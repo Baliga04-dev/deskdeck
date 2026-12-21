@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 import { ROOT, loadDeck } from "./config.ts";
 import { errorMessage } from "./log.ts";
 import { fixedAddress, lanAddresses } from "./pairing.ts";
-import { WAITING_TASK, requestStop } from "./service.ts";
+import { WAITING_TASK, hold, release, requestStop } from "./service.ts";
 
 /** Replaced whole on every update. */
 const CODE = ["agent", "shared", join("panel", "static")];
@@ -118,6 +118,9 @@ function writeShortcut(path: string, installed: string): void {
 
 const SIGN_IN_TASK = "DeskDeck";
 
+/** Runs a program without the console window Windows would otherwise flash over a game every few minutes. */
+const windowless = () => join(process.env.SystemRoot ?? "C:\\Windows", "System32", "conhost.exe");
+
 /** The one-time Windows setup: what each scheduled task runs, the fixed addresses, and the page for before sign-in. */
 export interface Setup {
   tasks: Record<string, string>;
@@ -139,7 +142,7 @@ const protectedPage = () => join(process.env.ProgramFiles ?? "C:\\Program Files"
 
 function wantedSetup(service: string, port: number, addresses: readonly string[]): Setup {
   return {
-    tasks: { [SIGN_IN_TASK]: `${process.execPath} "${service}" --background`, [WAITING_TASK]: `${process.execPath} "${protectedPage()}" ${port}` },
+    tasks: { [SIGN_IN_TASK]: `${windowless()} --headless "${process.execPath}" "${service}" --background`, [WAITING_TASK]: `${process.execPath} "${protectedPage()}" ${port}` },
     addresses,
     waitingPage: readFileSync(join(import.meta.dirname, "waiting.ts"), "utf8"),
   };
@@ -221,7 +224,7 @@ async function install(installed: string): Promise<void> {
   const notes: string[] = [];
   if (setupGaps(readSetup(), want).length) {
     console.log("\n  Windows is asking for permission (look for its shield in the taskbar): choose Yes.");
-    console.log("  It is for starting with Windows and for keeping the same address. You won't be asked again.");
+    console.log("  It is for starting with Windows, coming back when it stops, and keeping the same address. You won't be asked again.");
     notes.push(
       ...elevate(join(installed, NEXT, "agent", "windows-setup.ps1"), {
         Addresses: addresses.join(","),
@@ -235,6 +238,16 @@ async function install(installed: string): Promise<void> {
   const gaps = setupGaps(readSetup(), want);
 
   await checkLive();
+  hold(installed);
+  try {
+    await swap(installed, port, gaps, notes, addresses);
+  } finally {
+    release(installed);
+  }
+}
+
+/** Takes the running deck down, puts the new one in its place and starts it. */
+async function swap(installed: string, port: number, gaps: string[], notes: string[], addresses: readonly string[]): Promise<void> {
   await requestStop();
   const portFree = async () => ((await health(port)) === null ? true : null);
   if (!(await until(portFree, 3000))) {
@@ -244,6 +257,7 @@ async function install(installed: string): Promise<void> {
   const { kept } = switchDeskDeck(ROOT, installed);
   const shortcut = shortcutPath();
   writeShortcut(shortcut, installed);
+  release(installed);
   // Started by Windows, exactly as at sign-in, so it doesn't belong to this terminal.
   if (gaps.some((gap) => gap.startsWith("task"))) spawn("explorer.exe", [shortcut], { detached: true, stdio: "ignore" }).unref();
   else execFileSync("schtasks.exe", ["/Run", "/TN", SIGN_IN_TASK], { windowsHide: true, stdio: "ignore" });
@@ -264,6 +278,7 @@ async function install(installed: string): Promise<void> {
 }
 
 async function uninstall(installed: string): Promise<void> {
+  hold(installed);
   await requestStop();
   rmSync(shortcutPath(), { force: true });
   const addresses = loadDeck(join(installed, "config", "deck.jsonc")).deck?.server.addresses ?? [];
@@ -271,7 +286,9 @@ async function uninstall(installed: string): Promise<void> {
     console.log("\n  Windows is asking for permission to take the start-up tasks and the fixed address away: choose Yes.");
     for (const note of elevate(join(installed, "agent", "windows-setup.ps1"), { Addresses: addresses.join(",") }, true).notes) console.log(`  Note: ${note}`);
   }
-  console.log(`\n  DeskDeck is stopped and won't start by itself any more.`);
+  release(installed);
+  const left = Object.values(readSetup().tasks).some(Boolean);
+  console.log(left ? "\n  DeskDeck's start-up tasks are still there, so Windows will start it again. Run this again and choose Yes." : "\n  DeskDeck is stopped and won't start by itself any more.");
   console.log(`  Its folder, with your pairing code and pictures, is still there: ${installed}\n`);
 }
 

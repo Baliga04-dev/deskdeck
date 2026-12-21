@@ -400,6 +400,10 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
   sign-in task runs as you, with your normal rights, because keys, media and apps belong to your desktop. Fast
   start-up resumes instead of booting and skips boot triggers, so the other task also listens for the Kernel-Boot
   event that comes with both.
+- **Back within five minutes.** The service restarts the agent; the sign-in task restarts the service. Every five minutes
+  it runs `service.ts --background`, which looks at the control pipe and leaves without a word when a service answers.
+  `conhost --headless` keeps the look windowless, so nothing flashes over a game. An update puts a `logs/updating` mark
+  down while it swaps the files, which the look respects for at most five minutes.
 - **Before sign-in there is only a page.** `waiting.ts` knows no pairing code, controls nothing and imports nothing. It
   runs as Windows' least-privileged account from `Program Files`, where only an administrator can change it: a
   program that runs before sign-in must not be editable by anything running as you. It checks for the real deck every

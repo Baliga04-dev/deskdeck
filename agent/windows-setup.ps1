@@ -1,6 +1,7 @@
 # The part of DeskDeck's install that needs an administrator, once. Started by install.ts; Windows asks you first.
 #   1. Fixed addresses: this PC keeps them next to whatever the router hands out, so the phone's address never changes.
-#   2. Two scheduled tasks: one starts DeskDeck the moment you sign in, with your normal rights. The other shows the
+#   2. Two scheduled tasks: one starts DeskDeck the moment you sign in, with your normal rights, and looks
+#      every five minutes whether it is still there. The other shows the
 #      phone a "your PC is on" page (waiting.ts) from the moment Windows starts until then. That one runs as Windows'
 #      Local Service account, and its file goes to Program Files, where only an administrator can change it.
 # Run it with -Remove to undo all of it. Nothing of DeskDeck ever runs as administrator.
@@ -52,8 +53,11 @@ function Set-Addresses([string[]]$wanted) {
 
 function Get-Sid { (New-Object Security.Principal.NTAccount $User).Translate([Security.Principal.SecurityIdentifier]).Value }
 
-function Register-Deck([string]$name, [string]$about, [string]$triggers, [string]$principal, [string]$script, [string]$arguments) {
+function Register-Deck([string]$name, [string]$about, [string]$triggers, [string]$principal, [string]$script, [string]$arguments, [switch]$Windowless) {
   $esc = { param($s) [Security.SecurityElement]::Escape($s) }
+  # A console program started on your desktop gets a window; conhost --headless gives it none.
+  $command = if ($Windowless) { Join-Path $env:SystemRoot 'System32\conhost.exe' } else { $Node }
+  $line = if ($Windowless) { "--headless `"$Node`" `"$script`" $arguments" } else { "`"$script`" $arguments" }
   $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -70,8 +74,8 @@ function Register-Deck([string]$name, [string]$about, [string]$triggers, [string
     <Priority>4</Priority>
   </Settings>
   <Actions Context="Author"><Exec>
-    <Command>$(& $esc $Node)</Command>
-    <Arguments>$(& $esc "`"$script`" $arguments")</Arguments>
+    <Command>$(& $esc $command)</Command>
+    <Arguments>$(& $esc $line)</Arguments>
     <WorkingDirectory>$(& $esc (Split-Path $script))</WorkingDirectory>
   </Exec></Actions>
 </Task>
@@ -94,9 +98,9 @@ try {
   } else {
     $wanted = @($Addresses -split ',' | Where-Object { $_ })
     if ($wanted.Count) { Set-Addresses $wanted }
-    Register-Deck $SIGN_IN 'Starts DeskDeck the moment you sign in.' `
-      "<LogonTrigger><UserId>$([Security.SecurityElement]::Escape($User))</UserId></LogonTrigger>" `
-      "<UserId>$(Get-Sid)</UserId><LogonType>InteractiveToken</LogonType>" $Service '--background'
+    Register-Deck $SIGN_IN 'Starts DeskDeck the moment you sign in, and again within five minutes if it ever stops.' `
+      "<LogonTrigger><UserId>$([Security.SecurityElement]::Escape($User))</UserId></LogonTrigger><TimeTrigger><Repetition><Interval>PT5M</Interval></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary></TimeTrigger>" `
+      "<UserId>$(Get-Sid)</UserId><LogonType>InteractiveToken</LogonType>" $Service '--background' -Windowless
 
     $page = Join-Path $PROTECTED 'waiting.ts'
     New-Item -ItemType Directory -Path $PROTECTED -Force | Out-Null
