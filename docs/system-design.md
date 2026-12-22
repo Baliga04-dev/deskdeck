@@ -239,22 +239,27 @@ closed section costs nothing and its widgets unsubscribe. Leaving home pushes a 
 back gesture (and Escape) returns home; the open page survives a reload through `sessionStorage`, while a fresh
 start opens home. A deck with no doors keeps the old behaviour: every page in one swipeable row.
 
-### Colour (`panel/static/styles.css`)
+### Glass (`panel/static/styles.css`)
 
-Every section has a colour: its page's `accent` in `deck.jsonc`. It fills the door, then the page behind it, flat. Keys are
-enamel caps: one solid colour, lettered in a deep shade of that same colour (white on the red ones), with a lip at the
-bottom that goes under when pressed. A door's icon is printed on it larger than the door. Numbers and panels are cut into
-the page in a darker shade, without outlines, and figures are heavy and condensed to read from across the desk. The home
-screen takes its colour from the cover of what is playing. Pick key colours with an OKLCH lightness around 0.7 to 0.85;
-names then keep at least 4.5:1.
+The deck is dark and stays quiet until something needs you. One light sits above the upper left corner, and everything you
+can press is glass that catches it: a faint fill, and a 1px edge that is bright where the light lands and nearly gone in
+the middle. Things you read (clock, numbers, chat, the song) sit straight on the dark with no box, so an edge always means
+"you can press this". At home a second light comes from the cover of what is playing.
 
-Because everything has a hue, state never rests on hue alone:
+There is no `backdrop-filter`. The ground has no detail to blur, and on an always-on phone it would cost frames all day.
+
+The deck has no colour of its own. Two colours mean something, and nothing else may use them:
 
 | Looks like | Means |
 |------------|-------|
 | white ring | chosen |
-| red with a white ring, red edge around the phone, other shots dark | viewers are getting this now |
-| amber | held back from viewers, or needs you: a break, a muted mic, a hot GPU |
+| solid red, the only solid fill; red edge around the phone, and every glass edge turns red with it | viewers are getting this now |
+| amber ring on a faint amber tint | held back from viewers, or needs you: a break, a muted mic, a hot GPU, a shutdown counting down, a lost connection |
+| no light on it | can't be used right now; the words say why |
+
+Recording is not on air, so it is white: the dot fills and the time runs. Chat shows each platform by its mark, because
+YouTube's red would say "on air". In `deck.jsonc`, `color` on a button or door tints only its icon, and a page's `accent`
+tints only the light behind it.
 
 ### Touch (`panel/src/main.ts`, `panel/src/widgets/context.ts`)
 

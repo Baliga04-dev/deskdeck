@@ -83,17 +83,17 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 ## Pages and widgets
 
 ```jsonc
-{ "id": "stream", "title": "Stream", "icon": "broadcast", "accent": "#ff2d3f", "columns": 6, "rows": 3, "widgets": [ … ] }
+{ "id": "stream", "title": "Stream", "icon": "broadcast", "columns": 6, "rows": 3, "widgets": [ … ] }
 ```
 
-`icon` (optional) shows on the page's tab; `accent` (optional) colours the page's
-background, its open tab, its faders, and buttons without their own `color`; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
+`icon` (optional) shows on the page's tab; `accent` (optional, a CSS colour) tints the light behind the page; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
 
 **Home and doors.** When the first page has `door` widgets it becomes the home screen: the phone opens on it,
 and each door opens its page together with the other pages of that page's `group` (tabs along the bottom, and
 a Home button; Android's back gesture also goes home). A page without a group opens on its own. Without doors,
 every page sits in one row you swipe through, as before. Each widget has `type`, `x` and `y` (1-based column and row), optional `w` and
-`h` (span, default 1), optional `title` and `color`. Widgets must not overlap or stick out of the grid. In
+`h` (span, default 1), optional `title`, and `color` on buttons and doors, which tints the icon (leave it out for white; red and amber
+already mean "live" and "needs you"). Widgets must not overlap or stick out of the grid. In
 portrait, a wide page is turned sideways automatically.
 
 | `type` | Extra fields | Shows |

@@ -46,7 +46,7 @@ function messageNode(m: ChatMessage): HTMLElement {
     return li;
   }
   const author = el("span", "c-author", m.author);
-  author.style.color = readableColor(m.color, m.author);
+  author.style.setProperty("--who", readableColor(m.color, m.author));
   li.append(author);
   if (m.paid) li.append(el("span", "c-paid", m.paid));
   if (m.text) li.append(el("span", "c-text", m.text));

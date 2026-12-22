@@ -1,13 +1,12 @@
-/* DeskDeck panel. One typeface, and enamel keycaps:
-     - Every section has a colour (its page's accent in deck.jsonc). It fills the door, then the page behind it, flat.
-     - Things you press are solid caps of one flat colour, lettered in a deep shade of that same colour (--ink), with a
-       lip at the bottom that goes under when you press.
-     - Things you read are cut into the page: a darker shade of it, no outline.
-     - Figures are heavy and condensed, so they read from across the desk.
-   State never rests on hue alone, now that everything has one:
-     white ring            chosen
-     red with a ring       viewers are getting this now; the phone gets a red edge and the other shots go dark
-     amber                 held back from viewers, or needs you: a break, a muted mic, a hot GPU */
+/* DeskDeck panel. A dark deck that stays quiet until something needs you.
+     - One light, from the upper left. It catches the edge of whatever you can press; that lit edge is the glass.
+     - Things you read (clock, numbers, chat, the song) sit straight on the dark, with no box around them.
+     - No colour of its own. Two colours mean something, and nothing else may use them:
+         red      viewers are getting this now. The only solid fill on the deck.
+         amber    held back from viewers, or needs you: a break, a muted mic, a hot GPU, a lost connection.
+     - White ring: chosen.
+     - On air, the light itself turns: every edge picks up the red (or, on a break, the amber) of the tally frame.
+   There is no backdrop blur: the ground has no detail to blur, and it would cost the phone frames all day. */
 
 @font-face {
   font-family: "Saira";
@@ -18,33 +17,28 @@
 }
 
 :root {
-  --bg: #000;
-  --tile: rgb(10 12 15 / 0.72);
-  --tile-2: #1c2027;
-  --tile-3: #2b313b;
-  --line: #1d222a;
-  --line-2: #414957;
-  --text: #f1f3f6;
-  --muted: #98a1b0;
-  --faint: #7d8696;
-  --ok: #35d07f;
+  /* The light, as "r g b" so every edge can take its own strength of it. */
+  --light: 255 255 255;
+  --ground: #07080a;
+  --well: rgb(0 0 0 / 0.38);
+  --tile: transparent;
+  --tile-2: rgb(255 255 255 / 0.07);
+  --tile-3: rgb(255 255 255 / 0.15);
+  --line: rgb(255 255 255 / 0.09);
+  --line-2: rgb(255 255 255 / 0.2);
+  --text: #f1f2f4;
+  --muted: #a8acb4;
+  --faint: #7f848d;
   --warn: #ffb224;
-  --hot: #ff4d5e;
+  --warn-tint: rgb(255 178 36 / 0.13);
   --live: #ff3b41;
   /* Behind white words, where --live is too light to read on. */
   --live-fill: #dc2730;
-  --on-warn: #1c1200;
-  --info: #5aa9e6;
-  --mark: #f2c230;
-  --twitch: #a970ff;
-  --youtube: #ff4e45;
-  --page-accent: var(--info);
-  --glow: #4a5cff;
+  --glow: #59606c;
   --radius: 18px;
-  --radius-ctl: 12px;
-  --gap: 10px;
+  --radius-ctl: 13px;
+  --gap: 12px;
   --hold-ms: 650ms;
-  --edge: inset 0 -3px 0 rgb(0 0 0 / 0.24);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: dark;
 }
@@ -59,7 +53,7 @@
 html,
 body {
   height: 100%;
-  background: var(--bg);
+  background: var(--ground);
   color: var(--text);
   overflow: hidden;
   overscroll-behavior: none;
@@ -126,22 +120,40 @@ svg {
 
 /* ---------- the light ---------- */
 
+/* A lamp above the upper left corner. A page's `accent` in deck.jsonc tints it. */
 #glow {
   position: absolute;
   inset: 0;
-  background: var(--ground);
+  opacity: 0.17;
+  background: radial-gradient(95% 130% at 12% -18%, var(--page-accent, #aeb6c4), transparent 72%);
+  transition: opacity 0.4s ease;
 }
 
-/* At home the light comes from the cover of what is playing. */
-body.at-home {
-  --page-accent: var(--glow);
+/* At home a second one: the cover of what is playing. */
+body.at-home #glow {
+  opacity: 0.3;
+  background:
+    radial-gradient(58% 92% at 62% 22%, var(--glow), transparent 74%),
+    radial-gradient(80% 120% at 6% -20%, #7c8492, transparent 70%);
 }
 
-/* An average of a picture is always a bit muddy: bring its colour back up, and leave grey covers grey. */
-@supports (color: oklch(from red l c h)) {
-  body.at-home {
-    --page-accent: oklch(from var(--glow) 0.6 min(0.2, c * 2.4) h);
-  }
+/* On air, the lamp is the tally light. */
+body[data-air="live"] {
+  --light: 255 168 166;
+}
+
+body[data-air="away"] {
+  --light: 255 212 140;
+}
+
+body[data-air="live"] #glow {
+  opacity: 0.13;
+  background: radial-gradient(95% 130% at 12% -18%, var(--live), transparent 72%);
+}
+
+body[data-air="away"] #glow {
+  opacity: 0.11;
+  background: radial-gradient(95% 130% at 12% -18%, var(--warn), transparent 72%);
 }
 
 #tally {
@@ -302,13 +314,7 @@ body.at-home #bar {
   border-radius: 999px;
   font-size: 15px;
   font-weight: 600;
-  background: var(--tile-2);
   position: relative;
-  box-shadow: var(--edge);
-}
-
-#home.down {
-  background: var(--tile-3);
 }
 
 #home svg {
@@ -358,19 +364,17 @@ body.at-home #bar {
 
 .tab.active {
   color: var(--text);
-  background: var(--tile-3);
-}
-
-.tab.active svg {
-  color: var(--page-accent);
 }
 
 /* A section with one page has nothing to switch to: its name is a heading, not a tab. */
 #tabs.only .tab.active {
-  color: var(--text);
   background: none;
   box-shadow: none;
   pointer-events: none;
+}
+
+#tabs.only .tab.active::before {
+  display: none;
 }
 
 #status {
@@ -394,8 +398,8 @@ body.at-home #bar {
 }
 
 body[data-air="away"] #air {
-  color: var(--on-warn);
-  background: var(--warn);
+  color: var(--warn);
+  background: var(--warn-tint);
 }
 
 .conn-dot {
@@ -407,8 +411,9 @@ body[data-air="away"] #air {
   background: var(--faint);
 }
 
+/* Connected is how it should be, so it says nothing. */
 body[data-conn="online"] .conn-dot {
-  background: var(--ok);
+  background: rgb(255 255 255 / 0.34);
 }
 
 body[data-conn="connecting"] .conn-dot {
@@ -417,7 +422,7 @@ body[data-conn="connecting"] .conn-dot {
 
 body[data-conn="offline"] .conn-dot,
 body[data-conn="unpaired"] .conn-dot {
-  background: var(--hot);
+  background: var(--warn);
 }
 
 @media (max-width: 620px) {
@@ -458,7 +463,7 @@ body[data-conn="unpaired"] .conn-dot {
   gap: 10px;
   padding: 32px;
   text-align: center;
-  background: var(--bg);
+  background: var(--ground);
   z-index: 20;
 }
 
@@ -493,18 +498,18 @@ body[data-conn="unpaired"] .conn-dot {
   max-width: min(90vw, 560px);
   padding: 11px 18px;
   border-radius: 14px;
-  background: #431a1f;
-  color: #ffdfe2;
+  background: #2a2110;
+  color: #ffdfa3;
   font-size: 15px;
   line-height: 1.4;
   z-index: 30;
   pointer-events: none;
-  box-shadow: 0 0 0 1px var(--line-2), 0 8px 24px rgb(0 0 0 / 0.6);
+  box-shadow: 0 0 0 1px var(--line-2);
   transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), display 200ms allow-discrete;
 }
 
 #toast.info {
-  background: var(--tile-3);
+  background: #1d2025;
   color: var(--text);
 }
 
@@ -539,24 +544,23 @@ body[data-conn="unpaired"] .conn-dot {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: clamp(10px, 1.6vmin + 6px, 18px);
+  --pad: clamp(10px, 1.6vmin + 6px, 18px);
+  padding: var(--pad);
   background: var(--tile);
   border-radius: var(--radius);
   overflow: hidden;
-  --accent: var(--page-accent);
 }
 
-/* Sits straight on the black: groups of keys, the clock. */
+/* No margin of its own either: groups of keys, the clock. */
 .tile.bare {
   padding: 0;
   background: none;
   border-radius: 0;
   overflow: visible;
-  box-shadow: none;
 }
 
 .label {
-  font-size: clamp(13px, 10cqmin,17px);
+  font-size: clamp(13px, 10cqmin, 17px);
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -588,9 +592,9 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .time-main {
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  font-stretch: 76%;
+  font-weight: 250;
+  letter-spacing: -0.035em;
+  font-stretch: 92%;
 }
 
 .time-side {
@@ -599,7 +603,7 @@ body[data-conn="unpaired"] .conn-dot {
   gap: 0.25em;
   margin: 0.1em 0 0 0.6em;
   font-size: 0.17em;
-  font-weight: 600;
+  font-weight: 400;
   line-height: 1;
   color: var(--muted);
 }
@@ -607,26 +611,24 @@ body[data-conn="unpaired"] .conn-dot {
 .date {
   margin-top: clamp(8px, 7cqh, 18px);
   font-size: clamp(17px, 10.5cqh, 26px);
-  font-weight: 600;
+  font-weight: 450;
 }
 
 /* ---------- home: doors ---------- */
 
 .door {
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 6px;
   text-align: left;
-  background: color-mix(in srgb, var(--accent) 4%, var(--tile-2));
-  box-shadow: var(--edge);
 }
 
+/* The drawing starts at the same left edge as the name under it (--inset is its own empty margin, out of 24). */
 .door svg {
-  width: min(78cqh, 62cqw);
+  flex: none;
+  width: clamp(26px, 30cqh, 44px);
   height: auto;
-  color: var(--accent);
-  position: absolute;
-  right: -6cqw;
-  top: -8cqh;
+  margin-left: calc(var(--inset, 0) / -24 * clamp(26px, 30cqh, 44px));
+  color: var(--accent, var(--text));
 }
 
 .door-words {
@@ -637,8 +639,8 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .door-name {
-  font-size: clamp(24px, 27cqh, 40px);
-  font-weight: 700;
+  font-size: clamp(21px, 23cqh, 34px);
+  font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.01em;
 }
@@ -649,7 +651,7 @@ body[data-conn="unpaired"] .conn-dot {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 @media (orientation: portrait) {
@@ -711,8 +713,8 @@ body[data-conn="unpaired"] .conn-dot {
 
 .track .title {
   margin-top: 2px;
-  font-size: clamp(18px, 12cqh,30px);
-  font-weight: 700;
+  font-size: clamp(18px, 12cqh, 30px);
+  font-weight: 600;
   line-height: 1.25;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -762,8 +764,6 @@ body[data-conn="unpaired"] .conn-dot {
 .controls .play {
   width: clamp(48px, 28cqh, 62px);
   height: clamp(48px, 28cqh, 62px);
-  color: #000;
-  background: var(--text);
 }
 
 .controls .play svg {
@@ -791,7 +791,7 @@ body[data-conn="unpaired"] .conn-dot {
   font-size: 18px;
   text-align: right;
   color: var(--text);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .fader {
@@ -806,29 +806,29 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .fader::-webkit-slider-runnable-track {
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(to right, var(--level) var(--fill, 0%), rgb(255 255 255 / 0.28) var(--fill, 0%));
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, rgb(255 255 255 / 0.82) var(--fill, 0%), rgb(255 255 255 / 0.17) var(--fill, 0%));
 }
 
 .fader::-moz-range-track {
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(to right, var(--level) var(--fill, 0%), rgb(255 255 255 / 0.28) var(--fill, 0%));
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, rgb(255 255 255 / 0.82) var(--fill, 0%), rgb(255 255 255 / 0.17) var(--fill, 0%));
 }
 
 .fader::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   margin-top: -10px;
   border-radius: 50%;
   background: var(--text);
 }
 
 .fader::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border: 0;
   border-radius: 50%;
   background: var(--text);
@@ -871,7 +871,7 @@ body[data-conn="unpaired"] .conn-dot {
 /* ---------- PC numbers ---------- */
 
 .meter {
-  --tint: var(--page-accent);
+  --tint: rgb(255 255 255 / 0.62);
   --spark: clamp(28px, 28cqh, 170px);
 }
 
@@ -887,17 +887,17 @@ body[data-conn="unpaired"] .conn-dot {
 .value {
   margin-top: 6px;
   font-size: clamp(34px, 50cqmin, 104px);
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-weight: 350;
+  letter-spacing: -0.025em;
   line-height: 0.9;
   white-space: nowrap;
-  font-stretch: 66%;
+  font-stretch: 82%;
 }
 
 .unit {
   margin-left: 4px;
   font-size: 0.36em;
-  font-weight: 600;
+  font-weight: 450;
   letter-spacing: 0;
   color: var(--muted);
   font-stretch: 100%;
@@ -921,9 +921,9 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .bar {
-  height: 14px;
+  height: 6px;
   margin-top: auto;
-  border-radius: 7px;
+  border-radius: 3px;
   background: rgb(255 255 255 / 0.12);
   overflow: hidden;
   flex: none;
@@ -938,13 +938,13 @@ body[data-conn="unpaired"] .conn-dot {
   transition: width 0.6s ease, background 0.6s;
 }
 
-.meter[data-level="warn"] {
+.meter:is([data-level="warn"], [data-level="hot"]) {
   --tint: var(--warn);
-  background: color-mix(in srgb, var(--warn) 10%, #0d0f12);
 }
+
 .meter[data-level="hot"] {
-  --tint: var(--hot);
-  background: color-mix(in srgb, var(--hot) 14%, #0d0f12);
+  background: var(--warn-tint);
+  box-shadow: inset 0 0 0 2px var(--warn);
 }
 
 .meter:is([data-level="warn"], [data-level="hot"]) .value,
@@ -954,9 +954,9 @@ body[data-conn="unpaired"] .conn-dot {
 
 .spark {
   position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
+  left: var(--pad);
+  bottom: 10px;
+  width: calc(100% - 2 * var(--pad));
   height: var(--spark);
   pointer-events: none;
   overflow: visible;
@@ -971,14 +971,14 @@ body[data-conn="unpaired"] .conn-dot {
 .spark polyline {
   fill: none;
   stroke: var(--tint);
-  stroke-width: 3;
+  stroke-width: 2;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
 
 .spark polygon {
   fill: var(--tint);
-  opacity: 0.5;
+  opacity: 0.12;
 }
 
 .empty .value {
@@ -1002,31 +1002,20 @@ body[data-conn="unpaired"] .conn-dot {
   border-radius: var(--radius);
   text-align: left;
   font-size: clamp(14px, 3.2vmin + 4px, 20px);
-  font-weight: 700;
+  font-weight: 550;
 }
 
-.btn {
-  background: color-mix(in srgb, var(--accent) 3%, var(--tile-2));
-  box-shadow: var(--edge);
-}
-
-.auto.down,
-.copy.down,
 .kit-title.down {
-  background: var(--tile-3);
-}
-
-.btn.active {
-  background: color-mix(in srgb, var(--accent) 26%, var(--tile-3));
+  background: var(--tile-2);
 }
 
 .chip {
   flex: none;
   display: grid;
   place-items: start;
-  width: clamp(30px, 46cqmin, 92px);
+  width: clamp(28px, 32cqmin, 60px);
   aspect-ratio: 1;
-  color: var(--accent);
+  color: var(--accent, var(--text));
 }
 
 .chip svg {
@@ -1040,8 +1029,8 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .btn .text {
-  font-size: clamp(14px, 14.5cqmin, 24px);
-  font-weight: 700;
+  font-size: clamp(14px, 14.5cqmin, 22px);
+  font-weight: 550;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1064,25 +1053,19 @@ body[data-conn="unpaired"] .conn-dot {
 }
 
 .key {
-  background: var(--tile-2);
   font-size: clamp(15px, 3.4vmin + 4px, 20px);
-  font-weight: 600;
   line-height: 1.15;
-  box-shadow: var(--edge);
 }
 
 .key svg {
-  width: clamp(30px, 17cqh, 58px);
+  width: clamp(28px, 14cqh, 48px);
   height: auto;
-  color: var(--muted);
 }
 
 /* Already lit: pressing darkens them. */
-.key.on.down,
-.key-mic.muted.down,
-.pill-btn.down,
+.key.on-air.down,
+.pill-btn.go.down,
 .power-cancel.down,
-.controls .play.down,
 .c-more.down {
   filter: brightness(0.8);
 }
@@ -1100,7 +1083,7 @@ body[data-conn="unpaired"] .conn-dot {
 .hold-fill {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: rgb(255 255 255 / 0.2);
   transform: scaleX(0);
   transform-origin: left;
   pointer-events: none;
@@ -1158,8 +1141,6 @@ body[data-conn="unpaired"] .conn-dot {
   padding: 0 20px;
   border-radius: 999px;
   font-weight: 600;
-  background: var(--tile-3);
-  box-shadow: var(--edge);
 }
 
 .pill-btn.go {
@@ -1188,20 +1169,18 @@ body[data-conn="unpaired"] .conn-dot {
   padding: 4px 8px;
   border-radius: 9px;
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 550;
   line-height: 1.15;
   color: var(--muted);
 }
 
 .seg.down {
   color: var(--text);
-  background: var(--tile-3);
+  background: var(--tile-2);
 }
 
 .seg.on {
   color: var(--text);
-  background: var(--line-2);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
 }
 
 /* ---------- stream: what viewers see ---------- */
@@ -1315,8 +1294,6 @@ body[data-air="away"] .preview::after {
   padding: 8px 18px;
   border-radius: var(--radius);
   text-align: left;
-  background: var(--tile-2);
-  box-shadow: var(--edge);
 }
 
 .auto svg {
@@ -1333,7 +1310,7 @@ body[data-air="away"] .preview::after {
 
 .auto-name {
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
 }
 
@@ -1345,15 +1322,11 @@ body[data-air="away"] .preview::after {
   text-overflow: ellipsis;
 }
 
-.auto.on {
-  background: var(--tile-2);
-}
-
 .auto.on svg {
-  color: var(--ok);
+  color: var(--text);
 }
 
-.auto.on:disabled svg {
+.auto:not(.on) .auto-name {
   color: var(--muted);
 }
 
@@ -1395,7 +1368,7 @@ body[data-air="away"] .preview::after {
   aspect-ratio: 16 / 9;
   border-radius: 14px;
   overflow: hidden;
-  background: #0d1014;
+  background: rgb(0 0 0 / 0.4);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -1493,7 +1466,7 @@ body[data-air="away"] .preview::after {
 .spot.on {
   color: var(--text);
   background: var(--tile-3);
-  border-radius: 4px;
+  border-radius: 6px;
   box-shadow: 0 0 0 2px var(--text);
 }
 
@@ -1592,8 +1565,6 @@ body[data-air="live"] .spot.on {
 
 .kit-title.on {
   color: var(--text);
-  background: var(--tile-3);
-  box-shadow: var(--edge);
 }
 
 .kit-problem {
@@ -1619,8 +1590,6 @@ body[data-air="live"] .spot.on {
   padding: 6px 16px;
   border-radius: var(--radius);
   text-align: left;
-  background: var(--tile-2);
-  box-shadow: var(--edge);
 }
 
 .copy svg {
@@ -1637,7 +1606,7 @@ body[data-air="live"] .spot.on {
 
 .copy .lbl {
   font-size: 19px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .copy-hint {
@@ -1674,6 +1643,14 @@ body[data-air="live"] .spot.on {
 
 /* ---------- power ---------- */
 
+.power {
+  padding: 4px 0 0;
+}
+
+.power > .label {
+  padding-left: 2px;
+}
+
 .power-grid {
   flex: 1;
   min-height: 0;
@@ -1692,12 +1669,9 @@ body[data-air="live"] .spot.on {
   align-items: flex-start;
   justify-content: flex-end;
   gap: 2px;
-  border-radius: var(--radius-ctl);
-  background: var(--tile-2);
+  border-radius: var(--radius);
   color: var(--text);
-  --accent: var(--info);
-  box-shadow: var(--edge);
-  padding: 14px 12px 16px;
+  padding: 14px 12px 16px 14px;
 }
 
 /* Keys without a "Hold" line keep its room, so every icon and name sits at the same height. */
@@ -1708,7 +1682,7 @@ body[data-air="live"] .spot.on {
 
 .power-btn svg {
   position: relative;
-  width: clamp(30px, 21cqh, 72px);
+  width: clamp(28px, 15cqh, 52px);
   height: auto;
   fill: currentColor;
   margin-bottom: auto;
@@ -1717,8 +1691,8 @@ body[data-air="live"] .spot.on {
 .power-label {
   position: relative;
   max-width: 100%;
-  font-size: clamp(13px, min(9cqh, 2.6cqw), 23px);
-  font-weight: 700;
+  font-size: clamp(13px, min(9cqh, 2.6cqw), 22px);
+  font-weight: 550;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -1749,10 +1723,6 @@ body[data-air="live"] .spot.on {
   .power-btn svg {
     width: clamp(30px, 8cqh, 60px);
   }
-}
-
-.power.counting {
-  background: color-mix(in srgb, var(--hot) 8%, #0a0c0f);
 }
 
 .power-pending {
@@ -1787,11 +1757,11 @@ body[data-air="live"] .spot.on {
 
 .power-seconds {
   font-size: clamp(24px, 70cqh, 190px);
-  font-weight: 650;
+  font-weight: 350;
   letter-spacing: -0.04em;
   line-height: 0.9;
-  color: var(--hot);
-  font-stretch: 62%;
+  color: var(--warn);
+  font-stretch: 78%;
 }
 
 .power-cancel {
@@ -1822,7 +1792,7 @@ body[data-air="live"] .spot.on {
   margin-top: 6px;
   font-size: 13px;
   line-height: 1.35;
-  color: var(--hot);
+  color: var(--warn);
 }
 
 /* ---------- OBS: status ---------- */
@@ -1861,12 +1831,12 @@ body[data-air="live"] .spot.on {
 }
 
 body[data-air="away"] .pill.live {
-  color: var(--on-warn);
-  background: var(--warn);
+  color: var(--warn);
+  background: var(--warn-tint);
 }
 
 .pill.rec {
-  color: var(--hot);
+  color: var(--text);
 }
 
 .pill.paused {
@@ -1923,10 +1893,8 @@ body[data-air="away"] .pill.live {
   height: clamp(38px, 22cqh, 60px);
   padding: 0 14px;
   border-radius: var(--radius-ctl);
-  background: var(--tile-2);
-  font-size: clamp(12px, 7cqmin,15px);
+  font-size: clamp(12px, 7cqmin, 15px);
   font-weight: 600;
-  --accent: var(--live);
 }
 
 .big-btn svg {
@@ -1936,23 +1904,9 @@ body[data-air="away"] .pill.live {
   fill: currentColor;
 }
 
-.big-btn.go {
-  background: color-mix(in srgb, var(--live) 16%, var(--tile));
-}
-
-.big-btn.rec svg {
-  color: var(--hot);
-}
-
-.big-btn.rec-on {
-  color: var(--hot);
-}
-
 .big-btn.open {
   margin-top: auto;
   width: 100%;
-  color: var(--text);
-  background: color-mix(in srgb, var(--info) 16%, var(--tile));
 }
 
 .big-btn .lbl {
@@ -1975,19 +1929,10 @@ body[data-air="away"] .pill.live {
   min-width: 0;
   padding: 4px 8px;
   border-radius: var(--radius-ctl);
-  background: var(--tile-2);
-  font-size: clamp(12px, 6cqmin,18px);
+  font-size: clamp(12px, 6cqmin, 18px);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.scene.current {
-  background: color-mix(in srgb, var(--info) 22%, var(--tile));
-}
-
-.obs-scenes.on-air .scene.current {
-  background: color-mix(in srgb, var(--live) 22%, var(--tile));
 }
 
 .placeholder {
@@ -2006,7 +1951,6 @@ body[data-air="away"] .pill.live {
   justify-content: center;
   gap: clamp(2px, 4cqh, 6px);
   text-align: center;
-  color: var(--ok);
 }
 
 .mute svg {
@@ -2016,19 +1960,13 @@ body[data-air="away"] .pill.live {
 }
 
 .mute .name {
-  font-size: clamp(12px, 12cqmin,16px);
+  font-size: clamp(12px, 12cqmin, 16px);
   font-weight: 600;
-  color: var(--text);
 }
 
 .mute .state {
   font-size: clamp(12px, 8cqmin,14px);
   font-weight: 600;
-}
-
-.mute.is-muted {
-  color: var(--hot);
-  background: color-mix(in srgb, var(--hot) 14%, var(--tile));
 }
 
 .mute.missing {
@@ -2038,17 +1976,19 @@ body[data-air="away"] .pill.live {
 /* ---------- Stream: go-live strip ---------- */
 
 .obs-live {
-  padding: 8px;
+  padding: 0;
+  overflow: visible;
 }
 
-.obs-live[data-health="warn"] {
-  background: color-mix(in srgb, var(--warn) 14%, #0d0f12);
+/* Trouble with the stream frames the whole strip. */
+.obs-live[data-health="warn"],
+.obs-live[data-health="bad"] {
+  padding: 8px;
   box-shadow: inset 0 0 0 2px var(--warn);
 }
 
 .obs-live[data-health="bad"] {
-  background: color-mix(in srgb, var(--hot) 16%, #0d0f12);
-  box-shadow: inset 0 0 0 2px var(--hot);
+  background: var(--warn-tint);
 }
 
 .live-row {
@@ -2073,18 +2013,9 @@ body[data-air="away"] .pill.live {
   gap: 2px;
   min-width: 0;
   border-radius: var(--radius-ctl);
-  background: var(--tile-2);
-  box-shadow: var(--edge);
   font-size: clamp(15px, 12cqh, 17px);
   font-weight: 600;
   line-height: 1.1;
-}
-
-.live-go.down,
-.live-mic.down,
-.live-rec.down,
-.live-open.down {
-  background: var(--tile-3);
 }
 
 .live-go svg,
@@ -2113,7 +2044,11 @@ body[data-air="away"] .pill.live {
 
 .live-go {
   width: clamp(70px, 24cqw, 120px);
-  --accent: var(--live);
+}
+
+/* Holding it fills with what is about to be true. */
+.live-go:not(.is-live) .hold-fill {
+  background: var(--live-fill);
 }
 
 .live-status {
@@ -2136,7 +2071,7 @@ body[data-air="away"] .pill.live {
 
 .live-tc {
   font-size: clamp(20px, 21cqh, 28px);
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: -0.02em;
   white-space: nowrap;
   line-height: 1.1;
@@ -2150,7 +2085,7 @@ body[data-air="away"] .pill.live {
 
 .live-health {
   font-size: clamp(15px, 11cqh, 16px);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.15;
   color: var(--muted);
   display: -webkit-box;
@@ -2173,34 +2108,12 @@ body[data-air="away"] .pill.live {
   -webkit-line-clamp: 3;
 }
 
-.obs-live[data-health="good"] .live-health {
-  color: var(--ok);
-}
-
-.obs-live[data-health="warn"] .live-health {
+.obs-live:is([data-health="warn"], [data-health="bad"]) .live-health {
   color: var(--warn);
-}
-
-.obs-live[data-health="bad"] .live-health {
-  color: #ff8c97;
 }
 
 .live-mic {
   width: clamp(64px, 20cqw, 104px);
-}
-
-.live-mic svg {
-  color: var(--ok);
-}
-
-.live-mic.is-muted {
-  color: var(--on-warn);
-  background: var(--warn);
-  box-shadow: none;
-}
-
-.live-mic.is-muted svg {
-  color: inherit;
 }
 
 .live-rec {
@@ -2215,16 +2128,15 @@ body[data-air="away"] .pill.live {
   font-stretch: 80%;
 }
 
+/* Recording is not on air, so it isn't red: the dot fills and the time runs. */
 .live-rec.is-rec svg {
-  color: var(--hot);
+  color: var(--text);
 }
 
 .live-open {
   flex: 0 1 36%;
   flex-direction: row;
   gap: 8px;
-  color: var(--text);
-  background: color-mix(in srgb, var(--info) 16%, var(--tile));
 }
 
 /* Portrait turns the strip into a tall column. */
@@ -2283,7 +2195,6 @@ body[data-air="away"] .pill.live {
   gap: 2px;
   padding: 4px;
   border-radius: var(--radius-ctl);
-  background: var(--tile-2);
 }
 
 .moment svg {
@@ -2307,14 +2218,6 @@ body[data-air="away"] .pill.live {
   font-size: clamp(12px, 9cqh,14px);
   font-weight: 600;
   color: var(--faint);
-}
-
-.moment.current {
-  background: color-mix(in srgb, var(--info) 22%, var(--tile));
-}
-
-.moment.on-air {
-  background: color-mix(in srgb, var(--live) 26%, var(--tile));
 }
 
 .moment.current svg,
@@ -2361,9 +2264,6 @@ body[data-air="away"] .pill.live {
   display: grid;
   place-items: center;
   border-radius: 14px;
-  background: var(--tile-2);
-  color: var(--ok);
-  box-shadow: var(--edge);
 }
 
 .mx-mute svg {
@@ -2374,7 +2274,7 @@ body[data-air="away"] .pill.live {
 
 .mx-name {
   font-size: clamp(13px, 11cqh, 21px);
-  font-weight: 700;
+  font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2383,7 +2283,7 @@ body[data-air="away"] .pill.live {
 
 .mx-value {
   font-size: clamp(14px, 13cqh, 30px);
-  font-weight: 650;
+  font-weight: 450;
   color: var(--text);
   text-align: right;
   white-space: nowrap;
@@ -2407,29 +2307,29 @@ body[data-air="away"] .pill.live {
   height: clamp(30px, 22cqh, 64px);
   margin: 0;
   border-radius: 14px;
-  background: linear-gradient(to right, var(--level, var(--text)) var(--fill, 0%), var(--well) var(--fill, 0%));
+  background: linear-gradient(to right, rgb(255 255 255 / 0.24) var(--fill, 0%), rgb(255 255 255 / 0.05) var(--fill, 0%));
+  box-shadow: inset 0 0 0 1px rgb(var(--light) / 0.12), inset 0 1px 0 rgb(var(--light) / 0.12);
   touch-action: none;
   cursor: ew-resize;
 }
 
 .mx-row.muted .mx-range {
-  background: linear-gradient(to right, var(--faint) var(--fill, 0%), var(--well) var(--fill, 0%));
+  background: linear-gradient(to right, rgb(255 178 36 / 0.16) var(--fill, 0%), rgb(255 255 255 / 0.03) var(--fill, 0%));
 }
 
 .mx-range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 22px;
+  width: 14px;
   height: clamp(30px, 22cqh, 64px);
-  border-radius: 11px;
-  background: #fff;
-  box-shadow: 0 0 0 4px var(--ground);
+  border-radius: 7px;
+  background: var(--text);
 }
 
 .mx-range::-moz-range-thumb {
-  width: 26px;
+  width: 14px;
   height: 44px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 7px;
   background: var(--text);
 }
 
@@ -2517,12 +2417,17 @@ body[data-air="away"] .pill.live {
   color: var(--text);
 }
 
-.c-src[data-status="live"][data-platform="twitch"] .c-dot {
-  background: var(--twitch);
+/* The mark itself, instead of a dot in its colour: YouTube's red would say "on air". */
+.c-src[data-platform] .c-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 0;
+  -webkit-mask: var(--mark) center / contain no-repeat;
+  mask: var(--mark) center / contain no-repeat;
 }
 
-.c-src[data-status="live"][data-platform="youtube"] .c-dot {
-  background: var(--youtube);
+.c-src[data-status="live"] .c-dot {
+  background: var(--text);
 }
 
 .c-src[data-status="connecting"] .c-dot {
@@ -2575,30 +2480,44 @@ body[data-air="away"] .pill.live {
 
 .c-msg {
   position: relative;
-  padding: 3px 8px 3px 11px;
+  padding: 3px 8px 3px 30px;
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
 
-/* Which platform, at a glance: a thin bar in the platform's colour. */
+/* Where it was said: each platform's own mark, in the margin. */
 .c-msg::before {
   content: "";
   position: absolute;
-  left: 2px;
-  top: 5px;
-  bottom: 5px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--twitch);
+  left: 7px;
+  top: calc(3px + 0.675em - 7px);
+  width: 14px;
+  height: 14px;
+  background: var(--faint);
+  -webkit-mask: var(--mark) center / contain no-repeat;
+  mask: var(--mark) center / contain no-repeat;
 }
 
-.c-msg.youtube::before {
-  background: var(--youtube);
+.c-msg,
+.c-src {
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0 1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714z'/%3E%3C/svg%3E");
 }
 
+.c-msg.youtube,
+.c-src[data-platform="youtube"] {
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12z'/%3E%3C/svg%3E");
+}
+
+/* A hint of each viewer's own colour, enough to follow who is talking. */
 .c-author {
-  margin-right: 6px;
+  margin-right: 7px;
   font-weight: 600;
+  color: var(--text);
+  color: color-mix(in srgb, var(--who, var(--text)) 26%, var(--text));
+}
+
+.c-text {
+  color: #cfd2d7;
 }
 
 .c-tag {
@@ -2613,23 +2532,8 @@ body[data-air="away"] .pill.live {
   background: var(--tile-3);
 }
 
-.c-tag.owner {
-  color: #fff;
-  background: color-mix(in srgb, var(--live) 45%, transparent);
-}
-
-.c-tag.mod {
-  color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 18%, transparent);
-}
-
-.c-tag.vip {
-  color: #f59ae6;
-}
-
-.c-tag.first {
-  color: #d6e4ff;
-  background: color-mix(in srgb, var(--info) 35%, transparent);
+.c-tag:is(.owner, .mod, .first) {
+  color: var(--text);
 }
 
 .c-paid {
@@ -2640,28 +2544,24 @@ body[data-air="away"] .pill.live {
   font-size: max(13px, 0.8em);
   font-weight: 600;
   color: #000;
-  background: var(--ok);
+  background: var(--text);
 }
 
-.c-msg.first {
-  background: color-mix(in srgb, var(--info) 10%, transparent);
-}
-
-.c-msg.paid {
-  background: color-mix(in srgb, var(--ok) 11%, transparent);
-}
-
-.c-msg.mention {
-  background: color-mix(in srgb, var(--mark) 16%, transparent);
-}
-
-.c-msg.mention::before {
-  background: var(--mark);
+.c-msg:is(.first, .paid, .event) {
+  background: rgb(255 255 255 / 0.06);
 }
 
 .c-msg.event {
   font-weight: 600;
-  background: rgb(255 255 255 / 0.08);
+}
+
+/* Someone said your name: that needs you. */
+.c-msg.mention {
+  background: var(--warn-tint);
+}
+
+.c-msg.mention::before {
+  background: var(--warn);
 }
 
 .c-empty {
@@ -2697,10 +2597,8 @@ body[data-air="away"] .pill.live {
   min-height: 40px;
   padding: 0 14px;
   border-radius: 10px;
-  background: var(--tile-3);
   font-size: 15px;
   font-weight: 600;
-  box-shadow: var(--edge);
 }
 
 .t-btn svg {
@@ -2710,8 +2608,8 @@ body[data-air="away"] .pill.live {
 }
 
 .t-btn.go {
-  color: #04140d;
-  background: var(--page-accent);
+  color: #000;
+  background: var(--text);
 }
 
 .t-btn.small {
@@ -2720,235 +2618,172 @@ body[data-air="away"] .pill.live {
   font-size: 14px;
 }
 
-/* ---------- colour ---------- */
+/* ---------- glass ---------- */
 
-/* Mixed towards a deep blue-black, a colour turns to mud (orange most of all). This keeps its chroma while it darkens. */
-@supports (color: oklch(from red l c h)) {
-  body,
-  .page {
-    --deep: oklch(from var(--page-accent) 0.33 min(0.115, c * 0.62) h);
-    --deeper: oklch(from var(--page-accent) 0.22 min(0.075, c * 0.42) h);
-    --deepest: oklch(from var(--page-accent) 0.16 min(0.05, c * 0.3) h);
-    --raised: oklch(from var(--page-accent) 0.44 min(0.13, c * 0.7) h);
-  }
-}
-
-/* The quiet parts take a little of the section's colour too, so nothing is plain grey. */
-body,
-.page {
-  --ground: var(--deep, color-mix(in srgb, var(--page-accent) 34%, #06060f));
-  --well: var(--deepest, color-mix(in srgb, var(--page-accent) 13%, #04040b));
-  --tile: var(--deeper, color-mix(in srgb, var(--page-accent) 19%, #05050d));
-  --tile-2: var(--raised, color-mix(in srgb, var(--page-accent) 42%, #0c0c1a));
-  --tile-3: color-mix(in srgb, var(--page-accent) 56%, #12121f);
-  --line: color-mix(in srgb, var(--page-accent) 34%, #12121f);
-  --line-2: color-mix(in srgb, var(--page-accent) 66%, #1c1c2c);
-  --muted: color-mix(in srgb, var(--page-accent) 24%, #e2e5ee);
-  --faint: color-mix(in srgb, var(--page-accent) 30%, #a3abbb);
-}
-
+/* Everything you can press is one material. `color` on a button or door in deck.jsonc tints its icon, nothing else. */
 .door,
 .btn,
 .key,
+.auto,
 .copy,
 .power-btn,
 .live-go,
+.live-mic,
+.live-rec,
 .live-open,
 .mx-mute,
-.auto.on,
+.mute,
+.scene,
+.moment,
+.big-btn,
+.pill-btn,
+.t-btn,
+.controls .play,
 .tab.active,
 .seg.on,
 .kit-title.on,
-.controls .play {
-  --ink: #fff;
-  --solid: color-mix(in srgb, var(--accent, var(--page-accent)) 62%, #000);
-  --lip: color-mix(in srgb, var(--solid) 74%, #000);
-  color: var(--ink);
-  background: var(--solid);
-  box-shadow: inset 0 -5px 0 var(--lip);
+#home {
+  --edge-w: 1px;
+  --edge: linear-gradient(
+    155deg,
+    rgb(var(--light) / 0.52),
+    rgb(var(--light) / 0.17) 32%,
+    rgb(var(--light) / 0.09) 66%,
+    rgb(var(--light) / 0.28)
+  );
+  position: relative;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.085), rgb(255 255 255 / 0.035));
+  /* Light that got in at the top and is on its way out at the bottom. */
+  box-shadow: inset 0 -14px 22px -18px rgb(var(--light) / 0.22);
 }
 
-/* Lettered in its own colour, taken down to where it reads; white on the few that are dark themselves. */
-@supports (color: oklch(from red l c h)) {
-  .door,
-  .btn,
-  .key,
-  .copy,
-  .power-btn,
-  .live-go,
-  .live-open,
-  .mx-mute,
-  .auto.on,
-  .tab.active,
-  .seg.on,
-  .kit-title.on,
-  .controls .play {
-    --solid: var(--accent, var(--page-accent));
-    --ink: oklch(from var(--accent, var(--page-accent)) clamp(0.2, (0.62 - l) * 1000, 1) clamp(0, (l - 0.62) * 1000, 0.075) h);
-  }
+/* The lit edge: a gradient ring, cut out of a full rectangle. */
+.door::before,
+.btn::before,
+.key::before,
+.auto::before,
+.copy::before,
+.power-btn::before,
+.live-go::before,
+.live-mic::before,
+.live-rec::before,
+.live-open::before,
+.mx-mute::before,
+.mute::before,
+.scene::before,
+.moment::before,
+.big-btn::before,
+.pill-btn::before,
+.t-btn::before,
+.controls .play::before,
+.tab.active::before,
+.seg.on::before,
+.kit-title.on::before,
+#home::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: var(--edge-w);
+  border-radius: inherit;
+  background: var(--edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
 }
 
-.door svg,
-.chip,
-.key svg,
-.copy svg,
-.power-btn svg,
-.live-go svg,
-.auto.on svg,
-.tab.active svg,
-.key-brb:not(.on) svg {
-  color: inherit;
+/* Under a finger the glass fills with light. */
+:is(
+    .door,
+    .btn,
+    .key,
+    .auto,
+    .copy,
+    .power-btn,
+    .live-go,
+    .live-mic,
+    .live-rec,
+    .live-open,
+    .mx-mute,
+    .mute,
+    .scene,
+    .moment,
+    .big-btn,
+    .pill-btn,
+    .t-btn,
+    .play,
+    #home
+  ).down {
+  --edge: rgb(var(--light) / 0.5);
+  background: rgb(255 255 255 / 0.17);
 }
 
-.door-fact,
-.copy-hint,
-.auto.on .auto-why,
-:is(.btn, .power-btn, .live-go) .hold-hint,
-.power-label {
-  color: inherit;
-}
-
-:is(.door, .btn, .key, .copy, .power-btn, .live-go, .live-open, .mx-mute).down {
-  box-shadow: inset 0 0 0 var(--lip);
-  background: color-mix(in srgb, var(--solid) 88%, #000);
-}
-
-/* The door's picture is printed on the cap, bigger than the cap: a shade down, so the name stays first. */
-.door svg {
-  color: color-mix(in srgb, var(--solid) 72%, var(--ink));
-}
-
-/* Slim controls are too low for a lip. */
-.tab.active,
-.seg.on,
-.kit-title.on,
-.controls .play {
-  box-shadow: none;
-}
-
-.hold-fill {
-  background: rgb(0 0 0 / 0.38);
-}
-
-/* What a key is, by colour. Apps and doors get theirs from deck.jsonc. */
-.key-game { --accent: #a27bff; }
-.key-clean { --accent: #45aeff; }
-.key-camera { --accent: #ff7fb0; }
-.key-starting { --accent: #2bd391; }
-.key-brb { --accent: #ffb224; }
-.key-ending { --accent: #ff8a5c; }
-.key-mic,
-.mx-mute { --accent: #2bd391; }
-.auto { --accent: #2fcfd2; }
-.live-go { --accent: #dc2730; }
-.live-open { --accent: #45aeff; }
-.power-lock { --accent: #45aeff; }
-.power-screenOff { --accent: #8f97ff; }
-.power-sleep { --accent: #a27bff; }
-.power-signout { --accent: #2fcfd2; }
-.power-restart { --accent: #ff9a3d; }
-.power-shutdown { --accent: #dc2730; }
-.copy:nth-of-type(1) { --accent: #45aeff; }
-.copy:nth-of-type(2) { --accent: #2bd391; }
-.copy:nth-of-type(3) { --accent: #b892ff; }
-.copy:nth-of-type(4) { --accent: #ff7467; }
-.copy.done { --accent: #35d07f; }
-.tab,
-.seg,
-.kit-title,
-.controls { --accent: var(--page-accent); }
-
-/* Chosen, and on air. */
+/* Chosen. */
 .key.on,
-.key.on.down {
-  box-shadow: inset 0 0 0 4px #fff;
+.btn.active,
+.scene.current,
+.moment.current,
+.copy.done {
+  --edge-w: 2px;
+  --edge: rgb(255 255 255 / 0.86);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0.08));
 }
 
-.key.on-air {
-  --accent: #dc2730;
+.auto.on {
+  --edge: linear-gradient(155deg, rgb(var(--light) / 0.8), rgb(var(--light) / 0.34) 40%, rgb(var(--light) / 0.5));
 }
 
-.key-brb.on-air {
-  --accent: #ffb224;
-}
-
-/* While you are live, the shot viewers see is the only bright one. */
-body:is([data-air="live"], [data-air="away"]) .auto.on,
-body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) {
-  color: var(--text);
-  background: color-mix(in oklab, var(--accent) 38%, #07070f);
-  background: oklch(from var(--accent) 0.33 min(0.085, c * 0.6) h);
+/* Held back from viewers, or needs you. */
+.key-mic.muted,
+.key-brb.on-air,
+.live-mic.is-muted,
+.mx-row.muted .mx-mute,
+.mute.is-muted,
+.door[data-tone="away"] {
+  --edge-w: 2px;
+  --edge: var(--warn);
+  color: var(--warn);
+  background: var(--warn-tint);
   box-shadow: none;
 }
 
-body:is([data-air="live"], [data-air="away"]) .auto.on svg,
-body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) svg {
-  color: color-mix(in srgb, var(--accent) 78%, #fff);
-}
-
-/* Muted is the one that should catch your eye. */
-.key-mic.muted,
-.mx-row.muted .mx-mute {
-  --accent: #ffb224;
-  box-shadow: inset 0 0 0 4px #fff;
-}
-
-.live-go.is-live {
-  color: var(--text);
-  background: var(--tile-2);
-  box-shadow: var(--edge);
-}
-
-.live-mic:not(.is-muted) {
-  background: color-mix(in srgb, #2bd391 38%, #10131a);
-}
-
-/* Doors carry their own colour inline; live has to win over it. */
-.door[data-tone="live"] {
-  --accent: #dc2730 !important;
-  box-shadow: inset 0 0 0 3px #fff;
-}
-
-.door[data-tone="away"] .door-fact,
-.door[data-tone="warn"] .door-fact {
-  justify-self: start;
-  max-width: 100%;
-  padding: 1px 9px;
-  border-radius: 999px;
+.door:is([data-tone="away"], [data-tone="warn"]) .door-fact {
   color: var(--warn);
-  background: rgb(0 0 0 / 0.74);
-  opacity: 1;
 }
 
-/* Numbers: a colour each, so you find the one you want before reading its name. */
-.meter {
-  --muted: color-mix(in srgb, var(--tint) 24%, #dfe4ee);
-  /* The second line is for browsers with relative colours. */
-  background: color-mix(in oklab, var(--tint) 44%, #06060f);
-  background: oklch(from var(--tint) 0.38 min(0.11, c * 0.72) h);
+/* On air: the one solid thing on the deck. */
+.key.on-air:not(.key-brb),
+.moment.on-air,
+.obs-scenes.on-air .scene.current,
+.door[data-tone="live"] {
+  --edge-w: 1px;
+  --edge: linear-gradient(180deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.1) 45%);
+  color: #fff;
+  background: var(--live-fill);
+  box-shadow: none;
 }
 
-.meter.cpu { --tint: #45aeff; }
-.meter.gpu { --tint: #a4dc3f; }
-.meter.ram { --tint: #b18aff; }
-.meter.network { --tint: #2fcfd2; }
-.meter.disk { --tint: #ff7fb0; }
-.meter.battery { --tint: #2bd391; }
-
-.meter[data-level="warn"] { --tint: var(--warn); }
-.meter[data-level="hot"] { --tint: var(--hot); }
-.meter:is([data-level="warn"], [data-level="hot"]) {
-  box-shadow: inset 0 0 0 3px var(--tint);
+.door[data-tone="live"] :is(svg, .door-fact) {
+  color: #fff;
 }
 
-.mx-row:nth-child(1) { --level: #2bd391; }
-.mx-row:nth-child(2) { --level: #b18aff; }
-.mx-row:nth-child(3) { --level: #45aeff; }
-.mx-row:nth-child(4) { --level: #ff7fb0; }
-.mx-row:not(.muted) .mx-mute { --accent: var(--level, #2bd391); }
+/* While you are live, the shots viewers don't see step back. */
+body:is([data-air="live"], [data-air="away"]) .key-grid .key:not(.on) {
+  color: var(--muted);
+}
 
-.fader {
-  --level: color-mix(in srgb, var(--page-accent) 80%, #fff);
+/* White is the loudest thing here after red, so only the one answer you are being asked for gets it. */
+.pill-btn.go::before,
+.t-btn.go::before {
+  display: none;
+}
+
+/* Out of use: no light on it. The words stay readable, because they say why. */
+:is(.key, .auto, .live-go, .live-mic, .live-rec, .copy, .mx-mute, .moment, .scene, .power-btn, .pill-btn, .t-btn):disabled {
+  --edge: rgb(255 255 255 / 0.1);
+  background: none;
+  box-shadow: none;
 }
 
 /* ---------- motion ---------- */
