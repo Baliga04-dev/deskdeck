@@ -872,7 +872,8 @@ body[data-conn="unpaired"] .conn-dot {
 
 .meter {
   --tint: rgb(255 255 255 / 0.62);
-  --spark: clamp(28px, 28cqh, 170px);
+  /* Whatever is left under the words, so the line never crosses them. */
+  --spark: clamp(20px, 43cqh - 36px, 170px);
 }
 
 .meter .label {
@@ -955,7 +956,7 @@ body[data-conn="unpaired"] .conn-dot {
 .spark {
   position: absolute;
   left: var(--pad);
-  bottom: 10px;
+  bottom: 6px;
   width: calc(100% - 2 * var(--pad));
   height: var(--spark);
   pointer-events: none;
