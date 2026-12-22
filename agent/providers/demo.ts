@@ -3,6 +3,7 @@
 
 import type { MediaCommand, MicCommand, ObsCommand, PowerCommand } from "../../shared/deck.ts";
 import type { MediaState, ObsState } from "../../shared/protocol.ts";
+import type { HookMessage } from "../claude/hook.ts";
 import { createLogger } from "../log.ts";
 import { MemoryObs } from "../obs/memory.ts";
 import type { HostSnapshot, Platform } from "../platform/types.ts";
@@ -15,6 +16,7 @@ import type { ObsLink, ObsListener } from "./show.ts";
 const log = createLogger("demo");
 const GB = 1024 ** 3;
 export const DEMO_CS2_TOKEN = "demo";
+export const DEMO_AGENTS_TOKEN = "demo";
 
 const svg = (body: string, w = 640, h = 360) =>
   "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${body}</svg>`);
@@ -76,6 +78,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   #listeners: ObsListener[] = [];
   #built: Promise<void> | null = null;
   #cs2: ((body: unknown) => void) | null = null;
+  #agents: ((body: unknown) => void) | null = null;
   #obs: ObsState = {
     ...OFFLINE_OBS,
     connected: true,
@@ -123,6 +126,11 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     this.#cs2 = send;
   }
 
+  /** Two pretend coding agents. They ask in the middle of a round, so there is something to hold back. */
+  playAgents(send: (body: unknown) => void): void {
+    this.#agents = send;
+  }
+
   #screenshot(): string {
     const view = viewOfScene(this.#mem.program);
     if (view === "camera") return svg(DEMO_FACE(0, 0, 640));
@@ -135,17 +143,46 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     return svg(DEMO_TEXT(view === "brb" ? "Back soon" : view === "ending" ? "Thanks for watching" : "Starting soon"));
   }
 
+  /** A match of 12-second rounds: buy, fight, and from second 8 you are dead and watching a teammate. */
   #cs2Tick(t: number): void {
-    if (!this.#cs2 || t % 2) return;
+    if (!this.#cs2) return;
     const step = t % 150;
     const inMatch = step > 20;
     const round = Math.floor((step - 20) / 12);
+    const second = (step - 20) % 12;
+    const dead = second >= 8;
     this.#cs2({
       auth: { token: DEMO_CS2_TOKEN },
       provider: { steamid: "1" },
-      player: { steamid: "1", team: "CT", match_stats: { kills: round * 2 + 1, deaths: round, assists: Math.floor(round / 2) } },
-      ...(inMatch ? { map: { name: "de_mirage", mode: "premier", team_ct: { score: Math.ceil(round * 0.6) }, team_t: { score: Math.floor(round * 0.4) } } } : {}),
+      player: {
+        steamid: dead ? "2" : "1",
+        team: "CT",
+        state: { health: 100 },
+        match_stats: { kills: round * 2 + 1, deaths: round, assists: Math.floor(round / 2) },
+      },
+      round: { phase: second < 2 ? "freezetime" : "live" },
+      ...(inMatch ? { map: { name: "de_mirage", mode: "premier", phase: "live", team_ct: { score: Math.ceil(round * 0.6) }, team_t: { score: Math.floor(round * 0.4) } } } : {}),
     });
+  }
+
+  #agentsTick(t: number): void {
+    const say = (session: string, event: HookMessage["event"], what?: string, question = false) =>
+      this.#agents?.({ token: DEMO_AGENTS_TOKEN, session, name: session, event, who: "main", what, question, at: Date.now() });
+    const step = t % 150;
+    // Seconds 24, 25 and 60 are in the thick of a round; the question shows once you are dead.
+    if (step === 1) say("deskdeck", "prompt");
+    if (step === 2) say("portfolio", "prompt");
+    if (step === 24) say("deskdeck", "ask", "Run the test suite");
+    if (step === 25) say("deskdeck", "waiting");
+    if (step === 46) say("deskdeck", "answered");
+    if (step === 58) say("portfolio", "done");
+    if (step === 60) say("deskdeck", "ask", "Which icon set should the panel use?", true);
+    if (step === 61) say("deskdeck", "waiting");
+    if (step === 74) say("portfolio", "prompt");
+    if (step === 90) say("portfolio", "stopped", "Hit the usage limit");
+    if (step === 118) say("deskdeck", "answered");
+    if (step === 119) say("portfolio", "prompt");
+    if (step === 140) say("deskdeck", "done");
   }
 
   // ---- Provider ----
@@ -172,6 +209,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   #tick(): void {
     const t = this.#t++;
     this.#cs2Tick(t);
+    this.#agentsTick(t);
     const gaming = this.#obs.streaming;
     const cores = Array.from({ length: 16 }, (_, i) => pct(wave(t + i * 3, 23 + i, gaming ? 35 : 5, gaming ? 85 : 40, 12)));
     this.#store.set("system", {

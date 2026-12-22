@@ -433,6 +433,7 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
   const power = c.obj(root.power, "power") ?? {};
   const chat = c.obj(root.chat, "chat") ?? {};
   const show = c.obj(root.show, "show") ?? {};
+  const agents = c.obj(root.agents, "agents") ?? {};
   const gpu = c.obj(root.gpu, "gpu") ?? {};
   const system = c.obj(root.system, "system") ?? {};
   const panel = c.obj(root.panel, "panel") ?? {};
@@ -527,6 +528,7 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
       camera: typeof show.camera === "string" ? show.camera.trim() : "",
     },
     power: { graceSeconds: c.int(power, "graceSeconds", "power", 0, 120, 10), keepAwake: c.bool(power, "keepAwake", "power", true) },
+    agents: { betweenRounds: c.bool(agents, "betweenRounds", "agents", true) },
     gpu: { enabled: c.bool(gpu, "enabled", "gpu", true) },
     system: { disks },
     panel: {
@@ -575,6 +577,8 @@ export interface Secrets {
   obsPassword: string;
   /** What CS2 sends along with its game state, so nothing else on this PC can pretend to be it. */
   cs2Token: string;
+  /** The same, for what Claude Code reports. */
+  agentsToken: string;
 }
 
 export function newToken(): string {
@@ -598,16 +602,16 @@ export function loadSecrets(path = SECRETS_PATH): { secrets: Secrets; created: b
     created = true;
   }
   const filePassword = typeof raw.obsPassword === "string" ? raw.obsPassword : "";
-  let cs2Token = typeof raw.cs2Token === "string" && raw.cs2Token.length >= 32 ? raw.cs2Token : "";
-  const needsCs2 = !cs2Token;
-  if (needsCs2) cs2Token = newToken();
-  if (created || needsCs2) saveSecrets({ token, obsPassword: filePassword, cs2Token }, path);
+  const known = (key: string) => (typeof raw[key] === "string" && raw[key].length >= 32 ? raw[key] : null);
+  const cs2Token = known("cs2Token") ?? newToken();
+  const agentsToken = known("agentsToken") ?? newToken();
+  if (created || !known("cs2Token") || !known("agentsToken")) saveSecrets({ token, obsPassword: filePassword, cs2Token, agentsToken }, path);
   // The environment variable wins but is never written to disk.
-  const secrets: Secrets = { token, obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword, cs2Token };
+  const secrets: Secrets = { token, obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword, cs2Token, agentsToken };
   return { secrets, created };
 }
 
 export function saveSecrets(secrets: Secrets, path = SECRETS_PATH): void {
-  const onDisk = { token: secrets.token, obsPassword: secrets.obsPassword, cs2Token: secrets.cs2Token };
+  const onDisk = { token: secrets.token, obsPassword: secrets.obsPassword, cs2Token: secrets.cs2Token, agentsToken: secrets.agentsToken };
   writeFileSync(path, JSON.stringify(onDisk, null, 2) + "\n", { mode: 0o600 });
 }

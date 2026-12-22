@@ -99,7 +99,7 @@ describe("CS2 game state", () => {
   });
 
   it("treats no map as the menu, even mid-match activity", () => {
-    assert.deepEqual(parseGsi(gsi({ player: { activity: "menu" } }), TOKEN), { status: "menu", map: null, mode: null, score: null, stats: null });
+    assert.deepEqual(parseGsi(gsi({ player: { activity: "menu" } }), TOKEN), { status: "menu", map: null, mode: null, score: null, stats: null, playing: false });
   });
 
   it("reads a match from your side of the scoreboard", () => {
@@ -109,6 +109,7 @@ describe("CS2 game state", () => {
       mode: "Premier",
       score: { us: 3, them: 9 },
       stats: { kills: 12, deaths: 4, assists: 2 },
+      playing: false,
     });
     assert.deepEqual(parseGsi(match({ team: "T" }), TOKEN)?.score, { us: 9, them: 3 });
     assert.equal(parseGsi(match({ mode: "scrimcomp2v2" }), TOKEN)?.mode, "Wingman");
@@ -116,6 +117,32 @@ describe("CS2 game state", () => {
 
   it("only counts your own numbers, not the player you are watching", () => {
     assert.equal(parseGsi(match({ steamid: "999" }), TOKEN)?.stats, null);
+  });
+
+  it("knows when you are alive in a live round, and says no whenever it can't tell", () => {
+    const playing = (over: { map?: object; round?: object | null; player?: object }) =>
+      parseGsi(
+        gsi({
+          map: { name: "de_mirage", mode: "premier", phase: "live", ...over.map },
+          ...(over.round === null ? {} : { round: { phase: "live", ...over.round } }),
+          player: { steamid: "765", team: "CT", state: { health: 100 }, ...over.player },
+        }),
+        TOKEN,
+      )?.playing;
+    assert.equal(playing({}), true);
+    assert.equal(playing({ player: { state: { health: 1 } } }), true);
+    assert.equal(playing({ player: { state: { health: 0 } } }), false, "dead");
+    assert.equal(playing({ player: { steamid: "999" } }), false, "watching a teammate");
+    assert.equal(playing({ round: { phase: "freezetime" } }), false);
+    assert.equal(playing({ round: { phase: "over" } }), false);
+    assert.equal(playing({ map: { phase: "warmup" } }), false);
+    assert.equal(playing({ map: { phase: "intermission" } }), false);
+    assert.equal(playing({ map: { phase: "gameover" } }), false);
+    assert.equal(playing({ round: null }), false, "no word about the round");
+    assert.equal(playing({ player: { state: {} } }), false, "no word about your health");
+    // Deathmatch has no rounds, and you are back within seconds.
+    assert.equal(playing({ map: { mode: "deathmatch" }, round: null, player: { state: { health: 0 } } }), true);
+    assert.equal(playing({ map: { mode: "deathmatch", phase: "gameover" }, round: null }), false);
   });
 
   it("names maps the way people say them", () => {

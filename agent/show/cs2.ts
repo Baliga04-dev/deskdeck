@@ -12,7 +12,7 @@ export const CS2_TIMEOUT_MS = 30_000;
 export const CFG_NAME = "gamestate_integration_deskdeck.cfg";
 const CFG_FOLDER = ["steamapps", "common", "Counter-Strike Global Offensive", "game", "csgo", "cfg"];
 
-export const CS2_OFF: Cs2State = { status: "off", linked: false, map: null, mode: null, score: null, stats: null };
+export const CS2_OFF: Cs2State = { status: "off", linked: false, map: null, mode: null, score: null, stats: null, playing: false };
 
 export function cfgText(port: number, token: string): string {
   return `"DeskDeck"
@@ -105,6 +105,18 @@ const MODES: Record<string, string> = {
   gungametrbomb: "Demolition",
 };
 
+/** No rounds to sit out: you are back in within seconds, until the match is over. */
+const ENDLESS = new Set(["deathmatch", "gungameprogressive"]);
+
+/** Alive in a live round. Anything unclear counts as no, so a fault never keeps something from you. */
+function isPlaying(root: Obj, map: Obj, player: Obj, mine: boolean): boolean {
+  // Otherwise: warmup, half time, or the scoreboard at the end.
+  if (map.phase !== "live") return false;
+  if (ENDLESS.has(String(map.mode))) return true;
+  // While dead, the player here is the teammate you are watching, alive and well.
+  return mine && obj(root.round).phase === "live" && (num(obj(player.state).health) ?? 0) > 0;
+}
+
 /** Reads one GSI message. Returns null when it doesn't carry our token. */
 export function parseGsi(body: unknown, token: string): Omit<Cs2State, "linked"> | null {
   const root = obj(body);
@@ -114,7 +126,7 @@ export function parseGsi(body: unknown, token: string): Omit<Cs2State, "linked">
   const map = obj(root.map);
   const name = typeof map.name === "string" ? map.name : "";
   // A map means a match. Player activity is no guide: opening the menu mid-round reports "menu" too.
-  if (!name) return { status: "menu", map: null, mode: null, score: null, stats: null };
+  if (!name) return { status: "menu", map: null, mode: null, score: null, stats: null, playing: false };
 
   const player = obj(root.player);
   const mine = obj(root.provider).steamid !== undefined && player.steamid === obj(root.provider).steamid;
@@ -130,6 +142,7 @@ export function parseGsi(body: unknown, token: string): Omit<Cs2State, "linked">
     score: ct === null || t === null ? null : onT ? { us: t, them: ct } : { us: ct, them: t },
     // While dead, CS2 reports whoever you are watching: only your own numbers count.
     stats: mine && kills !== null ? { kills, deaths: num(stats.deaths) ?? 0, assists: num(stats.assists) ?? 0 } : null,
+    playing: isPlaying(root, map, player, mine),
   };
 }
 

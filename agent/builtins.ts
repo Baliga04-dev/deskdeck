@@ -117,6 +117,9 @@ export function resolveBuiltin(name: string, args: ActionArgs = {}): ActionDef |
       if (command === "pick") return { type: "kit", command, set: stringArg(args, "set", 40) };
       if (command === "title") return { type: "kit", command, index: Math.round(numberArg(args, "index", 0, 50)) };
       return { type: "kit", command, part: choiceArg(args, "part", KIT_PARTS) };
+    case "agents":
+      if (command !== "seen") throw unknown();
+      return { type: "agents", command, session: stringArg(args, "session") };
     default:
       throw unknown();
   }

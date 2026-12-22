@@ -52,6 +52,7 @@ describe("agent server + hub", () => {
   let hub: Hub;
   let server: ReturnType<typeof createServer>;
   const cs2Bodies: unknown[] = [];
+  const agentBodies: unknown[] = [];
   const pictures = join(mkdtempSync(join(tmpdir(), "deskdeck-brb-")), "brb");
   mkdirSync(pictures);
   writeFileSync(join(pictures, "cat.jpg"), "not really a jpeg");
@@ -81,6 +82,10 @@ describe("agent server + hub", () => {
       cs2: (body) => {
         cs2Bodies.push(body);
         return (body as { auth?: { token?: string } } | null)?.auth?.token === "good";
+      },
+      agents: (body) => {
+        agentBodies.push(body);
+        return (body as { token?: string } | null)?.token === "good";
       },
     });
     server.listen(0, "127.0.0.1");
@@ -156,6 +161,15 @@ describe("agent server + hub", () => {
     assert.equal(cs2Bodies.length, before, "a rebinding page never reaches the handler");
     assert.equal((await raw("/cs2", { method: "POST", body: JSON.stringify({ pad: "x".repeat(300 * 1024) }) })).status, 403);
     assert.equal(cs2Bodies.at(-1), null, "an oversized body is dropped unread");
+  });
+
+  it("takes a coding agent's reports from this PC only", async () => {
+    const good = JSON.stringify({ token: "good", event: "done" });
+    assert.equal((await raw("/agents", { method: "POST", body: good })).status, 200);
+    assert.equal((await raw("/agents", { method: "POST", body: JSON.stringify({ token: "bad" }) })).status, 403);
+    const before = agentBodies.length;
+    assert.equal((await raw("/agents", { method: "POST", host: `evil.example:${port}`, body: good })).status, 403);
+    assert.equal(agentBodies.length, before, "a rebinding page never reaches the handler");
   });
 
   it("feeds the stream screens to this PC only", async () => {

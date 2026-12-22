@@ -23,7 +23,7 @@ travels over the wire, and what to revisit as it grows.
 | F14 | Twitch + YouTube chat in one read-only feed on the Stream page, no logins; mentions, first-timers, paid messages marked | 3 |
 | F15 | Starting / Live / BRB / Ending keys: scene + mic in one tap; mic key; faders with mute for OBS audio | 3 |
 | F16 | Stream health in words (network, encoder, GPU, reconnecting) next to the live timer | 3 |
-| F17 | A home screen first (clock, now playing, three doors with one live fact each); each door opens a focused section with tabs and a Home button; Android's back gesture goes home | 4 |
+| F17 | A home screen first (clock, now playing, doors with one live fact each); each door opens a focused section with tabs and a Home button; Android's back gesture goes home | 4 |
 | F18 | The stream's scenes built in OBS from the phone, safely repeatable; CS2 captured by its window | 4 |
 | F19 | Auto: the camera big in the CS2 menu, the game with the camera in a corner during a match, from CS2's own game state; any shot key takes over | 4 |
 | F20 | Camera over the game in four spots clear of CS2's HUD, three sizes, on or off; 4:3 games kept in shape or stretched | 4 |
@@ -31,6 +31,7 @@ travels over the wire, and what to revisit as it grows.
 | F22 | Stream details written ahead of time (titles, description, Twitch and YouTube tags, three sets for CS2), copied to the PC's clipboard from the phone | 4 |
 | F23 | A small live picture of what viewers see, only while someone looks at it; album art with a matching glow on the home screen; a red (live) or amber (away) frame around the phone screen | 4 |
 | F24 | Runs whenever the PC is on and signed in: no terminal, no WSL, no start button; comes back by itself after a crash | 4 |
+| F25 | Between rounds: which Claude Code sessions are working, waiting or finished, on a page and a door; what one asks is held back while you are alive in a CS2 round | 5 |
 | F10 | Native Android wrapper (auto-start, keep awake) | later |
 
 ### Non-functional
@@ -140,7 +141,7 @@ Defined once in [`shared/protocol.ts`](../shared/protocol.ts) and imported by bo
 | PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth; `agent.build` fingerprints the panel files |
 | PC → phone | `layout {layout}` | After a `deck.jsonc` reload |
 | PC → phone | `build {build}` | The panel files changed (checked every 2 s, sent once they hold still); phones reload themselves |
-| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `chat`, `show`, `preview`, `kit`, `art` |
+| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `chat`, `show`, `preview`, `kit`, `agents`, `art` |
 | phone → PC | `action {id, action, args?}` | `id` correlates the result |
 | PC → phone | `result {id, ok, error?}` | |
 | PC → phone | `error {code, message}` | `auth_failed`, `protocol`, `rate_limited`, `bad_message` |
@@ -154,6 +155,7 @@ DeskDeck's port (a DNS-rebinding page fails the second check).
 |-------|------|
 | `GET /pair` | QR code with the pairing link |
 | `POST /cs2` | CS2's game state. 200 when it carries the CS2 token, else 403. Bodies over 256 KB are dropped unread |
+| `POST /agents` | One event from a coding agent (`agent/claude/hook.ts`). 200 when it carries the agents token, else 403. Same size limit |
 | `GET /overlay/events` | Server-sent events: one `OverlayData` JSON per change, `retry: 2000`, a comment every 20 s |
 | `GET /overlay/pictures/<name>` | A BRB picture, only if `<name>` is in the folder's own listing |
 | `GET /health` | Provider status |
@@ -204,8 +206,9 @@ Up to 40 `.jpg`, `.png`, `.webp` or `.gif` files, shown between the BRB slides i
 
 ### `config/secrets.json` (generated on first run, git-ignored)
 
-`{ "token": "<32 random bytes, base64url>", "cs2Token": "<another 32>", "obsPassword": "" }`. The CS2
-token also lives in CS2's own cfg folder, in the Game State Integration file; never in the repo.
+`{ "token": "<32 random bytes, base64url>", "cs2Token": "<another 32>", "agentsToken": "<another 32>", "obsPassword": "" }`.
+The CS2 token also lives in CS2's own cfg folder, in the Game State Integration file; never in the repo. The hook reads
+the agents token from this file, so Claude Code's settings hold no secret. Keys missing from an older file are added.
 
 ### State topics
 
@@ -220,12 +223,13 @@ token also lives in CS2's own cfg folder, in the Game State Integration file; ne
 | `obs` | `connected, canLaunch, streaming, recording, replayBuffer, scene, scenes[], inputs[{name, muted, volume}], stream {timecode, kbps, droppedPct, health, issue}, record {timecode}, streamError` | OBS events + 2 s status poll while live |
 | `chat` | `sources[{platform, channel, status, detail}], messages[{platform, kind, author, color, text, role, paid, first, mention}]` (last 60) | Twitch IRC + YouTube polling, published at most every 250 ms |
 | `power` | `pending {command, secondsLeft}` or null, `error` | `PowerControl`, every second during a countdown |
-| `show` | `view, since, auto, reason, missing[], busy, note, camera {on, spot, size}, fit, cs2 {status, linked, map, mode, score, stats}` | ShowProvider: OBS events, CS2 messages, a 500 ms tick |
+| `show` | `view, since, auto, reason, missing[], busy, note, camera {on, spot, size}, fit, cs2 {status, linked, map, mode, score, stats, playing}` | ShowProvider: OBS events, CS2 messages, a 500 ms tick |
 | `preview` | `{image}` (JPEG data URL, 640×360) or null | `GetSourceScreenshot` every second while a phone says it is looking (`show.watch`, held 7 s) |
 | `kit` | `sets[], set, title, error` | StreamKit, on load and on each pick |
+| `agents` | `sessions[{id, name, state, what, since, seen}], quiet` | Claude Code's hooks, as they happen; also when `show.cs2.playing` changes |
 | `art` | JPEG/PNG data URL or null | The helper reads the cover of what is playing 0, 2 and 5 s after the track changes; covers over 800 KB (base64) are skipped |
 
-Protocol version 3 (chat, OBS volumes and health; 2 added power). Version 0.4's topics are
+Protocol version 3 (chat, OBS volumes and health; 2 added power). The topics of versions 0.4 and 0.5 are
 additions, so it stays 3: an older panel ignores topics it doesn't know. A panel and agent with different versions refuse each other with
 "Reload the page"; the panel is served with `no-store`, so a reload always fixes it.
 
@@ -327,6 +331,40 @@ starts. `findCs2Cfg` looks in Steam's default library and every library in `libr
 - **Your own stats only**: kills, deaths and assists count only when the player's steamid is the provider's;
   while you spectate, your last numbers stay (same map).
 - **Silence for 30 s** means CS2 closed: status off.
+- **`playing`** is true only when the match and the round are both live, the player reported is you (while dead, it is
+  the teammate you watch) and your health is above zero. Modes without rounds count as playing until the match is
+  over. Anything missing or odd is false, so a fault shows a question too early, never too late.
+
+### Between rounds (`agent/claude/`, `agent/providers/agents.ts`, `panel/src/agents.ts`)
+
+Claude Code runs `hook.ts` on nine events in the background and on `SessionEnd` in the foreground (a background hook
+would die with it). The hook boils the event down to one line and posts it to `/agents`; it prints nothing and always
+exits 0, so it can't approve, block or delay anything. It starts without a shell, so paths with spaces are safe.
+
+| Claude Code's event | Becomes | On the phone |
+|---------------------|---------|--------------|
+| `UserPromptSubmit` | `prompt` | working |
+| `PermissionRequest`, `Elicitation` | `ask` | nothing yet, but the details are kept |
+| `Notification` (`permission_prompt`, `elicitation_*`) | `waiting` | needs a yes / has a question |
+| `PostToolBatch`, `ElicitationResult` | `answered` | working |
+| `Stop` | `done`, or `paused` while a subagent it waits for still runs | finished, or working |
+| `StopFailure` | `stopped` | stopped, and why |
+| `Interrupt` | `interrupted` | finished, already seen |
+| `SessionEnd` | `end` | gone |
+
+Measured with Claude Code 2.1.355, and what the design leans on:
+
+- `PermissionRequest` fires the moment the question appears, `Notification` about six seconds later and only if nobody
+  has answered. So a question you answer at your desk never reaches the phone.
+- Nothing fires when you say yes; the next event is the end of the tool calls. A long command therefore stays amber until
+  it is done.
+- Hooks run side by side and can arrive out of order. Each carries the time its process started, and one that is older
+  than the last answer or prompt is ignored.
+- Subagents ask on their own: open questions are kept per asker, and answering one leaves the others.
+
+`quiet` is `agents.betweenRounds && show.cs2.playing`. Being quiet changes nothing about the sessions, only whether they call
+for you: `callers()` is empty, so the door, the key in the bar and the page stay calm. Sessions go after 12 hours without a
+word, finished ones after 2.
 
 ### Stream screens (`panel/src/overlay.ts`, `agent/show/overlay.ts`)
 
@@ -479,6 +517,9 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 | CS2 not linked, not running, or the file is new | `show.reason` says *Waiting for CS2* / *CS2 isn't running*; the setup note asks for one CS2 restart |
 | Mic input missing | The scene still switches; the toast says the mic may still be on and names the input |
 | Clip it before the replay buffer exists | Toast: close and reopen OBS once (setup turned the setting on); if it exists but is off, it is started and you're told to tap again |
+| DeskDeck isn't running when Claude Code reports | The hook gives up without a word; the session shows again at its next event |
+| Claude Code's settings aren't valid JSON | `npm run agents` says so and leaves the file alone |
+| CS2 not linked, or its data unclear | Questions show at once |
 | `stream.jsonc` broken | The Titles page shows the first error; the last good details stay |
 | Overlay page loses DeskDeck | `EventSource` retries every 2 s; the screen keeps the last data |
 | Action fails | `result.ok=false` → toast on the phone |
@@ -492,11 +533,13 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 - **Pairing token.** 256-bit random, compared in constant time. Delivered in the URL *fragment*
   (`#k=`), which browsers never send to servers or proxies. Stored in the phone's `localStorage`.
 - **Bad-token throttling.** 10 failures per IP per 10 minutes → 10-minute block.
-- **PC-only routes.** `/pair`, `/cs2`, `/overlay/*` and `/health` need a loopback connection *and* a localhost
+- **PC-only routes.** `/pair`, `/cs2`, `/agents`, `/overlay/*` and `/health` need a loopback connection *and* a localhost
   `Host` header, so neither the Wi-Fi nor a DNS-rebinding web page can read the overlay feed or forge game
-  state. `/cs2` also needs the CS2 token (constant-time compare) and drops bodies over 256 KB.
+  state. `/cs2` and `/agents` also need their own token (constant-time compare) and drop bodies over 256 KB.
 - **BRB pictures** are served only by names from the folder's own listing; a name with a path in it is simply
   not in the list.
+- **Coding agents.** DeskDeck only listens: the hooks can't approve a tool, and the phone can't either. Prompts, file
+  contents and answers are never sent; a session's title or folder name and one line about the question are.
 - **Clipboard.** The phone can only copy parts of `stream.jsonc` (`kit.copy {part}`), never arbitrary text.
 - **Static files.** Allow-listed names only (no path joins), `Content-Security-Policy: default-src 'self'`.
 - **Known limit.** Wi-Fi traffic is plain HTTP / WS in Phase 1: someone sniffing the same Wi-Fi
@@ -537,6 +580,8 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 | Copy-to-clipboard for titles instead of setting them through the platforms' APIs | One paste in Restream per stream | No OAuth, no tokens to keep; Restream sets both platforms at once |
 | Scheduled tasks and a fixed address instead of a Startup shortcut and the router's address | One administrator prompt at install | Up seconds after sign-in, and always at the same address |
 | A page before sign-in instead of the whole deck | PC numbers on the lock screen | Nothing with rights or secrets runs before you sign in |
+| Holding questions back on CS2's word alone | Quiet moments in other games | No guessing from windows or sound; when in doubt it shows the question |
+| Claude Code's hooks instead of reading its files or screen | A yes shows only when the tool is done | Supported, documented events; works in WSL and Windows alike |
 | Building scenes in the user's OBS | Their scene collection changes | Going live never streams black; repeatable and leaves their own scenes alone |
 
 ## 8. What to revisit as it grows
@@ -554,6 +599,9 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
    each stream gets old; that brings OAuth and token storage.
 9. **More Auto triggers** from CS2's data: a round-end replay, freeze-time camera, a "death cam" shot. Only if
    viewers ask; every trigger is a chance to switch at the wrong moment.
-10. **Other games.** The director takes a status; a second game needs its own link (or none: Auto off).
-11. **Measure the stream details.** After 5–10 streams, compare titles in YouTube Studio and Twitch analytics and
+10. **Saying yes from the phone.** A `PermissionRequest` hook may answer for you, which would turn a paired phone into
+   something that can run commands on the PC. It needs its own pairing step and a clear view of the whole command.
+11. **Other agents.** Anything that can post `{session, name, event, …}` to `/agents` fits; each needs its own small hook.
+12. **Other games.** The director takes a status; a second game needs its own link (or none: Auto off).
+13. **Measure the stream details.** After 5–10 streams, compare titles in YouTube Studio and Twitch analytics and
    prune the losers (see the research note's gaps).

@@ -2,6 +2,7 @@
 
 import type { DoorFact } from "../../../shared/deck.ts";
 import type { Topic } from "../../../shared/protocol.ts";
+import { agentsFact } from "../agents.ts";
 import { el, setText, vibrate } from "../dom.ts";
 import { percentOf } from "../format.ts";
 import { icon, isIconName } from "../icons.ts";
@@ -40,10 +41,17 @@ const FACTS: Record<DoorFact, { topics: Topic[]; read: (s: Store) => Fact }> = {
       return { text: `CPU ${Math.round(sys.cpu)}%${gpu ? `, GPU ${Math.round(gpu.util)}%` : ""}` };
     },
   },
+  agents: {
+    topics: ["agents"],
+    read: (s) => {
+      const { text, calls } = agentsFact(s.get("agents"));
+      return { text, tone: calls ? "away" : undefined };
+    },
+  },
 };
 
 /** Empty margin left of each drawing, out of 24, so its edge can line up with the name under it. */
-const ICON_INSET: Record<string, number> = { broadcast: 3, monitor: 1, apps: 4, chat: 2 };
+const ICON_INSET: Record<string, number> = { broadcast: 3, monitor: 1, apps: 4, chat: 2, terminal: 2 };
 
 export function doorWidget(def: Def<"door">, ctx: WidgetContext): HTMLElement {
   const root = tile(def, "door", "button");

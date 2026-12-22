@@ -378,8 +378,9 @@ body.at-home #bar {
 }
 
 #status {
-  justify-self: end;
+  container: bar-end / inline-size;
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -400,6 +401,37 @@ body.at-home #bar {
 body[data-air="away"] #air {
   color: var(--warn);
   background: var(--warn-tint);
+}
+
+/* The bar's own size of key, with the finger room above and below it. */
+.t-btn.call {
+  flex: none;
+  min-height: 34px;
+  padding: 0 13px 0 10px;
+  border-radius: 999px;
+}
+
+.call::after {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
+}
+
+/* It takes the clock's place, and drops its words when the tabs or the live time need the room. */
+#status:has(.call:not([hidden])) #bar-time {
+  display: none;
+}
+
+@container bar-end (max-width: 215px) {
+  .call span {
+    display: none;
+  }
+}
+
+@container bar-end (max-width: 330px) {
+  body:is([data-air="live"], [data-air="away"]) .call span {
+    display: none;
+  }
 }
 
 .conn-dot {
@@ -445,6 +477,22 @@ body[data-conn="unpaired"] .conn-dot {
     font-size: 14px;
   }
   .tab svg {
+    display: none;
+  }
+  #status {
+    container-type: normal;
+  }
+  .call span {
+    display: none;
+  }
+  #status:has(.call:not([hidden])) #air {
+    display: none;
+  }
+  /* Five names and the key still have to fit a narrow phone. The dot says nothing while connected. */
+  #tabs:has(.tab:nth-child(4)):has(~ #status .call:not([hidden])) .tab {
+    padding: 0 6px;
+  }
+  body[data-conn="online"] .call:not([hidden]) ~ .conn-dot {
     display: none;
   }
   /* Four names or more need the whole width. The red edge still says you are live. */
@@ -1644,6 +1692,133 @@ body[data-air="live"] .spot.on {
   }
 }
 
+/* ---------- agents ---------- */
+
+/* Nothing here but the button is pressed, so it is all type on the dark: one sentence, and a list beside it. */
+.agents {
+  flex-direction: row;
+  align-items: center;
+  gap: clamp(20px, 5cqw, 56px);
+}
+
+.ag-main {
+  flex: 1.5 1 0;
+  min-width: 0;
+  max-width: 34em;
+}
+
+.ag-who {
+  margin-bottom: 8px;
+  font-size: clamp(16px, 5.4cqh, 24px);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ag-main.calls .ag-who,
+.ag-row.calls .ag-what {
+  color: var(--warn);
+}
+
+.ag-big {
+  font-size: clamp(26px, min(12.5cqh, 9cqw), 60px);
+  font-weight: 350;
+  font-stretch: 92%;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ag-small {
+  margin-top: 12px;
+  font-size: clamp(15px, 4.6cqh, 19px);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.ag-small code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--tile-2);
+}
+
+.ag-main .pill-btn {
+  margin-top: 18px;
+}
+
+.ag-list {
+  flex: 1 1 0;
+  min-width: 0;
+  max-height: 100%;
+  display: grid;
+  gap: clamp(12px, 5cqh, 24px);
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+
+.ag-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: baseline;
+}
+
+.ag-name {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.ag-name,
+.ag-what {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ag-row.done .ag-name {
+  color: var(--muted);
+}
+
+.ag-time {
+  font-size: 15px;
+  color: var(--faint);
+}
+
+.ag-what {
+  grid-column: 1 / -1;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+@container (max-height: 310px) {
+  .ag-big {
+    -webkit-line-clamp: 3;
+  }
+}
+
+@container (max-aspect-ratio: 1/1) {
+  .ag-main,
+  .ag-list {
+    flex: none;
+  }
+}
+
+@media (orientation: portrait) {
+  .agents {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 40px;
+  }
+}
+
 /* ---------- power ---------- */
 
 .power {
@@ -2743,6 +2918,7 @@ body[data-air="away"] .pill.live {
 .live-mic.is-muted,
 .mx-row.muted .mx-mute,
 .mute.is-muted,
+.call,
 .door[data-tone="away"] {
   --edge-w: 2px;
   --edge: var(--warn);

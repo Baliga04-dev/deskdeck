@@ -83,6 +83,8 @@ export type ActionDef =
   | { type: "show"; command: ShowCommand; view?: ShowView; on?: boolean; spot?: CameraSpot; size?: CameraSize; fit?: GameFit }
   /** Stream details from config/stream.jsonc: pick a set or a title, or copy a part to the PC's clipboard. */
   | { type: "kit"; command: KitCommand; set?: string; index?: number; part?: KitPart }
+  /** Your coding agents. seen: you know this session waits for you, so it stops calling. */
+  | { type: "agents"; command: "seen"; session: string }
   | { type: "sequence"; steps: string[]; delayMs?: number };
 
 export type ActionType = ActionDef["type"];
@@ -183,12 +185,14 @@ export type WidgetDef = Placement &
     | { type: "show-camera" }
     /** Ready-written titles, description and tags, copied to the PC with a tap. */
     | { type: "stream-kit"; links?: { label: string; action: string }[] }
+    /** Coding agents on this PC: who is working, who waits for you and for what. */
+    | { type: "agents" }
     | { type: "spacer" }
   );
 
 /** Which live fact a door shows. */
-export type DoorFact = "stream" | "pc";
-export const DOOR_FACTS: readonly DoorFact[] = ["stream", "pc"];
+export type DoorFact = "stream" | "pc" | "agents";
+export const DOOR_FACTS: readonly DoorFact[] = ["stream", "pc", "agents"];
 
 export type WidgetType = WidgetDef["type"];
 
@@ -217,6 +221,7 @@ export const WIDGET_TYPES: readonly WidgetType[] = [
   "show-quick",
   "show-camera",
   "stream-kit",
+  "agents",
   "spacer",
 ];
 
@@ -278,6 +283,10 @@ export interface Deck {
     graceSeconds: number;
     /** While a phone is on the deck and the PC is plugged in, the PC doesn't fall asleep by itself. */
     keepAwake: boolean;
+  };
+  agents: {
+    /** While you are alive in a CS2 round, a question from a coding agent waits until you are out of it. */
+    betweenRounds: boolean;
   };
   gpu: { enabled: boolean };
   system: { disks: string[] };

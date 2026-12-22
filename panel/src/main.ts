@@ -3,6 +3,7 @@
 import { AWAY_VIEWS, type PageDef, type PanelLayout, type WidgetDef } from "../../shared/deck.ts";
 import type { ServerMessage } from "../../shared/protocol.ts";
 import { Connection, type ConnStatus } from "./connection.ts";
+import { callText, callers } from "./agents.ts";
 import { ambientColor } from "./ambient.ts";
 import { el, setText, vibrate } from "./dom.ts";
 import { icon, isIconName } from "./icons.ts";
@@ -21,6 +22,7 @@ const tabsEl = $("tabs");
 const connEl = $("conn");
 const homeEl = $("home");
 const airEl = $("air");
+const callEl = $("call");
 const barTimeEl = $("bar-time");
 const noticeEl = $("notice");
 const toastEl = $("toast");
@@ -194,6 +196,7 @@ function render(): void {
   document.body.style.setProperty("--page-accent", section[pageIndex()]?.accent ?? "");
   goToPage(pageIndex(), false);
   watchAir(ctx);
+  ctx.sub("agents", updateCall);
 }
 
 /** Pages grow out of the door you tapped and go back into it. */
@@ -292,6 +295,29 @@ function markTab(index: number): void {
   [...pagesEl.children].forEach((node, i) => node.toggleAttribute("inert", i !== index));
   // Kept for this visit only: an updated page reloads where you were, a fresh start begins at home.
   sessionStorage.setItem(PAGE_KEY, page.id);
+  updateCall();
+}
+
+// ---------------------------------------------------------------- an agent needs you
+// Said in the bar of every page but the one that says it in full. On the home screen its door does.
+
+const agentsPage = () => layout?.pages.find((p) => p.widgets.some((w) => w.type === "agents"));
+const callWords = el("span");
+callEl.append(icon("terminal"), callWords);
+callEl.addEventListener("click", () => {
+  const page = agentsPage();
+  if (!page) return;
+  vibrate(8);
+  openPage(page.id);
+});
+
+function updateCall(): void {
+  const page = agentsPage();
+  const calling = callers(store.get("agents"));
+  callEl.hidden = !calling.length || !page || page.id === pageId;
+  if (!calling.length) return;
+  setText(callWords, callText(calling));
+  callEl.setAttribute("aria-label", callText(calling));
 }
 
 // ---------------------------------------------------------------- the tally light

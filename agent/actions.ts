@@ -8,6 +8,7 @@ import { createLogger } from "./log.ts";
 import { parseCombo } from "./platform/keys.ts";
 import type { Platform } from "./platform/types.ts";
 import type { PowerControl } from "./power.ts";
+import type { AgentsControl } from "./providers/agents.ts";
 import type { ObsControl } from "./providers/obs.ts";
 import type { ShowControl } from "./providers/show.ts";
 import type { KitControl } from "./show/kit.ts";
@@ -21,6 +22,7 @@ export interface ActionContext {
   power: Pick<PowerControl, "run">;
   show?: ShowControl | null;
   kit?: KitControl | null;
+  agents?: AgentsControl | null;
   deck: () => Deck;
 }
 
@@ -77,6 +79,9 @@ export class ActionRegistry {
       case "kit":
         if (!this.#ctx.kit) throw new Error("There are no stream details on this PC (config/stream.jsonc)");
         return this.#ctx.kit.run(def);
+      case "agents":
+        if (!this.#ctx.agents) throw new Error("There are no coding agents here");
+        return this.#ctx.agents.run(def);
       case "sequence":
         if (depth >= MAX_SEQUENCE_DEPTH) throw new Error("sequences are nested too deeply");
         for (const [i, step] of def.steps.entries()) {

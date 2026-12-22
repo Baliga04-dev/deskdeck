@@ -31,7 +31,7 @@ describe("validateDeck", () => {
     assert.deepEqual(result.errors, []);
     assert.ok(result.deck);
     assert.deepEqual(result.deck.pages.map((p) => p.id), [
-      "home", "stream", "chat", "camera", "stream-sound", "titles", "pc", "pc-sound", "power", "apps",
+      "home", "stream", "chat", "camera", "stream-sound", "titles", "pc", "pc-sound", "power", "agents", "apps",
     ]);
   });
 
@@ -130,7 +130,7 @@ describe("validateDeck", () => {
     const text = errors.join("\n");
     assert.match(text, /pages\[0\]\.widgets\[1\]\.page: no page with the id "nowhere"/);
     assert.match(text, /pages\[0\]\.widgets\[2\]\.page: a door can't open its own page/);
-    assert.match(text, /pages\[0\]\.widgets\[3\]\.fact: must be one of: stream, pc/);
+    assert.match(text, /pages\[0\]\.widgets\[3\]\.fact: must be one of: stream, pc, agents/);
     assert.doesNotMatch(text, /widgets\[0\]/);
     assert.equal(deck, null);
     const ok = validateDeck({ pages: [page([]), { id: "s", title: "S", group: "stream", columns: 1, rows: 1, widgets: [] }] });
@@ -192,6 +192,18 @@ describe("loadSecrets", () => {
     const second = loadSecrets(path);
     assert.equal(second.created, false);
     assert.equal(second.secrets.token, first.secrets.token);
+    assert.equal(second.secrets.agentsToken, first.secrets.agentsToken);
+  });
+
+  it("adds the keys an older file doesn't have, and keeps the rest", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "deskdeck-")), "secrets.json");
+    const old = { token: "t".repeat(43), obsPassword: "mine", cs2Token: "c".repeat(43) };
+    writeFileSync(path, JSON.stringify(old));
+    const { secrets, created } = loadSecrets(path);
+    assert.equal(created, false, "the phone stays paired");
+    assert.deepEqual(secrets, { ...old, agentsToken: secrets.agentsToken });
+    assert.ok(secrets.agentsToken.length >= 43);
+    assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), secrets);
   });
 
   it("never writes the OBS password from the environment to disk", () => {

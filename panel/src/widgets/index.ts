@@ -2,6 +2,7 @@
 // To add a widget: write a factory, add it here, add the type to WIDGET_TYPES in shared/deck.ts.
 
 import type { WidgetDef, WidgetType } from "../../../shared/deck.ts";
+import { agentsWidget } from "./agents.ts";
 import { buttonWidget, spacerWidget } from "./button.ts";
 import { streamChatWidget } from "./chat.ts";
 import type { WidgetContext, WidgetFactory } from "./context.ts";
@@ -39,6 +40,7 @@ const registry: { [T in WidgetType]: WidgetFactory<T> } = {
   "show-quick": showQuickWidget,
   "show-camera": showCameraWidget,
   "stream-kit": streamKitWidget,
+  agents: agentsWidget,
   spacer: spacerWidget,
 };
 

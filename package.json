@@ -1,6 +1,6 @@
 {
   "name": "deskdeck",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Turn your phone into a desk panel and stream deck (OBS, Twitch + YouTube chat) for your Windows PC.",
   "type": "module",
@@ -15,6 +15,7 @@
     "win": "npm run build && bash scripts/win.sh agent/install.ts",
     "win:dev": "npm run build && bash scripts/win.sh agent/main.ts",
     "win:uninstall": "bash scripts/win.sh agent/install.ts --uninstall",
+    "agents": "node agent/claude/link.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p panel/tsconfig.json && tsc -p panel/tsconfig.test.json",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build"

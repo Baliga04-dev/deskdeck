@@ -17,8 +17,9 @@ import { LinuxPlatform } from "./platform/linux.ts";
 import type { Platform } from "./platform/types.ts";
 import { WindowsPlatform } from "./platform/windows.ts";
 import { DemoChatFeed } from "./chat/demo.ts";
+import { AgentsProvider } from "./providers/agents.ts";
 import { ChatProvider } from "./providers/chat.ts";
-import { DEMO_CS2_TOKEN, DemoWorld } from "./providers/demo.ts";
+import { DEMO_AGENTS_TOKEN, DEMO_CS2_TOKEN, DemoWorld } from "./providers/demo.ts";
 import { GpuProvider } from "./providers/gpu.ts";
 import { findObs, obsOfflineHint } from "./obs/local.ts";
 import { PowerControl } from "./power.ts";
@@ -144,8 +145,12 @@ const overlay = show ? new OverlayFeed(() => show!.overlay(), picturesDir) : nul
 show?.onOverlay(() => overlay!.push());
 kit.onChange(() => overlay?.push());
 
+const agents = new AgentsProvider({ store, token: flags.demo ? DEMO_AGENTS_TOKEN : secrets.agentsToken, betweenRounds: () => deck.agents.betweenRounds });
+providers.push(agents);
+if (flags.demo) (platform as DemoWorld).playAgents((body) => void agents.receive(body));
+
 const power = new PowerControl(store, () => platform, () => deck.power.graceSeconds);
-const actions = new ActionRegistry({ platform, obs: obsControl, power, show, kit, deck: () => deck });
+const actions = new ActionRegistry({ platform, obs: obsControl, power, show, kit, agents, deck: () => deck });
 
 let active = false;
 let idleTimer: NodeJS.Timeout | null = null;
@@ -220,6 +225,7 @@ const server = createServer({
   homes: () => deck.server.addresses.map((a) => `http://${a}:${port}`),
   overlay,
   cs2: show ? (body) => show!.receiveCs2(body) : null,
+  agents: (body) => agents.receive(body),
 });
 
 watchDeck(DECK_PATH, (result) => {

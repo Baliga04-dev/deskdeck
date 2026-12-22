@@ -23,6 +23,7 @@ named "discrod"`) and keeps the previous layout.
 | `show.camera` | `""` | Camera to use, as OBS lists it (part of the name is enough). `""` = the first real camera |
 | `power.graceSeconds` | `10` | Countdown, with Cancel, before shut down / restart / sign out / hibernate. `0` = at once |
 | `power.keepAwake` | `true` | While a phone has the deck open, a plugged-in PC doesn't go to sleep on its own. Its screen still turns off |
+| `agents.betweenRounds` | `true` | A coding agent's question waits while you are alive in a CS2 round, and shows when you are out of it. `false` = always show it at once |
 | `gpu.enabled` | `true` | Reads the NVIDIA GPU with `nvidia-smi` while a phone is connected. Restart to apply |
 | `system.disks` | `["C:\\"]` | Drives the disk tile can show |
 | `panel.pixelShift` | `true` | Moves the panel by 1–2 px every 3 minutes to protect AMOLED screens |
@@ -78,7 +79,7 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 `show.view` (args `{ "view": "brb" }`) `show.auto` `show.back` `show.camera` (args
 `{ "on": false }` or `{ "spot": "right", "size": "l" }`) `show.fit` (args `{ "fit": "stretch" }`) `show.setup`
 `show.pictures` `kit.pick` (args `{ "set": "faceit" }`) `kit.title` (args `{ "index": 0 }`) `kit.copy` (args
-`{ "part": "description" }`).
+`{ "part": "description" }`) `agents.seen` (args `{ "session": "…" }`; the *Got it* button).
 
 ## Pages and widgets
 
@@ -99,7 +100,7 @@ portrait, a wide page is turned sideways automatically.
 | `type` | Extra fields | Shows |
 |--------|--------------|-------|
 | `clock` | `seconds` | Time and date, big and thin |
-| `door` | `page`, `label`, `icon`, `fact`: `stream` `pc`, `note` | A big tile on the home screen that opens `page`. `fact` adds one live line ("Live, 00:12:30", "CPU 23%, GPU 61%"); `note` is fixed text instead |
+| `door` | `page`, `label`, `icon`, `fact`: `stream` `pc` `agents`, `note` | A big tile on the home screen that opens `page`. `fact` adds one live line ("Live, 00:12:30", "CPU 23%, GPU 61%", "deskdeck needs you"); `note` is fixed text instead |
 | `cpu` | | CPU % with a one-minute graph |
 | `ram` | | Memory used |
 | `gpu` | | GPU %, temperature, VRAM |
@@ -116,6 +117,7 @@ portrait, a wide page is turned sideways automatically.
 | `show-quick` | | BRB and the OBS mic key, for next to the chat |
 | `show-camera` | | Where the camera sits over the game (tap one of four spots), Small / Medium / Large, camera on or off, keep a 4:3 game's shape or stretch it, BRB pictures, set up again |
 | `stream-kit` | `links`: up to 3 of `{ "label", "action" }` | Pick Premier / FACEIT / With friends and a title; copy the title, description, Twitch tags or YouTube tags to the PC's clipboard. Links open e.g. Restream |
+| `agents` | | Your Claude Code sessions: what the one that needs you asks, and how the others are doing. Needs `npm run agents` once. While it has something for you, other pages show an amber key that opens this one. Best on a page of its own |
 | `obs-moments` | `mic`, `moments`: up to 6 of `{ "label", "scene", "mic": "mute" \| "unmute" \| "keep", "icon" }` | Big keys that switch the scene and set the mic in one tap. Default: Starting / Live / BRB / Ending |
 | `obs-mixer` | `inputs`: up to 4 of `{ "input", "label" }` | Faders with mute. Default: Mic/Aux, Desktop Audio, Music |
 | `obs-status` | | Live / recording state, timer, bitrate, dropped frames; hold to go live or end; record |
@@ -129,7 +131,7 @@ portrait, a wide page is turned sideways automatically.
 `sun` `people` `mail` `timer` `bell` `eye` `list` `send` `check` `close` `lock` `sleep` `screenOff` `power`
 `restart` `signout` `hibernate` `play` `pause` `next` `previous` `mic` `micOff` `volume` `volumeOff` `plus` `minus`
 `coffee` `flag` `music` `home` `apps` `camera` `auto` `gameCam` `crosshair` `title` `copy` `image` `sliders`
-`back`.
+`back` `terminal`.
 
 `hold: true` makes a button need a press-and-hold (about 0.65 s), so it can't be tapped by accident.
 `activeWhen` lights the button while a state value is true, for example `"obs.recording"`,
@@ -170,6 +172,9 @@ Ctrl+V on the PC, then **Description**, paste; **Twitch tags** go in Twitch's ta
   phone's *Add BRB pictures* opens the folder.
 - CS2's `csgo/cfg/gamestate_integration_deskdeck.cfg`: written by *Set up my scenes*. It tells CS2 to report
   the match to DeskDeck; delete it to stop. CS2 reads it when it starts.
+
+- Claude Code's `~/.claude/settings.json`: `npm run agents` adds hooks that report to DeskDeck, and keeps the file as it
+  was next to it (`settings.json.before-deskdeck`). `npm run agents -- --remove` takes them out.
 
 ## Recipes
 

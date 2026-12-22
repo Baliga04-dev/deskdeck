@@ -150,6 +150,8 @@ export interface Cs2State {
   /** Rounds won: yours first when the side is known. */
   score: { us: number; them: number } | null;
   stats: { kills: number; deaths: number; assists: number } | null;
+  /** You are alive in a live round. False whenever that isn't certain. */
+  playing: boolean;
 }
 
 export interface ShowState {
@@ -215,6 +217,28 @@ export interface KitState {
   error: string | null;
 }
 
+/** One session of a coding agent on this PC (Claude Code). */
+export interface AgentSession {
+  id: string;
+  /** Its title, or the folder it works in. */
+  name: string;
+  /** permission: wants a yes or no. question: has one for you. stopped: an error ended its turn. done: your turn. */
+  state: "working" | "permission" | "question" | "stopped" | "done";
+  /** What it asks, or why it stopped, in one line. */
+  what: string | null;
+  /** Epoch ms since it is in this state. */
+  since: number;
+  /** You know about it, so it no longer calls for you. */
+  seen: boolean;
+}
+
+export interface AgentsState {
+  /** Those that wait for you first. */
+  sessions: AgentSession[];
+  /** You are alive in a CS2 round: nothing calls for you until you are out of it. */
+  quiet: boolean;
+}
+
 export interface PowerState {
   /** A shutdown / restart / sign-out counting down; the phone shows it with a Cancel button. */
   pending: { command: DelayedPowerCommand; secondsLeft: number } | null;
@@ -235,13 +259,14 @@ export interface StateMap {
   show: ShowState | null;
   preview: PreviewState | null;
   kit: KitState | null;
+  agents: AgentsState | null;
   /** Cover of what is playing, as a data: URL. */
   art: string | null;
 }
 
 export type Topic = keyof StateMap;
 
-export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "show", "preview", "kit", "art"];
+export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "show", "preview", "kit", "agents", "art"];
 
 export interface AgentInfo {
   version: string;

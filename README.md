@@ -2,7 +2,7 @@
 
 Your phone as a desk panel and stream deck for your Windows PC.
 
-It opens on a **home screen**: a big clock, what's playing (with its cover), and three doors, each with one live
+It opens on a **home screen**: a big clock, what's playing (with its cover), and four doors, each with one live
 fact. Tap a door to go in; *Home* (or Android's back gesture) comes back.
 
 - **Stream**, built for a Counter-Strike 2 stream on Twitch and YouTube at once:
@@ -19,6 +19,8 @@ fact. Tap a door to go in; *Home* (or Android's back gesture) comes back.
   - **Set up my scenes** builds everything in OBS for you: Starting Soon, Live, Game, Camera, BRB and Ending.
 - **PC**: CPU, RTX GPU, memory, network, disk and battery; now playing and volume; **Power**: lock, screen off,
   sleep, and (press and hold, then a 10-second countdown with *Cancel*) sign out, restart and shut down.
+- **Agents**: your Claude Code sessions: who is working, who needs a yes, who is finished. **Between rounds**: a
+  question that comes up while you're alive in a CS2 round waits, and shows once you're dead or the round is over.
 - **Apps**: CS2, Steam, YouTube, YouTube Studio, Twitch, Restream, Snip, Files, Task Manager.
 - No app store, no account, no cloud. The PC serves the panel; the phone opens it in its browser.
 
@@ -129,6 +131,31 @@ hand back. **BRB** mutes the mic before the screen changes, lets the camera go d
 How Auto knows: CS2's own Game State Integration (Valve's supported feed; nothing touches the game). It needs a
 small file in CS2's cfg folder, which *Set up my scenes* writes; restart CS2 once after that.
 
+## Coding agents, between rounds
+
+Claude Code can work while you play, until it needs a yes and sits there. DeskDeck tells you, but not in the middle of
+a clutch.
+
+Once, after `npm run win`: run `npm run agents`. From WSL that links Claude Code in WSL, and the one on Windows if you use
+it there too. Sessions you start from then on show up behind the *Agents* door.
+
+- **It needs you:** when a question has been on screen for about six seconds and you haven't answered, the door turns
+  amber and an amber key shows at the bottom of every other page. *Got it* stops that without answering.
+- **You're in a round:** alive in a live round, nothing turns amber. The door says "1 on hold". The question comes up when you
+  die, when the round ends, in freeze time and in the menu. In deathmatch, which has no rounds, it waits for the end of
+  the match. When DeskDeck isn't sure, it tells you.
+- **You answer on the PC**, in Claude Code itself. The phone only shows what it asks.
+- **After a yes to a long command** the deck stays amber until that command is finished, because Claude Code doesn't
+  say sooner that you answered.
+
+It needs the CS2 link from *Set up my scenes*; without it every question shows at once. To always show them at once, set
+`"agents": { "betweenRounds": false }` in `config/deck.jsonc`. To unlink Claude Code: `npm run agents -- --remove`.
+
+What it changes: it adds hooks (Claude Code's own supported way to report events) to `~/.claude/settings.json`, next to
+any you have, and keeps the old file as `settings.json.before-deskdeck`. They run in the background and can't approve
+or stop anything. What you type to Claude never reaches DeskDeck; the session's folder or title and one line about what it
+asks do, and they stay on your PC and your paired phone.
+
 ## Power buttons
 
 *Lock*, *Sleep* and *Screen off* happen at once. *Restart*, *Shut down*, *Sign out* and *Hibernate* need a
@@ -162,11 +189,12 @@ agent/            PC side (Node 24 runs the .ts files directly)
   service.ts      keeps the agent running in the background, and its log
   install.ts      the copy on Windows, and starting at sign-in
   hub.ts          WebSocket sessions, auth, state broadcast, actions
-  server.ts       panel files, /pair, /health, /cs2, /overlay/*
+  server.ts       panel files, /pair, /health, /cs2, /agents, /overlay/*
   actions.ts      action name → what happens on the PC
   power.ts        lock / sleep now; shut down / restart after a cancellable countdown
   config.ts       deck.jsonc loading and validation, secrets.json
-  providers/      system, gpu (nvidia-smi), host (helper), obs, show, demo
+  providers/      system, gpu (nvidia-smi), host (helper), obs, show, agents, demo
+  claude/         the hook Claude Code runs, and what puts it in Claude Code's settings
   show/           scenes, Auto, CS2 link, camera layout, stream screens feed, stream details
   platform/       Windows (PowerShell helper with C#), Linux, key names
   obs/            OBS WebSocket v5 client, an in-memory OBS for demo and tests; finding OBS on this PC
@@ -185,7 +213,7 @@ test/             node --test suites
 The phone can only *name* actions that `deck.jsonc` defines, plus a few built-ins with checked arguments; it can
 never send a command to run. A paired phone can lock or shut down the PC, so pair only your own
 phone. Pairing uses a 256-bit code delivered in the QR link's `#fragment`, checked in
-constant time, with wrong guesses rate-limited per IP. `/pair`, `/health`, CS2's `/cs2` and the stream screens'
-feed only answer on `127.0.0.1`. Wi-Fi
+constant time, with wrong guesses rate-limited per IP. `/pair`, `/health`, CS2's `/cs2`, Claude Code's `/agents` and the
+stream screens' feed only answer on `127.0.0.1`. Wi-Fi
 traffic is plain HTTP inside your home network; don't use it on public Wi-Fi. *Unpair all phones* on the pair
 page makes a new code.
