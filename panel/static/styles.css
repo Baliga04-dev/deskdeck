@@ -1066,6 +1066,8 @@ body[data-conn="unpaired"] .conn-dot {
 /* Already lit: pressing darkens them. */
 .key.on-air.down,
 .pill-btn.go.down,
+.t-btn.go.down,
+.door[data-tone="live"].down,
 .power-cancel.down,
 .c-more.down {
   filter: brightness(0.8);
@@ -2713,9 +2715,9 @@ body[data-air="away"] .pill.live {
     .big-btn,
     .pill-btn,
     .t-btn,
-    .play,
-    #home
-  ).down {
+    .play
+  ).down:not(.on-air, .go, [data-tone="live"]),
+#home.down {
   --edge: rgb(var(--light) / 0.5);
   background: rgb(255 255 255 / 0.17);
 }
