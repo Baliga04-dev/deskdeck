@@ -643,6 +643,7 @@ describe("home and doors", () => {
 
   it("makes the first page home when it has doors", () => {
     assert.equal(homeOf({ pages: [p("home", {}, true), p("stream")] })?.id, "home");
+    assert.equal(homeOf({ pages: [p("home", { rail: [{ page: "stream" }] }), p("stream")] })?.id, "home");
     assert.equal(homeOf({ pages: [p("desk"), p("stream")] }), null);
   });
 

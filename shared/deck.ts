@@ -85,6 +85,8 @@ export type ActionDef =
   | { type: "kit"; command: KitCommand; set?: string; index?: number; part?: KitPart }
   /** Your coding agents. seen: you know this session waits for you, so it stops calling. */
   | { type: "agents"; command: "seen"; session: string }
+  /** What chat said while you were alive in a round. seen: you've read it. */
+  | { type: "missed"; command: "seen" }
   | { type: "sequence"; steps: string[]; delayMs?: number };
 
 export type ActionType = ActionDef["type"];
@@ -173,8 +175,10 @@ export type WidgetDef = Placement &
         /** Which buttons, in order. Default: lock, sleep, restart, shutdown. */
         buttons?: Exclude<PowerCommand, "cancel">[];
       }
+    /** The one place on the home screen that changes: what you missed or what needs you, and the song otherwise. */
+    | { type: "now" }
     /** A big key on the home screen that opens another page, with one live fact under its name. */
-    | { type: "door"; page: string; label?: string; icon?: string; fact?: DoorFact; note?: string }
+    | ({ type: "door"; note?: string } & DoorDef)
     /** A live picture of what viewers see, refreshed about once a second while you look at it. */
     | { type: "show-preview" }
     /** Auto plus one key per view. */
@@ -193,6 +197,16 @@ export type WidgetDef = Placement &
 /** Which live fact a door shows. */
 export type DoorFact = "stream" | "pc" | "agents";
 export const DOOR_FACTS: readonly DoorFact[] = ["stream", "pc", "agents"];
+
+/** Opens a page, together with the other pages of its group. */
+export interface DoorDef {
+  page: string;
+  label?: string;
+  icon?: string;
+  fact?: DoorFact;
+}
+/** More than this and a key gets too low for a finger once Home stands above them. */
+export const MAX_RAIL = 6;
 
 export type WidgetType = WidgetDef["type"];
 
@@ -215,6 +229,7 @@ export const WIDGET_TYPES: readonly WidgetType[] = [
   "obs-mixer",
   "stream-chat",
   "power",
+  "now",
   "door",
   "show-preview",
   "show-keys",
@@ -236,6 +251,8 @@ export interface PageDef {
   accent?: string;
   /** Pages with the same group share a row of tabs and can be swiped between. */
   group?: string;
+  /** Home only: doors that stand on the left edge (at the bottom when the phone is upright), out of the grid. */
+  rail?: DoorDef[];
   columns: number;
   rows: number;
   widgets: WidgetDef[];

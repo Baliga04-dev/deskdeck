@@ -9,6 +9,7 @@ import type { WidgetContext, WidgetFactory } from "./context.ts";
 import { doorWidget } from "./door.ts";
 import { streamKitWidget } from "./kit.ts";
 import { mediaWidget, volumeWidget } from "./media.ts";
+import { nowWidget } from "./now.ts";
 import { obsMuteWidget, obsScenesWidget, obsStatusWidget } from "./obs.ts";
 import { powerWidget } from "./power.ts";
 import { showCameraWidget, showKeysWidget, showPreviewWidget, showQuickWidget } from "./show.ts";
@@ -34,6 +35,7 @@ const registry: { [T in WidgetType]: WidgetFactory<T> } = {
   "obs-mixer": obsMixerWidget,
   "stream-chat": streamChatWidget,
   power: powerWidget,
+  now: nowWidget,
   door: doorWidget,
   "show-preview": showPreviewWidget,
   "show-keys": showKeysWidget,

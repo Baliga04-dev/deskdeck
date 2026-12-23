@@ -59,22 +59,25 @@
     "explorer":      { "type": "keys", "combo": "win+e" }
   },
 
-  // The first page is home. Its doors open the others; pages with the same "group" share a row of tabs.
+  // The first page is home. The doors on its rail open the others; pages with the same "group" belong together.
   // Everything sits on a grid (columns × rows). Icons: see the list in docs/CONFIG.md (or any emoji / letter).
   "pages": [
     {
       "id": "home",
       "title": "Home",
-      "columns": 4,
-      "rows": 5,
+      // The keys on the left edge (along the bottom when the phone is upright).
+      "rail": [
+        { "page": "stream", "label": "Stream", "icon": "broadcast", "fact": "stream" },
+        { "page": "pc",     "label": "PC",     "icon": "monitor",   "fact": "pc" },
+        { "page": "agents", "label": "Agents", "icon": "terminal",  "fact": "agents" },
+        { "page": "apps",   "label": "Apps",   "icon": "apps" }
+      ],
+      "columns": 3,
+      "rows": 1,
       "widgets": [
-        { "type": "clock", "x": 1, "y": 1, "w": 2, "h": 3, "seconds": true },
-        { "type": "media", "x": 3, "y": 1, "w": 2, "h": 3 },
-
-        { "type": "door", "x": 1, "y": 4, "h": 2, "page": "stream", "label": "Stream", "icon": "broadcast", "fact": "stream" },
-        { "type": "door", "x": 2, "y": 4, "h": 2, "page": "pc",     "label": "PC",     "icon": "monitor",   "fact": "pc" },
-        { "type": "door", "x": 3, "y": 4, "h": 2, "page": "agents", "label": "Agents", "icon": "terminal",  "fact": "agents" },
-        { "type": "door", "x": 4, "y": 4, "h": 2, "page": "apps",   "label": "Apps",   "icon": "apps",      "note": "Steam, CS2, YouTube" }
+        { "type": "clock", "x": 1, "y": 1 },
+        // What matters now: what you missed in a round, an agent that needs you, or else the song.
+        { "type": "now",   "x": 2, "y": 1, "w": 2 }
       ]
     },
 
@@ -83,6 +86,7 @@
     {
       "id": "stream",
       "title": "On air",
+      "icon": "broadcast",
       "group": "stream",
       "columns": 6,
       "rows": 4,
@@ -95,6 +99,7 @@
     {
       "id": "chat",
       "title": "Chat",
+      "icon": "chat",
       "group": "stream",
       "columns": 6,
       "rows": 4,
@@ -107,6 +112,7 @@
     {
       "id": "camera",
       "title": "Camera",
+      "icon": "camera",
       "group": "stream",
       "columns": 1,
       "rows": 1,
@@ -115,6 +121,7 @@
     {
       "id": "stream-sound",
       "title": "Sound",
+      "icon": "volume",
       "group": "stream",
       "columns": 1,
       "rows": 1,
@@ -129,6 +136,7 @@
     {
       "id": "titles",
       "title": "Titles",
+      "icon": "title",
       "group": "stream",
       "columns": 1,
       "rows": 1,
@@ -146,6 +154,7 @@
     {
       "id": "pc",
       "title": "Numbers",
+      "icon": "activity",
       "group": "pc",
       "columns": 3,
       "rows": 2,
@@ -161,6 +170,7 @@
     {
       "id": "pc-sound",
       "title": "Sound",
+      "icon": "volume",
       "group": "pc",
       "columns": 5,
       "rows": 1,
@@ -172,6 +182,7 @@
     {
       "id": "power",
       "title": "Power",
+      "icon": "power",
       "group": "pc",
       "columns": 1,
       "rows": 1,
@@ -184,6 +195,7 @@
     {
       "id": "agents",
       "title": "Agents",
+      "icon": "terminal",
       "columns": 1,
       "rows": 1,
       "widgets": [{ "type": "agents", "x": 1, "y": 1 }]
@@ -193,6 +205,7 @@
     {
       "id": "apps",
       "title": "Apps",
+      "icon": "apps",
       "columns": 5,
       "rows": 2,
       "widgets": [

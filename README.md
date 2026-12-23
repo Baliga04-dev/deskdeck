@@ -2,8 +2,10 @@
 
 Your phone as a desk panel and stream deck for your Windows PC.
 
-It opens on a **home screen**: a big clock, what's playing (with its cover), and four doors, each with one live
-fact. Tap a door to go in; *Home* (or Android's back gesture) comes back.
+It opens on a **home screen**: a clock as tall as the phone, one place that shows what matters now, and four doors down
+the side. Tap a door to go in; *Home* (or Android's back gesture) comes back. What matters now is the song that's
+playing, until there is something better: **What you missed** while you were alive in a CS2 round, or a coding agent that
+needs you.
 
 - **Stream**, built for a Counter-Strike 2 stream on Twitch and YouTube at once:
   - **On air**: a small live picture of what viewers see, *Go live* (press and hold) with stream health in plain
@@ -77,8 +79,8 @@ A paired phone that still opens an old address moves to the new one by itself wh
    while charging). To unlock Developer options: Settings → About phone → Software information → tap
    *Build number* seven times.
 
-The phone opens on Home. Tap a door to go in; inside, swipe or tap the names at the bottom to move between that
-section's pages, and tap *Home* (or use the back gesture) to come back.
+The phone opens on Home. Tap a door to go in; inside, swipe or tap the names down the side to move between that
+section's pages, and tap *Home* (or use the back gesture) to come back. Held upright, the same keys are along the bottom.
 
 You pair once. When DeskDeck is updated the phone reloads itself and stays paired; only *Unpair all phones* on the
 pair page makes it ask again.
@@ -140,7 +142,8 @@ Once, after `npm run win`: run `npm run agents`. From WSL that links Claude Code
 it there too. Sessions you start from then on show up behind the *Agents* door.
 
 - **It needs you:** when a question has been on screen for about six seconds and you haven't answered, the door turns
-  amber and an amber key shows at the bottom of every other page. *Got it* stops that without answering.
+  amber, Home shows what it asks, and every other page gets an amber key. *Got it* on the Agents page stops that without
+  answering.
 - **You're in a round:** alive in a live round, nothing turns amber. The door says "1 on hold". The question comes up when you
   die, when the round ends, in freeze time and in the menu. In deathmatch, which has no rounds, it waits for the end of
   the match. When DeskDeck isn't sure, it tells you.
@@ -155,6 +158,16 @@ What it changes: it adds hooks (Claude Code's own supported way to report events
 any you have, and keeps the old file as `settings.json.before-deskdeck`. They run in the background and can't approve
 or stop anything. What you type to Claude never reaches DeskDeck; the session's folder or title and one line about what it
 asks do, and they stay on your PC and your paired phone.
+
+## What you missed
+
+Chat waits for you the same way. While you are alive in a round, Home stays on the song. Once you die, the round ends or
+you're in freeze time, it lists what was said to you in the meantime: messages with your name in them, paid messages, first-timers, subs
+and raids. With more than fits, money and your name come first, and it says how many more are in Chat. On other pages the
+*Home* key shows how many there are.
+
+The list clears when the next round goes live, when you tap *Got it*, or five minutes after the last round. It needs the CS2 link
+from *Set up my scenes*, and your channels under `"chat"` in `config/deck.jsonc`.
 
 ## Power buttons
 
@@ -193,14 +206,14 @@ agent/            PC side (Node 24 runs the .ts files directly)
   actions.ts      action name → what happens on the PC
   power.ts        lock / sleep now; shut down / restart after a cancellable countdown
   config.ts       deck.jsonc loading and validation, secrets.json
-  providers/      system, gpu (nvidia-smi), host (helper), obs, show, agents, demo
+  providers/      system, gpu (nvidia-smi), host (helper), obs, show, agents, missed, demo
   claude/         the hook Claude Code runs, and what puts it in Claude Code's settings
   show/           scenes, Auto, CS2 link, camera layout, stream screens feed, stream details
   platform/       Windows (PowerShell helper with C#), Linux, key names
   obs/            OBS WebSocket v5 client, an in-memory OBS for demo and tests; finding OBS on this PC
 panel/            phone side (vanilla TypeScript, bundled by esbuild)
   static/         index.html, styles.css, overlay.html (the stream screens), Saira font
-  src/            main.ts (home, doors, sections), overlay.ts, nav.ts
+  src/            main.ts (home, doors, sections), rail.ts, overlay.ts, nav.ts
   src/widgets/    one file per group of tiles
 shared/           protocol and config types used by both sides
 config/           deck.jsonc and stream.jsonc (yours to edit), secrets.json and local.json (private, not in git)

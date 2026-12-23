@@ -9,6 +9,7 @@ import { parseCombo } from "./platform/keys.ts";
 import type { Platform } from "./platform/types.ts";
 import type { PowerControl } from "./power.ts";
 import type { AgentsControl } from "./providers/agents.ts";
+import type { MissedControl } from "./providers/missed.ts";
 import type { ObsControl } from "./providers/obs.ts";
 import type { ShowControl } from "./providers/show.ts";
 import type { KitControl } from "./show/kit.ts";
@@ -23,6 +24,7 @@ export interface ActionContext {
   show?: ShowControl | null;
   kit?: KitControl | null;
   agents?: AgentsControl | null;
+  missed?: MissedControl | null;
   deck: () => Deck;
 }
 
@@ -82,6 +84,8 @@ export class ActionRegistry {
       case "agents":
         if (!this.#ctx.agents) throw new Error("There are no coding agents here");
         return this.#ctx.agents.run(def);
+      case "missed":
+        return this.#ctx.missed?.seen();
       case "sequence":
         if (depth >= MAX_SEQUENCE_DEPTH) throw new Error("sequences are nested too deeply");
         for (const [i, step] of def.steps.entries()) {

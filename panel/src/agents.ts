@@ -1,4 +1,4 @@
-// What your coding agents want, in words: shared by the Agents page, its door and the key in the bottom bar.
+// What your coding agents want, in words: shared by the Agents page, its door and the key in the bar or on the rail.
 
 import type { AgentSession, AgentsState } from "../../shared/protocol.ts";
 

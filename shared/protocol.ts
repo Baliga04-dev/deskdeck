@@ -45,6 +45,8 @@ export interface MediaState {
   album: string;
   app: string;
   status: MediaStatus;
+  /** Where the song was at `at` (epoch ms), in seconds; null when the app doesn't say. */
+  timeline: { position: number; duration: number; at: number } | null;
 }
 
 export interface AudioState {
@@ -136,6 +138,14 @@ export interface ChatState {
   sources: ChatSource[];
   /** Oldest first, the last 60. */
   messages: ChatMessage[];
+}
+
+/** Chat worth coming back to, from while you were alive in a CS2 round: mentions, paid messages, first-timers, subs and raids. */
+export interface MissedState {
+  /** Oldest first, and only once you are out of the round. When there were too many, the ones that matter most. */
+  messages: ChatMessage[];
+  /** How many there were in all. */
+  total: number;
 }
 
 /** What Counter-Strike 2 says it is doing (Valve's Game State Integration). */
@@ -256,6 +266,7 @@ export interface StateMap {
   obs: ObsState | null;
   power: PowerState | null;
   chat: ChatState | null;
+  missed: MissedState | null;
   show: ShowState | null;
   preview: PreviewState | null;
   kit: KitState | null;
@@ -266,13 +277,15 @@ export interface StateMap {
 
 export type Topic = keyof StateMap;
 
-export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "show", "preview", "kit", "agents", "art"];
+export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "missed", "show", "preview", "kit", "agents", "art"];
 
 export interface AgentInfo {
   version: string;
   hostname: string;
   platform: string;
   demo: boolean;
+  /** The PC's clock (epoch ms). A phone's own can be a few seconds off, which shows on a song's progress. */
+  now: number;
   /** Changes whenever the panel files on the PC change. A phone that sees a new one reloads itself. */
   build?: string;
   /** The PC's fixed address, while it has one. A phone that came in on another address moves here. */

@@ -18,6 +18,8 @@ export interface WidgetContext {
   toast(message: string): void;
   /** Goes to another page. */
   open(page: string): void;
+  /** The page that has this widget, if the deck has one. */
+  pageWith(type: WidgetType): string | undefined;
   /** The PC's name. */
   host: string;
   sub<T extends Topic>(topic: T, fn: (data: StateMap[T] | undefined) => void): void;

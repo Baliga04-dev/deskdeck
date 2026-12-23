@@ -5,6 +5,7 @@ import type { ChatFeed, ChatSink } from "./feed.ts";
 
 type Line = Pick<ChatMessage, "author" | "text"> & Partial<Pick<ChatMessage, "color" | "role" | "paid" | "first" | "kind">>;
 
+/** @YOU stands for the channel, so that line counts as a mention. */
 const LINES: Record<ChatPlatform, Line[]> = {
   twitch: [
     { author: "pixel_pilot", text: "that clutch was insane", color: "#9ACD32" },
@@ -12,7 +13,7 @@ const LINES: Record<ChatPlatform, Line[]> = {
     { author: "mod_mira", text: "reminder: be nice in chat", color: "#00FF7F", role: "mod" },
     { author: "first_timer_42", text: "hi! just found the stream", color: "#FF69B4", first: true },
     { author: "LagWizard", text: "PogChamp PogChamp", color: "#B22222" },
-    { author: "quietkeys", text: "@demo how long are you streaming today?", color: "#5F9EA0" },
+    { author: "quietkeys", text: "@YOU how long are you streaming today?", color: "#5F9EA0" },
     { author: "raid_captain", text: "raided with 12 viewers", kind: "event" },
     { author: "bitsy", text: "take my bits", color: "#DAA520", paid: "100 bits" },
   ],
@@ -29,12 +30,14 @@ const LINES: Record<ChatPlatform, Line[]> = {
 
 export class DemoChatFeed implements ChatFeed {
   #platform: ChatPlatform;
+  #channel: string;
   #sink: ChatSink;
   #timer: NodeJS.Timeout | null = null;
   #n = 0;
 
-  constructor(platform: ChatPlatform, sink: ChatSink) {
+  constructor(platform: ChatPlatform, channel: string, sink: ChatSink) {
     this.#platform = platform;
+    this.#channel = channel.replace(/^@/, "");
     this.#sink = sink;
   }
 
@@ -68,7 +71,7 @@ export class DemoChatFeed implements ChatFeed {
       kind: line.kind ?? "message",
       author: line.author,
       color: line.color ?? null,
-      text: line.text,
+      text: line.text.replace("@YOU", `@${this.#channel}`),
       at: Date.now(),
       role: line.role ?? null,
       paid: line.paid ?? null,

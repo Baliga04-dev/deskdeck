@@ -8,6 +8,7 @@ import { ambientColor } from "./ambient.ts";
 import { el, setText, vibrate } from "./dom.ts";
 import { icon, isIconName } from "./icons.ts";
 import { homeOf, sectionOf } from "./nav.ts";
+import { railKeys } from "./rail.ts";
 import { Store } from "./store.ts";
 import { Scope, type WidgetContext } from "./widgets/context.ts";
 import { createWidget } from "./widgets/index.ts";
@@ -18,6 +19,9 @@ const PAGE_KEY = "deskdeck.page";
 
 const $ = (id: string) => document.getElementById(id)!;
 const pagesEl = $("pages");
+const barEl = $("bar");
+const railEl = $("rail");
+const statusEl = $("status");
 const tabsEl = $("tabs");
 const connEl = $("conn");
 const homeEl = $("home");
@@ -124,6 +128,7 @@ function makeContext(): WidgetContext {
     quiet: (action, args) => void connection?.action(action, args).catch(() => {}),
     toast: (message) => toast(message, "info"),
     open: (page) => openPage(page),
+    pageWith: (type) => pageWith(type)?.id,
     sub: (topic, fn) => scope.add(store.subscribe(topic, fn)),
     every: (ms, fn) => {
       const id = window.setInterval(fn, ms);
@@ -139,7 +144,11 @@ function makeContext(): WidgetContext {
  *  mid-animation during a smooth scroll and would send a resize back to the old page. */
 let pageId = sessionStorage.getItem(PAGE_KEY) ?? "";
 let section: PageDef[] = [];
+/** One for each page of the section, in the bar or on the rail. None when there is nothing to switch to. */
+let tabs: HTMLElement[] = [];
 
+const pageWith = (type: WidgetDef["type"]) => layout?.pages.find((p) => p.widgets.some((w) => w.type === type));
+const onRail = () => !railEl.hidden;
 const pageIndex = () => Math.max(0, section.findIndex((p) => p.id === pageId));
 
 function buildPage(page: PageDef, ctx: WidgetContext): HTMLElement {
@@ -166,6 +175,23 @@ function buildPage(page: PageDef, ctx: WidgetContext): HTMLElement {
   return node;
 }
 
+/** Wires a key to a page of this section. */
+function wireTab(tab: HTMLButtonElement, page: PageDef): void {
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-controls", `page-${page.id}`);
+  if (page.accent) tab.style.setProperty("--page-accent", page.accent);
+  // As the finger lands: the browser holds back clicks for half a second after a flick. The click is for keyboards.
+  tab.addEventListener("pointerdown", () => openPage(page.id));
+  tab.addEventListener("click", () => openPage(page.id));
+}
+
+function barTab(page: PageDef): HTMLElement {
+  const tab = el("button", "tab", isIconName(page.icon) ? icon(page.icon) : null, el("span", "", page.title));
+  tab.type = "button";
+  wireTab(tab, page);
+  return tab;
+}
+
 function render(): void {
   if (!layout) return;
   scope.dispose();
@@ -177,20 +203,21 @@ function render(): void {
   const atHome = section[0] === home;
 
   pagesEl.replaceChildren(...section.map((page) => buildPage(page, ctx)));
-  tabsEl.replaceChildren(
-    ...section.map((page) => {
-      const tab = el("button", "tab", isIconName(page.icon) ? icon(page.icon) : null, el("span", "", page.title));
-      tab.type = "button";
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", `page-${page.id}`);
-      if (page.accent) tab.style.setProperty("--page-accent", page.accent);
-      // As the finger lands: the browser holds back clicks for half a second after a flick. The click is for keyboards.
-      tab.addEventListener("pointerdown", () => openPage(page.id));
-      tab.addEventListener("click", () => openPage(page.id));
-      return tab;
-    }),
-  );
-  tabsEl.classList.toggle("only", section.length < 2);
+  // The keys stand on the rail when the home page has one, and in the bar below otherwise.
+  railEl.hidden = !home?.rail;
+  barEl.hidden = onRail();
+  if (home?.rail) {
+    const rail = railKeys(ctx, { home, section, portrait: isPortrait(), goHome, wireTab });
+    tabs = rail.tabs;
+    railEl.replaceChildren(...rail.keys, statusEl);
+    railEl.classList.toggle("doors", !tabs.length);
+  } else {
+    tabs = section.map(barTab);
+    tabsEl.replaceChildren(...tabs);
+    tabsEl.classList.toggle("only", section.length < 2);
+    barEl.append(statusEl);
+  }
+  document.body.classList.toggle("railed", onRail());
   homeEl.hidden = !home;
   document.body.classList.toggle("at-home", atHome);
   document.body.style.setProperty("--page-accent", section[pageIndex()]?.accent ?? "");
@@ -206,7 +233,7 @@ function growFrom(door: Element | null | undefined): void {
   pagesEl.style.transformOrigin = d ? `${d.left + d.width / 2 - p.left}px ${d.top + d.height / 2 - p.top}px` : "";
 }
 
-const doorTo = (ids: string[]) => [...pagesEl.querySelectorAll<HTMLElement>(".door")].find((d) => ids.includes(d.dataset.page ?? ""));
+const doorTo = (ids: string[]) => [...document.querySelectorAll<HTMLElement>(".door, .rail-door")].find((d) => ids.includes(d.dataset.page ?? ""));
 
 /** Opens a page. From the home screen it goes on the history, so the phone's back gesture returns home. */
 function openPage(id: string, opts: { fromHistory?: boolean } = {}): void {
@@ -287,8 +314,8 @@ function markTab(index: number): void {
   const page = section[index];
   if (!page) return;
   pageId = page.id;
-  [...tabsEl.children].forEach((tab, i) => {
-    tab.classList.toggle("active", i === index);
+  tabs.forEach((tab, i) => {
+    tab.classList.toggle(onRail() ? "on" : "active", i === index);
     tab.setAttribute("aria-selected", String(i === index));
     tab.setAttribute("tabindex", i === index ? "0" : "-1");
   });
@@ -299,24 +326,24 @@ function markTab(index: number): void {
 }
 
 // ---------------------------------------------------------------- an agent needs you
-// Said in the bar of every page but the one that says it in full. On the home screen its door does.
+// Said in the bar or on the rail of every page but the one that says it in full, unless its door is there to say it.
 
-const agentsPage = () => layout?.pages.find((p) => p.widgets.some((w) => w.type === "agents"));
 const callWords = el("span");
 callEl.append(icon("terminal"), callWords);
 callEl.addEventListener("click", () => {
-  const page = agentsPage();
+  const page = pageWith("agents");
   if (!page) return;
   vibrate(8);
   openPage(page.id);
 });
 
 function updateCall(): void {
-  const page = agentsPage();
+  const page = pageWith("agents");
   const calling = callers(store.get("agents"));
-  callEl.hidden = !calling.length || !page || page.id === pageId;
+  const door = page && onRail() && doorTo([page.id]);
+  callEl.hidden = !calling.length || !page || page.id === pageId || !!door;
   if (!calling.length) return;
-  setText(callWords, callText(calling));
+  setText(callWords, onRail() ? "Needs you" : callText(calling));
   callEl.setAttribute("aria-label", callText(calling));
 }
 
@@ -331,7 +358,9 @@ function watchAir(ctx: WidgetContext): void {
     const away = live && view !== null && AWAY_VIEWS.includes(view);
     document.body.dataset.air = !live ? "" : away ? "away" : "live";
     airEl.hidden = !live;
-    setText(airEl, live ? `${away ? "Away" : "Live"} ${o.stream?.timecode ?? ""}`.trim() : "");
+    const time = o?.stream?.timecode ?? "";
+    // The rail is too slim for the word; the colour says it.
+    setText(airEl, !live ? "" : onRail() ? time : `${away ? "Away" : "Live"} ${time}`.trim());
   };
   ctx.sub("obs", update);
   ctx.sub("show", update);
@@ -416,12 +445,12 @@ window.addEventListener("resize", () => {
 });
 
 // Arrow keys move between tabs, as in any tab list.
-tabsEl.addEventListener("keydown", (e) => {
-  const count = section.length;
-  if (!count || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-  const next = (pageIndex() + (e.key === "ArrowRight" ? 1 : count - 1)) % count;
+document.addEventListener("keydown", (e) => {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!step || !tabs.includes(e.target as HTMLElement)) return;
+  const next = (pageIndex() + step + tabs.length) % tabs.length;
   goToPage(next, false);
-  (tabsEl.children[next] as HTMLElement | undefined)?.focus();
+  tabs[next]?.focus();
 });
 // Entering full screen (first tap) cancels a smooth scroll that is under way, sometimes without
 // any resize event; put the chosen page back in view.
@@ -581,6 +610,7 @@ function onMessage(msg: ServerMessage): void {
   switch (msg.type) {
     case "welcome":
       hideNotice();
+      store.ahead = Date.now() - msg.agent.now;
       store.replace(msg.state);
       {
         // Back after a blip: the widgets are still there and have their new numbers. Building them again would flash.

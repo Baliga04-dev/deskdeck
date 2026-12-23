@@ -32,6 +32,8 @@ travels over the wire, and what to revisit as it grows.
 | F23 | A small live picture of what viewers see, only while someone looks at it; album art with a matching glow on the home screen; a red (live) or amber (away) frame around the phone screen | 4 |
 | F24 | Runs whenever the PC is on and signed in: no terminal, no WSL, no start button; comes back by itself after a crash | 4 |
 | F25 | Between rounds: which Claude Code sessions are working, waiting or finished, on a page and a door; what one asks is held back while you are alive in a CS2 round | 5 |
+| F26 | Home with its doors on a side rail, a clock the height of the phone, and one slot that shows what matters now | 6 |
+| F27 | What you missed: mentions, paid messages, first-timers, subs and raids from while you were alive in a round, shown when you are out of it | 6 |
 | F10 | Native Android wrapper (auto-start, keep awake) | later |
 
 ### Non-functional
@@ -174,10 +176,12 @@ event feed, which only the PC can read.
   "show":   { "name": "pD0t4", "mic": "Mic/Aux", "startMinutes": 5, "camera": "" },
   "actions": { "cs2": { "type": "url", "url": "steam://rungameid/730" } },
   "pages": [
-    // The first page is home when it has doors. A door opens a page; pages with the same group share tabs.
-    { "id": "home", "title": "Home", "columns": 6, "rows": 5, "widgets": [
-        { "type": "clock", "x": 1, "y": 1, "w": 3, "h": 3, "seconds": true },
-        { "type": "door", "x": 1, "y": 4, "w": 2, "h": 2, "page": "stream", "label": "Stream", "icon": "video", "fact": "stream" } ] },
+    // The first page is home when it has doors. A door opens a page; pages with the same group belong together.
+    { "id": "home", "title": "Home", "columns": 3, "rows": 1,
+      "rail": [{ "page": "stream", "label": "Stream", "icon": "broadcast", "fact": "stream" }],
+      "widgets": [
+        { "type": "clock", "x": 1, "y": 1 },
+        { "type": "now", "x": 2, "y": 1, "w": 2 } ] },
     { "id": "stream", "title": "On air", "group": "stream", "columns": 6, "rows": 4, "widgets": [
         { "type": "show-preview", "x": 1, "y": 1, "w": 3, "h": 3 },
         { "type": "show-keys", "x": 4, "y": 1, "w": 3, "h": 4 } ] }
@@ -216,12 +220,13 @@ the agents token from this file, so Claude Code's settings hold no secret. Keys 
 |-------|------------------|--------------|
 | `system` | `cpu %, cores[], ramUsed, ramTotal, disks[], uptime` | `os`, `fs.statfs`, 1 s |
 | `gpu` | `name, util, temp, vramUsed, vramTotal, power` or `null` | `nvidia-smi -lms 2000` |
-| `media` | `title, artist, app, status` or `null` | WinRT via helper, 1 s |
+| `media` | `title, artist, app, status, timeline {position, duration, at}` or `null` | WinRT via helper, 1 s |
 | `audio` | `volume, muted, micMuted` | helper, 1 s |
 | `net` | `rx, tx` (bytes/s, physical adapters only) | helper counters → rate in Node, 1 s |
 | `battery` | `percent, charging` or `null` | helper, 1 s |
 | `obs` | `connected, canLaunch, streaming, recording, replayBuffer, scene, scenes[], inputs[{name, muted, volume}], stream {timecode, kbps, droppedPct, health, issue}, record {timecode}, streamError` | OBS events + 2 s status poll while live |
 | `chat` | `sources[{platform, channel, status, detail}], messages[{platform, kind, author, color, text, role, paid, first, mention}]` (last 60) | Twitch IRC + YouTube polling, published at most every 250 ms |
+| `missed` | `messages[]` (up to 12, as in `chat`), `total` | MissedProvider, when a round ends for you or the next one starts |
 | `power` | `pending {command, secondsLeft}` or null, `error` | `PowerControl`, every second during a countdown |
 | `show` | `view, since, auto, reason, missing[], busy, note, camera {on, spot, size}, fit, cs2 {status, linked, map, mode, score, stats, playing}` | ShowProvider: OBS events, CS2 messages, a 500 ms tick |
 | `preview` | `{image}` (JPEG data URL, 640×360) or null | `GetSourceScreenshot` every second while a phone says it is looking (`show.watch`, held 7 s) |
@@ -242,6 +247,22 @@ pages that share the opened page's `group`, or that page alone. Only the current
 closed section costs nothing and its widgets unsubscribe. Leaving home pushes a history entry, so Android's
 back gesture (and Escape) returns home; the open page survives a reload through `sessionStorage`, while a fresh
 start opens home. A deck with no doors keeps the old behaviour: every page in one swipeable row.
+
+The keys for all this are on the rail (`panel/src/rail.ts`) when the home page has one, and in the bottom bar otherwise.
+The rail costs 90 of the phone's 915 px of width and gives back 46 of its 412 px of height, which is what a sideways phone is short
+of. The connection, the time and the live timer live in one element (`#status`) that moves between the two.
+
+### The one slot (`panel/src/widgets/now.ts`)
+
+| There is | The slot shows |
+|----------|----------------|
+| something missed in chat | the list, under the agent's question if there is one |
+| only an agent that needs you | its question, and the song below it, smaller |
+| neither | the song |
+
+The list is filled by measuring: it takes the messages that matter most until the next one wouldn't fit. Apps report how
+far a song is only now and then, so the phone counts on from the last report (`panel/src/song.ts`), with the PC's clock from the
+welcome message, because the phone's own can be some seconds off. When an app doesn't report it, there is no line.
 
 ### Glass (`panel/static/styles.css`)
 
@@ -365,6 +386,18 @@ Measured with Claude Code 2.1.355, and what the design leans on:
 `quiet` is `agents.betweenRounds && show.cs2.playing`. Being quiet changes nothing about the sessions, only whether they call
 for you: `callers()` is empty, so the door, the key in the bar and the page stay calm. Sessions go after 12 hours without a
 word, finished ones after 2.
+
+### What you missed (`agent/providers/missed.ts`, `shared/missed.ts`)
+
+The same `show.cs2.playing` decides what happens to chat. The provider reads the `chat` topic as it changes, because that
+holds only the last 60 messages and a busy chat can push a question out of it within a round.
+
+- **Going into a round** empties the list. **While you are in it**, messages worth coming back to are kept but not sent.
+  **Out of it**, the list goes to the phones, and stays as it is: what is said from then on you can read yourself.
+- **Worth coming back to**, most first: paid, your name, subs and raids, a first message. Your own never are.
+- YouTube chat is fetched every few seconds, so for 15 s after a round a message still counts if it was sent before the end.
+- The list lives on the PC, so a phone that reloads or joins late has it too, and *Got it* on one clears it on all.
+- After the last round nothing would clear it, so it goes after five minutes.
 
 ### Stream screens (`panel/src/overlay.ts`, `agent/show/overlay.ts`)
 
@@ -573,6 +606,7 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 | YouTube chat via the website's own feed | An official, stable API | No Google Cloud key, no daily quota running out mid-stream |
 | Restream for multistreaming | Restream's limits on the free plan; per-platform live status | One OBS output and one Go live key; half the upload of streaming twice |
 | Whole chat list per update (throttled) | A few KB more per frame | No delta protocol; a reconnecting phone is never out of sync |
+| Doors on a side rail instead of tiles on the home screen | The fact under each door, unless it matters | A clock and a slot with the phone's whole height; the same keys on every page |
 | Home screen with doors instead of one long row of pages | One swipe to anything | Each screen does one job; nothing is dumped on one page |
 | Auto from CS2's game state only | Switching on things CS2 doesn't report (a death cam, a clutch) | No image recognition, no game hooks; Valve's own supported feed |
 | Overlays as DeskDeck pages in OBS browser sources | A little CPU in OBS while a screen is visible | Live score, title and countdown without editing scenes; one place to restyle |

@@ -34,7 +34,8 @@ export function readableColor(hex: string | null, name: string): string {
   return `rgb(${mix(r!)} ${mix(g!)} ${mix(b!)})`;
 }
 
-function messageNode(m: ChatMessage): HTMLElement {
+/** One line of chat. Also in What you missed. */
+export function messageNode(m: ChatMessage): HTMLElement {
   const li = el("li", `c-msg ${m.platform}${m.kind === "event" ? " event" : ""}${m.mention ? " mention" : ""}${m.paid ? " paid" : ""}${m.first ? " first" : ""}`);
   li.append(el("span", "sr-only", `${PLATFORM[m.platform]}: `));
   if (m.first) li.append(el("span", "c-tag first", "First time"));

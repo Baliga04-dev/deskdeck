@@ -1,8 +1,9 @@
 // Now playing (cover, controls, volume) and the PC's sound: speakers and mic.
 
-import type { StateMap } from "../../../shared/protocol.ts";
+import type { MediaState, StateMap } from "../../../shared/protocol.ts";
 import { el, setText } from "../dom.ts";
 import { icon, setIcon, type IconName } from "../icons.ts";
+import { songPosition, songTime } from "../song.ts";
 import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
 
 function iconButton(name: IconName, label: string, className = ""): { btn: HTMLButtonElement; svg: SVGSVGElement } {
@@ -89,7 +90,35 @@ function volumeFader(ctx: WidgetContext): HTMLElement {
   return root;
 }
 
-export function mediaWidget(def: Def<"media">, ctx: WidgetContext): HTMLElement {
+/** How far the song is. Not there at all when the app doesn't say. */
+function progressLine(ctx: WidgetContext): HTMLElement {
+  const at = el("span");
+  const of = el("span");
+  const root = el("div", "progress", el("div", "progress-line"), el("div", "progress-times", at, of));
+  const update = () => {
+    const song = ctx.store.get("media");
+    root.hidden = !song?.timeline;
+    if (!song?.timeline) return;
+    const position = songPosition(song, ctx.store.now());
+    root.style.setProperty("--fill", `${(position / song.timeline.duration) * 100}%`);
+    setText(at, songTime(position));
+    setText(of, songTime(song.timeline.duration));
+  };
+  ctx.sub("media", update);
+  ctx.every(1000, update);
+  return root;
+}
+
+/** Paused or playing from where it is now, so the line doesn't jump back until the PC says so itself. */
+function played(ctx: WidgetContext): Partial<MediaState> {
+  const song = ctx.store.get("media");
+  const status = song?.status === "playing" ? "paused" : "playing";
+  if (!song?.timeline) return { status };
+  const now = ctx.store.now();
+  return { status, timeline: { ...song.timeline, position: songPosition(song, now), at: now } };
+}
+
+export function mediaWidget(def: Def<"media">, ctx: WidgetContext, opts: { progress?: boolean } = {}): HTMLElement {
   const root = tile(def, "media");
   const cover = el("img", "cover");
   cover.alt = "";
@@ -102,11 +131,12 @@ export function mediaWidget(def: Def<"media">, ctx: WidgetContext): HTMLElement 
   const next = iconButton("next", "Next");
   root.append(
     el("div", "now", cover, blank, el("div", "track", app, title, artist)),
+    ...(opts.progress ? [progressLine(ctx)] : []),
     el("div", "controls", prev.btn, play.btn, next.btn, volumeFader(ctx)),
   );
 
   pressable(prev.btn, { onPress: () => ctx.run("media.previous") });
-  pressable(play.btn, { onPress: () => flip(ctx, "media", "media.playpause", { status: ctx.store.get("media")?.status === "playing" ? "paused" : "playing" }) });
+  pressable(play.btn, { onPress: () => flip(ctx, "media", "media.playpause", played(ctx)) });
   pressable(next.btn, { onPress: () => ctx.run("media.next") });
 
   ctx.sub("art", (art) => {

@@ -79,7 +79,8 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 `show.view` (args `{ "view": "brb" }`) `show.auto` `show.back` `show.camera` (args
 `{ "on": false }` or `{ "spot": "right", "size": "l" }`) `show.fit` (args `{ "fit": "stretch" }`) `show.setup`
 `show.pictures` `kit.pick` (args `{ "set": "faceit" }`) `kit.title` (args `{ "index": 0 }`) `kit.copy` (args
-`{ "part": "description" }`) `agents.seen` (args `{ "session": "…" }`; the *Got it* button).
+`{ "part": "description" }`) `agents.seen` (args `{ "session": "…" }`; the *Got it* button) `missed.seen` (clears What
+you missed).
 
 ## Pages and widgets
 
@@ -87,19 +88,36 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 { "id": "stream", "title": "Stream", "icon": "broadcast", "columns": 6, "rows": 3, "widgets": [ … ] }
 ```
 
-`icon` (optional) shows on the page's tab; `accent` (optional, a CSS colour) tints the light behind the page; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
+`icon` (optional) shows on the page's tab or its key on the rail; `accent` (optional, a CSS colour) tints the light behind the page; `group` (optional) puts pages behind the same door, as tabs. Up to 12 columns × 8 rows.
 
-**Home and doors.** When the first page has `door` widgets it becomes the home screen: the phone opens on it,
-and each door opens its page together with the other pages of that page's `group` (tabs along the bottom, and
-a Home button; Android's back gesture also goes home). A page without a group opens on its own. Without doors,
-every page sits in one row you swipe through, as before. Each widget has `type`, `x` and `y` (1-based column and row), optional `w` and
+**Home and doors.** When the first page has doors it becomes the home screen: the phone opens on it, and each door opens
+its page together with the other pages of that page's `group` (Android's back gesture goes home again). A page without a
+group opens on its own. There are two places for doors:
+
+- `rail`, on the first page only: 1 to 6 keys down the left edge, or along the bottom when the phone is upright. Behind a
+  door the rail holds *Home* and the names of that section's pages, or the other doors when it has only one page, so pages
+  get the full height of the phone.
+
+  ```jsonc
+  "rail": [{ "page": "stream", "label": "Stream", "icon": "broadcast", "fact": "stream" }]
+  ```
+
+  Each takes the `page`, `label`, `icon` and `fact` of a `door`. There is room for a fact only when it matters: how long
+  you've been live, a hot GPU, an agent on hold. The key turns red while viewers see you and amber when something needs you.
+- `door` widgets, big tiles on the grid with their fact under the name. Without a `rail`, *Home* and the section's tabs are
+  along the bottom.
+
+Without doors, every page sits in one row you swipe through.
+
+Each widget has `type`, `x` and `y` (1-based column and row), optional `w` and
 `h` (span, default 1), optional `title`, and `color` on buttons and doors, which tints the icon (leave it out for white; red and amber
 already mean "live" and "needs you"). Widgets must not overlap or stick out of the grid. In
 portrait, a wide page is turned sideways automatically.
 
 | `type` | Extra fields | Shows |
 |--------|--------------|-------|
-| `clock` | `seconds` | Time and date, big and thin |
+| `clock` | `seconds` | Time and date, big and thin. In a tile taller than wide the hour stands on the minutes, without seconds or AM/PM |
+| `now` | | The song with its progress, until there is something better: *What you missed* once you're out of a CS2 round, and an agent that needs you. For the home screen, about twice as wide as the clock |
 | `door` | `page`, `label`, `icon`, `fact`: `stream` `pc` `agents`, `note` | A big tile on the home screen that opens `page`. `fact` adds one live line ("Live, 00:12:30", "CPU 23%, GPU 61%", "deskdeck needs you"); `note` is fixed text instead |
 | `cpu` | | CPU % with a one-minute graph |
 | `ram` | | Memory used |

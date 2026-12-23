@@ -37,8 +37,16 @@ const SESSION_ARGS: Record<"shutdown" | "restart" | "hibernate" | "signout", str
   signout: ["/l"],
 };
 
+type Timeline = MediaState["timeline"];
+
+/** Where the song is, unless the app left it blank: some never fill it in, or never say when that was. */
+export function readTimeline(raw: Timeline | undefined): Timeline {
+  if (!raw || !(raw.duration > 0) || !(raw.at > 0)) return null;
+  return { position: Math.min(Math.max(raw.position, 0), raw.duration), duration: raw.duration, at: raw.at };
+}
+
 interface RawSnapshot {
-  media: { title: string; artist: string; album: string; app: string; status: string } | null;
+  media: { title: string; artist: string; album: string; app: string; status: string; timeline?: Timeline } | null;
   audio: { volume: number | null; muted: boolean | null; micMuted: boolean | null } | null;
   net: { rx: number; tx: number } | null;
   battery: { percent: number; charging: boolean } | null;
@@ -162,6 +170,7 @@ export class WindowsPlatform implements Platform {
         album: raw.media.album,
         app: friendlyAppName(raw.media.app),
         status: mediaStatus(raw.media.status),
+        timeline: readTimeline(raw.media.timeline),
       };
     }
     return { media, audio: raw.audio, netBytes: raw.net, battery: raw.battery };

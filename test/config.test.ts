@@ -137,6 +137,25 @@ describe("validateDeck", () => {
     assert.equal(ok.deck?.pages[1]?.group, "stream");
   });
 
+  it("checks the rail like doors, and allows it on the first page only", () => {
+    const stream = { id: "stream", title: "On air", columns: 1, rows: 1, widgets: [] };
+    const home = (rail: unknown) => ({ ...page([{ type: "now", x: 1, y: 1 }]), rail });
+    const ok = validateDeck({ pages: [home([{ page: "stream", label: "Stream", icon: "broadcast", fact: "stream" }]), stream] });
+    assert.deepEqual(ok.errors, []);
+    assert.deepEqual(ok.deck?.pages[0]?.rail, [{ page: "stream", label: "Stream", icon: "broadcast", fact: "stream" }]);
+    assert.equal(ok.deck?.pages[1]?.rail, undefined);
+
+    const { errors } = validateDeck({ pages: [home([{ page: "nowhere" }, { page: "p" }, { page: "stream", fact: "weather" }]), { ...stream, rail: [{ page: "p" }] }] });
+    const text = errors.join("\n");
+    assert.match(text, /pages\[0\]\.rail\[0\]\.page: no page with the id "nowhere"/);
+    assert.match(text, /pages\[0\]\.rail\[1\]\.page: a door can't open its own page/);
+    assert.match(text, /pages\[0\]\.rail\[2\]\.fact: must be one of: stream, pc, agents/);
+    assert.match(text, /pages\[1\]\.rail: only the first page/);
+    for (const bad of [[], "stream", Array(7).fill({ page: "stream" })]) {
+      assert.match(validateDeck({ pages: [home(bad), stream] }).errors.join(), /pages\[0\]\.rail: must be a list of 1 to 6 doors/);
+    }
+  });
+
   it("fills in the show settings and checks them", () => {
     const { deck } = validateDeck({ pages: [page([])] });
     assert.deepEqual(deck?.show, { enabled: true, name: "", mic: "Mic/Aux", startMinutes: 5, camera: "" });

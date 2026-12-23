@@ -84,29 +84,40 @@ function sparkline(root: HTMLElement, graph: Graph, floor: number, ctx: WidgetCo
   ctx.every(1000, draw);
 }
 
-/** Time parts that don't jump about: "8:41", "07", "PM". */
-function timeParts(now: Date, clock24h: boolean): { main: string; seconds: string; ampm: string } {
+/** Time parts that don't jump about: "8", ":", "41", "07", "PM". */
+function timeParts(now: Date, clock24h: boolean): { hour: string; colon: string; minute: string; seconds: string; ampm: string } {
   const parts = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", hour12: !clock24h }).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  const minuteAt = parts.findIndex((p) => p.type === "minute");
   return {
-    main: parts.filter((p) => p.type !== "dayPeriod").map((p) => p.value).join("").trim(),
+    hour: part("hour"),
+    colon: parts[minuteAt - 1]?.value ?? ":",
+    minute: part("minute"),
     seconds: String(now.getSeconds()).padStart(2, "0"),
-    ampm: parts.find((p) => p.type === "dayPeriod")?.value.toUpperCase() ?? "",
+    ampm: part("dayPeriod").toUpperCase(),
   };
 }
 
 export function clockWidget(def: Def<"clock">, ctx: WidgetContext): HTMLElement {
   const root = tile(def, "clock bare");
-  const time = el("span", "time-main");
+  // In a tall tile the stylesheet puts the hour over the minutes, where a lone digit would look lost without its zero.
+  const zero = el("span", "time-zero", "0");
+  const hour = el("span");
+  const colon = el("span", "time-colon");
+  const minute = el("span", "time-min");
   const seconds = el("span", "time-sec");
   const ampm = el("span", "time-ampm");
   const date = el("div", "date");
   const pc = el("div", "clock-pc", el("i", "conn-dot"), el("span", "", ctx.host));
-  root.append(pc, el("div", "time", time, el("span", "time-side", def.seconds ? seconds : null, ampm)), date);
+  root.append(pc, el("div", "time", el("span", "time-main", el("span", "time-hour", zero, hour), colon, minute), el("span", "time-side", def.seconds ? seconds : null, ampm)), date);
 
   const tick = () => {
     const now = new Date();
     const t = timeParts(now, ctx.settings.clock24h);
-    setText(time, t.main);
+    zero.hidden = t.hour.length > 1;
+    setText(hour, t.hour);
+    setText(colon, t.colon);
+    setText(minute, t.minute);
     setText(seconds, t.seconds);
     setText(ampm, t.ampm);
     setText(date, now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }));

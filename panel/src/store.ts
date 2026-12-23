@@ -5,6 +5,8 @@ import type { StateMap, Topic } from "../../shared/protocol.ts";
 type AnyListener = (data: unknown) => void;
 
 export class Store {
+  /** How far the phone's clock is ahead of the PC's, in ms. */
+  ahead = 0;
   #data: Partial<StateMap> = {};
   #subs = new Map<Topic, Set<AnyListener>>();
 
@@ -17,6 +19,11 @@ export class Store {
   set<T extends Topic>(topic: T, data: StateMap[T]): void {
     this.#data[topic] = data;
     this.#notify(topic);
+  }
+
+  /** The time on the PC. */
+  now(): number {
+    return Date.now() - this.ahead;
   }
 
   get<T extends Topic>(topic: T): StateMap[T] | undefined {

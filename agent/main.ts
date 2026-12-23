@@ -24,6 +24,7 @@ import { GpuProvider } from "./providers/gpu.ts";
 import { findObs, obsOfflineHint } from "./obs/local.ts";
 import { PowerControl } from "./power.ts";
 import { HostProvider } from "./providers/host.ts";
+import { MissedProvider } from "./providers/missed.ts";
 import { ObsProvider, type ObsControl } from "./providers/obs.ts";
 import { ShowProvider, type ObsLink } from "./providers/show.ts";
 import type { Provider } from "./providers/provider.ts";
@@ -112,7 +113,7 @@ const chat = flags.demo
   ? new ChatProvider(
       store,
       () => (deck.chat.twitch || deck.chat.youtube ? deck.chat : { ...deck.chat, twitch: "demo", youtube: "@demo" }),
-      (platform, _channel, sink) => new DemoChatFeed(platform, sink),
+      (platform, channel, sink) => new DemoChatFeed(platform, channel, sink),
     )
   : new ChatProvider(store, () => deck.chat);
 providers.push(chat);
@@ -149,8 +150,11 @@ const agents = new AgentsProvider({ store, token: flags.demo ? DEMO_AGENTS_TOKEN
 providers.push(agents);
 if (flags.demo) (platform as DemoWorld).playAgents((body) => void agents.receive(body));
 
+const missed = new MissedProvider(store);
+providers.push(missed);
+
 const power = new PowerControl(store, () => platform, () => deck.power.graceSeconds);
-const actions = new ActionRegistry({ platform, obs: obsControl, power, show, kit, agents, deck: () => deck });
+const actions = new ActionRegistry({ platform, obs: obsControl, power, show, kit, agents, missed, deck: () => deck });
 
 let active = false;
 let idleTimer: NodeJS.Timeout | null = null;

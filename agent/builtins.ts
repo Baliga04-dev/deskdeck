@@ -120,6 +120,9 @@ export function resolveBuiltin(name: string, args: ActionArgs = {}): ActionDef |
     case "agents":
       if (command !== "seen") throw unknown();
       return { type: "agents", command, session: stringArg(args, "session") };
+    case "missed":
+      if (command !== "seen") throw unknown();
+      return { type: "missed", command };
     default:
       throw unknown();
   }

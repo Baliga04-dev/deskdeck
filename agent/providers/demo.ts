@@ -43,10 +43,11 @@ function demoCover(i: number): string {
   );
 }
 
-const TRACKS: Omit<MediaState, "status">[] = [
-  { title: "Midnight Drive", artist: "Neon Coast", album: "Afterglow", app: "Spotify" },
-  { title: "Paper Planes Over Pune", artist: "The Monsoon Club", album: "Rooftops", app: "Spotify" },
-  { title: "Lo-fi beats to stream to", artist: "Chillhop Radio", album: "", app: "Chrome" },
+/** Seconds is how long it lasts; the radio doesn't say. */
+const TRACKS: (Pick<MediaState, "title" | "artist" | "album" | "app"> & { seconds: number | null })[] = [
+  { title: "Midnight Drive", artist: "Neon Coast", album: "Afterglow", app: "Spotify", seconds: 214 },
+  { title: "Paper Planes Over Pune", artist: "The Monsoon Club", album: "Rooftops", app: "Spotify", seconds: 187 },
+  { title: "Lo-fi beats to stream to", artist: "Chillhop Radio", album: "", app: "Chrome", seconds: null },
 ];
 
 /** A smooth wobble between min and max, plus noise, never below zero. */
@@ -71,6 +72,8 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   #t = 0;
   #track = 0;
   #playing = true;
+  /** Where the song was when it was last started, paused or changed, as Windows reports it. */
+  #songAt = { position: 72, at: Date.now() };
   #volume = 42;
   #muted = false;
   #micMuted = false;
@@ -143,14 +146,14 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     return svg(DEMO_TEXT(view === "brb" ? "Back soon" : view === "ending" ? "Thanks for watching" : "Starting soon"));
   }
 
-  /** A match of 12-second rounds: buy, fight, and from second 8 you are dead and watching a teammate. */
+  /** A match of 26-second rounds: buy, fight, and from second 13 you are dead and watching a teammate. */
   #cs2Tick(t: number): void {
     if (!this.#cs2) return;
     const step = t % 150;
     const inMatch = step > 20;
-    const round = Math.floor((step - 20) / 12);
-    const second = (step - 20) % 12;
-    const dead = second >= 8;
+    const round = Math.floor((step - 20) / 26);
+    const second = (step - 20) % 26;
+    const dead = second >= 13;
     this.#cs2({
       auth: { token: DEMO_CS2_TOKEN },
       provider: { steamid: "1" },
@@ -160,7 +163,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
         state: { health: 100 },
         match_stats: { kills: round * 2 + 1, deaths: round, assists: Math.floor(round / 2) },
       },
-      round: { phase: second < 2 ? "freezetime" : "live" },
+      round: { phase: second < 3 ? "freezetime" : "live" },
       ...(inMatch ? { map: { name: "de_mirage", mode: "premier", phase: "live", team_ct: { score: Math.ceil(round * 0.6) }, team_t: { score: Math.floor(round * 0.4) } } } : {}),
     });
   }
@@ -169,18 +172,18 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     const say = (session: string, event: HookMessage["event"], what?: string, question = false) =>
       this.#agents?.({ token: DEMO_AGENTS_TOKEN, session, name: session, event, who: "main", what, question, at: Date.now() });
     const step = t % 150;
-    // Seconds 24, 25 and 60 are in the thick of a round; the question shows once you are dead.
+    // Seconds 24, 25 and 52 are in the thick of a round; the question shows once you are dead.
     if (step === 1) say("deskdeck", "prompt");
     if (step === 2) say("portfolio", "prompt");
     if (step === 24) say("deskdeck", "ask", "Run the test suite");
     if (step === 25) say("deskdeck", "waiting");
-    if (step === 46) say("deskdeck", "answered");
-    if (step === 58) say("portfolio", "done");
-    if (step === 60) say("deskdeck", "ask", "Which icon set should the panel use?", true);
-    if (step === 61) say("deskdeck", "waiting");
+    if (step === 44) say("deskdeck", "answered");
+    if (step === 50) say("portfolio", "done");
+    if (step === 52) say("deskdeck", "ask", "Which icon set should the panel use?", true);
+    if (step === 53) say("deskdeck", "waiting");
     if (step === 74) say("portfolio", "prompt");
     if (step === 90) say("portfolio", "stopped", "Hit the usage limit");
-    if (step === 118) say("deskdeck", "answered");
+    if (step === 98) say("deskdeck", "answered");
     if (step === 119) say("portfolio", "prompt");
     if (step === 140) say("deskdeck", "done");
   }
@@ -229,7 +232,13 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
       vramTotal: 8 * GB,
       power: Math.round(wave(t, 30, gaming ? 70 : 4, gaming ? 95 : 12) * 10) / 10,
     });
-    this.#store.set("media", { ...TRACKS[this.#track]!, status: this.#playing ? "playing" : "paused" });
+    const { seconds, ...song } = TRACKS[this.#track]!;
+    if (seconds !== null && this.#songPosition() >= seconds) this.#songAt = { position: 0, at: Date.now() };
+    this.#store.set("media", {
+      ...song,
+      status: this.#playing ? "playing" : "paused",
+      timeline: seconds === null ? null : { ...this.#songAt, duration: seconds },
+    });
     this.#store.set("art", demoCover(this.#track));
     this.#store.set("audio", { volume: this.#volume, muted: this.#muted, micMuted: this.#micMuted });
     this.#store.set("net", {
@@ -268,7 +277,11 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   async sendKeys(vks: number[]): Promise<void> {
     log.info(`would press keys ${vks.map((k) => "0x" + k.toString(16)).join("+")}`);
   }
+  #songPosition(): number {
+    return this.#songAt.position + (this.#playing ? (Date.now() - this.#songAt.at) / 1000 : 0);
+  }
   async media(command: MediaCommand): Promise<void> {
+    this.#songAt = { position: command === "playpause" ? this.#songPosition() : 0, at: Date.now() };
     if (command === "playpause") this.#playing = !this.#playing;
     if (command === "next") this.#track = (this.#track + 1) % TRACKS.length;
     if (command === "previous") this.#track = (this.#track + TRACKS.length - 1) % TRACKS.length;

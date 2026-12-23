@@ -8,6 +8,7 @@ import {
   DEFAULT_MIXER,
   DEFAULT_MOMENTS,
   DOOR_FACTS,
+  MAX_RAIL,
   MEDIA_COMMANDS,
   MIC_COMMANDS,
   OBS_COMMANDS,
@@ -16,6 +17,7 @@ import {
   WIDGET_TYPES,
   type ActionDef,
   type Deck,
+  type DoorDef,
   type PageDef,
   type WidgetDef,
 } from "../shared/deck.ts";
@@ -286,6 +288,24 @@ function checkActionRef(
   }
 }
 
+/** The page it opens is checked against the page list once every page is read. */
+function checkDoor(c: Checker, o: Obj, path: string): DoorDef {
+  const door: DoorDef = { page: c.str(o, "page", path), label: c.optStr(o, "label", path), icon: c.optStr(o, "icon", path) };
+  if (o.fact !== undefined) door.fact = c.oneOf(o, "fact", path, DOOR_FACTS);
+  return door;
+}
+
+function checkRail(c: Checker, raw: unknown, path: string): DoorDef[] {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_RAIL) {
+    c.fail(path, `must be a list of 1 to ${MAX_RAIL} doors, e.g. [{ "page": "stream", "label": "Stream", "icon": "broadcast" }]`);
+    return [];
+  }
+  return raw.flatMap((door, i) => {
+    const o = c.obj(door, `${path}[${i}]`);
+    return o ? [checkDoor(c, o, `${path}[${i}]`)] : [];
+  });
+}
+
 function checkWidget(c: Checker, raw: unknown, path: string, page: PageDef, actions: Record<string, ActionDef>): WidgetDef | null {
   const o = c.obj(raw, path);
   if (!o) return null;
@@ -369,11 +389,8 @@ function checkWidget(c: Checker, raw: unknown, path: string, page: PageDef, acti
       });
     }
   } else if (type === "door") {
-    c.str(o, "page", path); // checked against the page list once every page is read
-    c.optStr(o, "label", path);
-    c.optStr(o, "icon", path);
+    checkDoor(c, o, path);
     c.optStr(o, "note", path);
-    if (o.fact !== undefined) c.oneOf(o, "fact", path, DOOR_FACTS);
   } else if (type === "clock") {
     c.bool(o, "seconds", path, false);
   } else if (type === "disk") {
@@ -396,6 +413,7 @@ function checkPage(c: Checker, raw: unknown, path: string, actions: Record<strin
     rows: c.int(o, "rows", path, 1, 8),
     widgets: [],
   };
+  if (o.rail !== undefined) page.rail = checkRail(c, o.rail, `${path}.rail`);
   if (!Array.isArray(o.widgets)) {
     c.fail(`${path}.widgets`, "must be a list [ ... ]");
     return page;
@@ -503,13 +521,15 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
       ids.add(page.id);
       pages.push(page);
     });
-    pages.forEach((page, i) =>
-      page.widgets.forEach((w, j) => {
-        if (w.type !== "door") return;
-        if (!ids.has(w.page)) c.fail(`pages[${i}].widgets[${j}].page`, `no page with the id "${w.page}"`);
-        else if (w.page === page.id) c.fail(`pages[${i}].widgets[${j}].page`, "a door can't open its own page");
-      }),
-    );
+    pages.forEach((page, i) => {
+      if (i > 0 && page.rail) c.fail(`pages[${i}].rail`, "only the first page, the home screen, can have a rail");
+      const leadsSomewhere = (door: DoorDef, path: string) => {
+        if (!ids.has(door.page)) c.fail(`${path}.page`, `no page with the id "${door.page}"`);
+        else if (door.page === page.id) c.fail(`${path}.page`, "a door can't open its own page");
+      };
+      page.rail?.forEach((door, j) => leadsSomewhere(door, `pages[${i}].rail[${j}]`));
+      page.widgets.forEach((w, j) => w.type === "door" && leadsSomewhere(w, `pages[${i}].widgets[${j}]`));
+    });
   }
 
   const deck: Deck = {

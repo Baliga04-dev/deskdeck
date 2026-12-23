@@ -11,7 +11,7 @@ const ago = (s: AgentSession) => {
 };
 
 /** Above the question: whose it is. */
-const ASKS: Record<AgentSession["state"], (name: string) => string> = {
+export const ASKS: Record<AgentSession["state"], (name: string) => string> = {
   permission: (name) => `${name} needs a yes`,
   question: (name) => `${name} has a question`,
   stopped: (name) => `${name} stopped`,

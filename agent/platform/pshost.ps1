@@ -212,6 +212,22 @@ function Get-MediaManager {
   return $script:mediaManager
 }
 
+# Where the song is, as the app last said, or $null: some apps never say. Not worth losing the song's name over.
+function Get-Timeline($session) {
+  try {
+    $t = $session.GetTimelineProperties()
+    $duration = ($t.EndTime - $t.StartTime).TotalSeconds
+    if ($duration -le 0) { return $null }
+    return @{
+      position = [Math]::Round(($t.Position - $t.StartTime).TotalSeconds, 1)
+      duration = [Math]::Round($duration, 1)
+      at       = $t.LastUpdatedTime.ToUnixTimeMilliseconds()
+    }
+  } catch {
+    return $null
+  }
+}
+
 function Get-Media {
   try {
     $manager = Get-MediaManager
@@ -220,11 +236,12 @@ function Get-Media {
     if ($null -eq $session) { return $null }
     $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
     return @{
-      title  = [string]$props.Title
-      artist = [string]$props.Artist
-      album  = [string]$props.AlbumTitle
-      app    = [string]$session.SourceAppUserModelId
-      status = $session.GetPlaybackInfo().PlaybackStatus.ToString()
+      title    = [string]$props.Title
+      artist   = [string]$props.Artist
+      album    = [string]$props.AlbumTitle
+      app      = [string]$session.SourceAppUserModelId
+      status   = $session.GetPlaybackInfo().PlaybackStatus.ToString()
+      timeline = Get-Timeline $session
     }
   } catch {
     return $null

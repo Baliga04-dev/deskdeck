@@ -32,7 +32,7 @@ export interface HubOptions {
   store: StateStore;
   token: () => string;
   layout: () => PanelLayout;
-  agent: AgentInfo;
+  agent: Omit<AgentInfo, "now">;
   /** Fingerprint of the panel files; sent in the welcome so phones can tell when to reload. */
   build?: () => string;
   /** The PC's fixed address, while it has one. */
@@ -254,7 +254,7 @@ export class Hub {
       type: "welcome",
       layout: this.#opts.layout(),
       state: this.#opts.store.snapshot(),
-      agent: { ...this.#opts.agent, build: this.#opts.build?.(), address: this.#opts.address?.() },
+      agent: { ...this.#opts.agent, now: Date.now(), build: this.#opts.build?.(), address: this.#opts.address?.() },
     });
     this.#setAuthedCount(this.#authedCount + 1);
   }
