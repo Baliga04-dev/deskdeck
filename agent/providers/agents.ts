@@ -1,7 +1,8 @@
 // Your coding agents: which are working, which wait for you, and when to say so. Owns the "agents" topic.
-// While you are alive in a CS2 round nothing calls for you; the question comes up when you are out of it.
+// While you are alive in a CS2 round, or a focus timer runs, nothing calls for you; the question comes up afterwards.
 
 import type { ActionDef } from "../../shared/deck.ts";
+import { isRunning } from "../../shared/focus.ts";
 import type { AgentSession, AgentsState } from "../../shared/protocol.ts";
 import type { HookEvent, HookMessage } from "../claude/hook.ts";
 import { tokensMatch } from "../hub.ts";
@@ -36,7 +37,7 @@ interface Session extends AgentSession {
 export interface AgentsOptions {
   store: StateStore;
   token: string;
-  /** Hold questions back while you are alive in a round. */
+  /** Hold questions back while you are alive in a round. A focus timer always does: you started it for that. */
   betweenRounds: () => boolean;
   now?: () => number;
 }
@@ -64,7 +65,7 @@ export class AgentsProvider implements Provider, AgentsControl {
   constructor(opts: AgentsOptions) {
     this.#o = opts;
     this.#now = opts.now ?? Date.now;
-    opts.store.onChange((topic) => topic === "show" && this.#publish());
+    opts.store.onChange((topic) => (topic === "show" || topic === "focus") && this.#publish());
     this.#publish();
   }
 
@@ -80,7 +81,7 @@ export class AgentsProvider implements Provider, AgentsControl {
   }
 
   status(): string {
-    return `${this.#sessions.size} session${this.#sessions.size === 1 ? "" : "s"}${this.#quiet() ? ", quiet during the round" : ""}`;
+    return `${this.#sessions.size} session${this.#sessions.size === 1 ? "" : "s"}${this.#quiet() ? ", holding questions back" : ""}`;
   }
 
   /** A message from the hook. False when it isn't ours. */
@@ -158,7 +159,8 @@ export class AgentsProvider implements Provider, AgentsControl {
   }
 
   #quiet(): boolean {
-    return this.#o.betweenRounds() && this.#o.store.get("show")?.cs2.playing === true;
+    const { store, betweenRounds } = this.#o;
+    return isRunning(store.get("focus")) || (betweenRounds() && store.get("show")?.cs2.playing === true);
   }
 
   #publish(): void {

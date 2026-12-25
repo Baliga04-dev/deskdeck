@@ -5,6 +5,7 @@ import { bytes, level, percentOf, rate } from "../format.ts";
 import { svgEl } from "../icons.ts";
 import type { Store } from "../store.ts";
 import { isShown, tile, type Def, type WidgetContext } from "./context.ts";
+import { dateRow } from "./focus.ts";
 
 interface Meter {
   root: HTMLElement;
@@ -109,7 +110,7 @@ export function clockWidget(def: Def<"clock">, ctx: WidgetContext): HTMLElement 
   const ampm = el("span", "time-ampm");
   const date = el("div", "date");
   const pc = el("div", "clock-pc", el("i", "conn-dot"), el("span", "", ctx.host));
-  root.append(pc, el("div", "time", el("span", "time-main", el("span", "time-hour", zero, hour), colon, minute), el("span", "time-side", def.seconds ? seconds : null, ampm)), date);
+  root.append(pc, el("div", "time", el("span", "time-main", el("span", "time-hour", zero, hour), colon, minute), el("span", "time-side", def.seconds ? seconds : null, ampm)), dateRow(date, ctx));
 
   const tick = () => {
     const now = new Date();
@@ -120,7 +121,7 @@ export function clockWidget(def: Def<"clock">, ctx: WidgetContext): HTMLElement 
     setText(minute, t.minute);
     setText(seconds, t.seconds);
     setText(ampm, t.ampm);
-    setText(date, now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }));
+    setText(date, now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }));
   };
   tick();
   ctx.every(1000, tick);

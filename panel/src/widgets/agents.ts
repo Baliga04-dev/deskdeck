@@ -1,5 +1,6 @@
 // The Agents page: one sentence that says whether a coding agent needs you, and next to it how the others are doing.
 
+import { isRunning } from "../../../shared/focus.ts";
 import type { AgentSession, AgentsState } from "../../../shared/protocol.ts";
 import { callers, held, howLong, wantsYou } from "../agents.ts";
 import { el } from "../dom.ts";
@@ -37,10 +38,14 @@ function rowText(s: AgentSession): string {
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace("#", String(n)));
 
 /** The sentence when no agent has the word. */
-function calm(state: AgentsState): { big: string; small: string } {
+function calm(state: AgentsState, focus: boolean): { big: string; small: string } {
   if (state.quiet) {
     const n = held(state).length;
-    return { big: "You're in a round", small: n ? plural(n, "One of them has something for you. It can wait until you're out.", "# of them have something for you. They can wait until you're out.") : "Nothing is waiting for you." };
+    const until = focus ? "the timer ends" : "you're out";
+    return {
+      big: focus ? "You're focusing" : "You're in a round",
+      small: n ? plural(n, `One of them has something for you. It can wait until ${until}.`, `# of them have something for you. They can wait until ${until}.`) : "Nothing is waiting for you.",
+    };
   }
   const working = state.sessions.filter((s) => s.state === "working").length;
   if (working) return { big: "Nothing needs you", small: plural(working, "One agent is working.", "# agents are working.") };
@@ -87,7 +92,8 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
   const update = () => {
     const state = ctx.store.get("agents");
     // Rebuilt only when a word changes: a button must not be swapped out under a finger.
-    const key = JSON.stringify([state, state?.sessions.map((s) => howLong(Date.now() - s.since))]);
+    const focus = isRunning(ctx.store.get("focus"));
+    const key = JSON.stringify([state, focus, state?.sessions.map((s) => howLong(Date.now() - s.since))]);
     if (key === shown) return;
     shown = key;
     if (!state?.sessions.length) {
@@ -97,13 +103,14 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
     const calling = callers(state);
     const first = calling[0];
     const others = state.sessions.filter((s) => s !== first);
-    const words = first ? null : calm(state);
+    const words = first ? null : calm(state, focus);
     root.replaceChildren(
       first ? asking(first, calling.length - 1) : el("div", "ag-main", el("p", "ag-big", words!.big), el("p", "ag-small", words!.small)),
       ...(others.length ? [el("ul", "ag-list", ...others.map((s) => row(s, calling.includes(s))))] : []),
     );
   };
   ctx.sub("agents", update);
+  ctx.sub("focus", update);
   ctx.every(10_000, update);
   return root;
 }

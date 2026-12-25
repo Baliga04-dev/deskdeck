@@ -5,12 +5,12 @@ import type { AgentSession, AgentsState } from "../../shared/protocol.ts";
 /** Waits for you, whether or not now is the time to say so. */
 export const wantsYou = (s: AgentSession) => s.state === "permission" || s.state === "question" || s.state === "stopped";
 
-/** Those to call you for now. Nobody, while you are in a round. */
+/** Those to call you for now. Nobody, while you are in a round or in focus. */
 export function callers(state: AgentsState | null | undefined): AgentSession[] {
   return !state || state.quiet ? [] : state.sessions.filter((s) => wantsYou(s) && !s.seen);
 }
 
-/** Those kept back until you are out of the round. */
+/** Those kept back until you are out of it. */
 export function held(state: AgentsState): AgentSession[] {
   return state.quiet ? state.sessions.filter((s) => wantsYou(s) && !s.seen) : [];
 }

@@ -1,8 +1,10 @@
-// What chat said to you while you were alive in a CS2 round. Owns the "missed" topic: empty while you play, there when
-// you are out of the round, and gone again when the next one starts.
+// What chat said to you while you were alive in a CS2 round or in focus. Owns the "missed" topic: empty meanwhile, and
+// there afterwards. What a round kept goes when the next one starts, or after a while; what a focus timer kept stays
+// until you have seen it or play a round.
 
+import { inFocus } from "../../shared/focus.ts";
 import { pick, worth } from "../../shared/missed.ts";
-import type { ChatMessage } from "../../shared/protocol.ts";
+import type { ChatMessage, MissedState } from "../../shared/protocol.ts";
 import type { StateStore } from "../state.ts";
 import type { Provider } from "./provider.ts";
 
@@ -23,12 +25,18 @@ export class MissedProvider implements Provider, MissedControl {
   readonly name = "missed";
   #store: StateStore;
   #now: () => number;
+  /** Either of these keeps the list back; they can overlap. */
   #playing = false;
-  /** When you went into the last round, and when you were out of it. */
+  #focus = false;
+  #from: MissedState["from"] = "round";
+  /** When you were last gone from chat, and since when you are back. */
   #inAt = 0;
   #outAt = 0;
   /** Messages looked at already. Never more than the chat topic holds, which is what they are compared with. */
   #known = new Set<string>();
+  /** All that count. In a long focus, a chat that connects again brings back lines the chat topic has long let go of. */
+  #counted = new Set<string>();
+  /** The ones that matter most. */
   #list: ChatMessage[] = [];
   #timer: NodeJS.Timeout | null = null;
 
@@ -36,38 +44,53 @@ export class MissedProvider implements Provider, MissedControl {
     this.#store = store;
     this.#now = now;
     store.onChange((topic) => {
-      if (topic === "show") this.#round();
+      if (topic === "show" || topic === "focus") this.#look();
       if (topic === "chat") this.#listen();
     });
     this.#publish();
   }
 
-  // Rounds and chat come in by themselves; there is nothing to poll.
+  // Rounds, focus and chat come in by themselves; there is nothing to poll.
   start(): void {}
   stop(): void {}
 
   status(): string {
-    return this.#playing ? `keeping ${this.#list.length} for after the round` : `${this.#list.length} to read`;
+    return this.#away ? `keeping ${this.#counted.size} for later` : `${this.#counted.size} to read`;
   }
 
   /** You've read them. */
   seen(): void {
-    if (this.#playing) return;
+    if (this.#away) return;
     this.#outAt = 0;
     this.#clear();
   }
 
-  #round(): void {
+  get #away(): boolean {
+    return this.#playing || this.#focus;
+  }
+
+  #look(): void {
     const playing = this.#store.get("show")?.cs2.playing === true;
-    if (playing === this.#playing) return;
+    const timer = this.#store.get("focus");
+    const focus = inFocus(timer);
+    if (playing === this.#playing && focus === this.#focus) return;
+    const was = this.#away;
+    // Not while there is a timer, even one that is over: its view covers the list, so nobody has seen it yet.
+    const nextRound = playing && !this.#playing && !timer;
+    if (focus) this.#from = "focus";
+    else if (nextRound) this.#from = "round";
     this.#playing = playing;
-    if (playing) {
-      this.#inAt = this.#now();
-      this.#clear();
+    this.#focus = focus;
+
+    if (this.#away) {
+      if (!was) this.#inAt = this.#now();
+      if (nextRound) this.#clear();
+      else this.#hold();
       return;
     }
     this.#outAt = this.#now();
     this.#publish();
+    if (this.#from === "focus") return;
     this.#timer = setTimeout(() => this.#clear(), KEEP_MS);
     this.#timer.unref();
   }
@@ -76,21 +99,31 @@ export class MissedProvider implements Provider, MissedControl {
     const messages = this.#store.get("chat")?.messages ?? [];
     const fresh = messages.filter((m) => !this.#known.has(m.id));
     this.#known = new Set(messages.map((m) => m.id));
-    if (!this.#playing && this.#now() - this.#outAt > LATE_MS) return;
-    const missed = fresh.filter((m) => worth(m) > 0 && m.at > this.#inAt - BACKLOG_MS && (this.#playing || m.at <= this.#outAt));
+    if (!this.#away && this.#now() - this.#outAt > LATE_MS) return;
+    const missed = fresh.filter(
+      (m) => worth(m) > 0 && !this.#counted.has(m.id) && m.at > this.#inAt - BACKLOG_MS && (this.#away || m.at <= this.#outAt),
+    );
     if (!missed.length) return;
-    this.#list.push(...missed);
-    if (!this.#playing) this.#publish();
+    for (const m of missed) this.#counted.add(m.id);
+    this.#list = pick([...this.#list, ...missed], MAX_MISSED);
+    if (!this.#away) this.#publish();
   }
 
-  #clear(): void {
+  /** Out of sight, but kept. */
+  #hold(): void {
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
-    this.#list = [];
     this.#publish();
   }
 
+  #clear(): void {
+    this.#list = [];
+    this.#counted.clear();
+    this.#hold();
+  }
+
   #publish(): void {
-    this.#store.set("missed", this.#playing ? { from: "round", messages: [], total: 0 } : { from: "round", messages: pick(this.#list, MAX_MISSED), total: this.#list.length });
+    const from = this.#from;
+    this.#store.set("missed", this.#away ? { from, messages: [], total: 0 } : { from, messages: this.#list, total: this.#counted.size });
   }
 }

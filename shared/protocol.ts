@@ -189,13 +189,13 @@ export interface Cs2State {
   playing: boolean;
 }
 
-/** A focus timer, kept on the PC so that every phone shows the same one. Agents and chat wait while it runs. */
+/** A focus timer, kept on the PC so that every phone shows the same one. Agents wait while it runs, chat until it is over. */
 export interface FocusState {
   /** How long it was set for, in seconds, with what was added since. */
   total: number;
   /** Epoch ms when it ends; null while it is paused or over. */
   endsAt: number | null;
-  /** Seconds left while it is paused; 0 when it is over. */
+  /** Seconds left while it is paused; 0 otherwise. */
   left: number;
   /** It ran out, and you haven't closed it or started another. */
   over: boolean;
@@ -314,7 +314,7 @@ export interface AgentSession {
 export interface AgentsState {
   /** Those that wait for you first. */
   sessions: AgentSession[];
-  /** You are alive in a CS2 round: nothing calls for you until you are out of it. */
+  /** You are alive in a CS2 round, or a focus timer runs: nothing calls for you until that is over. */
   quiet: boolean;
 }
 
