@@ -178,12 +178,12 @@ export interface Cs2State {
   /** "Mirage", or null outside a match. */
   map: string | null;
   mode: string | null;
-  /** Rounds won: yours first when the side is known. */
+  /** Rounds won: yours first when the side is known. null in modes without rounds. */
   score: { us: number; them: number } | null;
   stats: { kills: number; deaths: number; assists: number } | null;
   /** Every round so far, oldest first: true is won. null when CS2 doesn't say, or what it says doesn't add up to the score. */
   rounds: boolean[] | null;
-  /** The round being played or about to be, from 1. null outside a match and in modes without rounds. */
+  /** The round being played or about to be, from 1. null outside a match, in warmup and in modes without rounds. */
   round: number | null;
   /** You are alive in a live round. False whenever that isn't certain. */
   playing: boolean;

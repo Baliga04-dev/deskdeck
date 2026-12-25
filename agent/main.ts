@@ -11,7 +11,7 @@ import { ActionRegistry } from "./actions.ts";
 import { panelFingerprint, watchPanel } from "./build.ts";
 import { CONFIG_DIR, DECK_PATH, ROOT, loadDeck, loadSecrets, newToken, saveSecrets, watchDeck } from "./config.ts";
 import { Hub } from "./hub.ts";
-import { createLogger, setQuiet } from "./log.ts";
+import { createLogger, errorMessage, setQuiet } from "./log.ts";
 import { fixedAddress, lanAddresses, pairPageHtml, pairUrl, terminalQr } from "./pairing.ts";
 import { LinuxPlatform } from "./platform/linux.ts";
 import type { Platform } from "./platform/types.ts";
@@ -33,7 +33,7 @@ import { ShowProvider, type ObsLink } from "./providers/show.ts";
 import type { Provider } from "./providers/provider.ts";
 import { SystemProvider } from "./providers/system.ts";
 import { UsageProvider } from "./providers/usage.ts";
-import { findCs2Cfg, isLinked, linkCs2 } from "./show/cs2.ts";
+import { findCs2Cfg, isLinked, linkCs2, updateCfg } from "./show/cs2.ts";
 import { StreamKit } from "./show/kit.ts";
 import { LocalStore } from "./show/local.ts";
 import { OverlayFeed } from "./show/overlay.ts";
@@ -130,6 +130,11 @@ const picturesDir = join(ROOT, "media", "brb");
 let show: ShowProvider | null = null;
 if (obsLink && deck.show.enabled) {
   const cfgDir = flags.demo || process.platform !== "win32" ? null : findCs2Cfg();
+  try {
+    if (updateCfg(cfgDir, port, secrets.cs2Token)) log.info("CS2 now reports every round too: from the next time CS2 is opened");
+  } catch (err) {
+    log.warn(`could not update CS2's settings file: ${errorMessage(err)}`);
+  }
   show = new ShowProvider({
     store,
     obs: obsLink,

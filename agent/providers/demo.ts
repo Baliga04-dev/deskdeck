@@ -7,6 +7,7 @@ import type { HookMessage } from "../claude/hook.ts";
 import { createLogger } from "../log.ts";
 import { MemoryObs } from "../obs/memory.ts";
 import type { HostSnapshot, Platform } from "../platform/types.ts";
+import { demoMatch } from "../show/demo.ts";
 import { buildScenes, viewOfScene } from "../show/scenes.ts";
 import type { StateStore } from "../state.ts";
 import { OFFLINE_OBS, missingScene, type ObsControl, type ObsOptions } from "./obs.ts";
@@ -146,28 +147,6 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     return svg(DEMO_TEXT(view === "brb" ? "Back soon" : view === "ending" ? "Thanks for watching" : "Starting soon"));
   }
 
-  /** A match of 26-second rounds: buy, fight, and from second 13 you are dead and watching a teammate. */
-  #cs2Tick(t: number): void {
-    if (!this.#cs2) return;
-    const step = t % 150;
-    const inMatch = step > 20;
-    const round = Math.floor((step - 20) / 26);
-    const second = (step - 20) % 26;
-    const dead = second >= 13;
-    this.#cs2({
-      auth: { token: DEMO_CS2_TOKEN },
-      provider: { steamid: "1" },
-      player: {
-        steamid: dead ? "2" : "1",
-        team: "CT",
-        state: { health: 100 },
-        match_stats: { kills: round * 2 + 1, deaths: round, assists: Math.floor(round / 2) },
-      },
-      round: { phase: second < 3 ? "freezetime" : "live" },
-      ...(inMatch ? { map: { name: "de_mirage", mode: "premier", phase: "live", team_ct: { score: Math.ceil(round * 0.6) }, team_t: { score: Math.floor(round * 0.4) } } } : {}),
-    });
-  }
-
   #agentsTick(t: number): void {
     const say = (session: string, event: HookMessage["event"], what?: string, question = false) =>
       this.#agents?.({ token: DEMO_AGENTS_TOKEN, session, name: session, event, who: "main", what, question, at: Date.now() });
@@ -211,7 +190,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
 
   #tick(): void {
     const t = this.#t++;
-    this.#cs2Tick(t);
+    this.#cs2?.(demoMatch(t, DEMO_CS2_TOKEN));
     this.#agentsTick(t);
     const gaming = this.#obs.streaming;
     const cores = Array.from({ length: 16 }, (_, i) => pct(wave(t + i * 3, 23 + i, gaming ? 35 : 5, gaming ? 85 : 40, 12)));
