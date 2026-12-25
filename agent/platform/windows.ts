@@ -6,7 +6,8 @@ import { win32 } from "node:path";
 import type { MediaCommand, MicCommand, PowerCommand } from "../../shared/deck.ts";
 import type { MediaState, MediaStatus, MixerApp } from "../../shared/protocol.ts";
 import { PsHost } from "./pshost.ts";
-import type { HostSnapshot, Platform, SnapshotOptions } from "./types.ts";
+import { exesOf, groupSessions, knownName, type SoundSession } from "./sessions.ts";
+import { AppGoneError, type HostSnapshot, type Platform, type SnapshotOptions } from "./types.ts";
 
 const MEDIA_KEYS: Record<MediaCommand, number> = {
   playpause: 0xb3,
@@ -47,7 +48,7 @@ export function readTimeline(raw: Timeline | undefined): Timeline {
 
 interface RawSnapshot {
   media: { title: string; artist: string; album: string; app: string; status: string; timeline?: Timeline } | null;
-  audio: { volume: number | null; muted: boolean | null; micMuted: boolean | null; micVolume?: number | null } | null;
+  audio: { volume: number | null; muted: boolean | null; micMuted: boolean | null; micVolume: number | null } | null;
   net: { rx: number; tx: number } | null;
   battery: { percent: number; charging: boolean } | null;
 }
@@ -70,8 +71,7 @@ function mediaStatus(raw: string): MediaStatus {
 export function friendlyAppName(id: string): string {
   const tail = id.split("!").pop() ?? id;
   const name = tail.replace(/\.exe$/i, "").replace(/^.*\\/, "");
-  const known: Record<string, string> = { msedge: "Edge", chrome: "Chrome", firefox: "Firefox", spotify: "Spotify", vlc: "VLC" };
-  return known[name.toLowerCase()] ?? name;
+  return knownName(name) ?? name;
 }
 
 /**
@@ -135,11 +135,13 @@ export class WindowsPlatform implements Platform {
   }
 
   async mixer(): Promise<MixerApp[] | null> {
-    return null;
+    const { sessions } = await this.#host.request<{ sessions: SoundSession[] }>("mixer");
+    return groupSessions(sessions);
   }
 
-  async setMixer(_app: string, _change: { volume?: number; muted?: boolean }): Promise<void> {
-    throw new Error("The volume mixer isn't there yet");
+  async setMixer(app: string, change: { volume?: number; muted?: boolean }): Promise<void> {
+    const { sessions } = await this.#host.request<{ sessions: number }>("mixer-set", { exes: exesOf(app), ...change });
+    if (sessions === 0) throw new AppGoneError(app);
   }
 
   async power(command: Exclude<PowerCommand, "cancel">): Promise<void> {
@@ -181,7 +183,6 @@ export class WindowsPlatform implements Platform {
         timeline: readTimeline(raw.media.timeline),
       };
     }
-    const audio = raw.audio && { ...raw.audio, micVolume: raw.audio.micVolume ?? null };
-    return { media, audio, netBytes: raw.net, battery: raw.battery };
+    return { media, audio: raw.audio, netBytes: raw.net, battery: raw.battery };
   }
 }

@@ -6,7 +6,7 @@ import type { MediaState, MixerApp, ObsState } from "../../shared/protocol.ts";
 import type { HookMessage } from "../claude/hook.ts";
 import { createLogger } from "../log.ts";
 import { MemoryObs } from "../obs/memory.ts";
-import type { HostSnapshot, Platform } from "../platform/types.ts";
+import { AppGoneError, type HostSnapshot, type Platform } from "../platform/types.ts";
 import { buildScenes, viewOfScene } from "../show/scenes.ts";
 import type { StateStore } from "../state.ts";
 import { OFFLINE_OBS, missingScene, type ObsControl, type ObsOptions } from "./obs.ts";
@@ -77,6 +77,13 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   #volume = 42;
   #muted = false;
   #micMuted = false;
+  #micVolume = 88;
+  #apps: MixerApp[] = [
+    { id: "cs2", name: "CS2", volume: 78, muted: false },
+    { id: "discord", name: "Discord", volume: 52, muted: false },
+    { id: "spotify", name: "Spotify", volume: 31, muted: false },
+    { id: "chrome", name: "Chrome", volume: 64, muted: true },
+  ];
   #mem = new MemoryObs();
   #listeners: ObsListener[] = [];
   #built: Promise<void> | null = null;
@@ -240,7 +247,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
       timeline: seconds === null ? null : { ...this.#songAt, duration: seconds },
     });
     this.#store.set("art", demoCover(this.#track));
-    this.#store.set("audio", { volume: this.#volume, muted: this.#muted, micMuted: this.#micMuted, micVolume: 88 });
+    this.#store.set("audio", { volume: this.#volume, muted: this.#muted, micMuted: this.#micMuted, micVolume: this.#micVolume });
     this.#store.set("net", {
       rx: Math.round(wave(t, 9, 20_000, 2_400_000, 300_000)),
       tx: gaming ? 780_000 + Math.round(Math.random() * 60_000) : Math.round(wave(t, 13, 2_000, 90_000)),
@@ -293,16 +300,22 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     if (command === "down") this.#volume = Math.max(0, this.#volume - (value ?? 5));
     if (command === "set") this.#volume = Math.round(value ?? this.#volume);
     if (command === "toggleMute") this.#muted = !this.#muted;
+    else if (this.#volume > 0) this.#muted = false;
     this.#tick();
   }
-  async mic(command: MicCommand): Promise<void> {
-    this.#micMuted = command === "toggle" ? !this.#micMuted : command === "mute";
+  async mic(command: MicCommand, level?: number): Promise<void> {
+    if (command === "set") this.#micVolume = level ?? this.#micVolume;
+    else this.#micMuted = command === "toggle" ? !this.#micMuted : command === "mute";
     this.#tick();
   }
   async mixer(): Promise<MixerApp[] | null> {
-    return null;
+    return this.#apps.map((a) => ({ ...a }));
   }
-  async setMixer(_app: string, _change: { volume?: number; muted?: boolean }): Promise<void> {}
+  async setMixer(app: string, change: { volume?: number; muted?: boolean }): Promise<void> {
+    const target = this.#apps.find((a) => a.id === app);
+    if (!target) throw new AppGoneError(app);
+    Object.assign(target, change);
+  }
   async power(command: Exclude<PowerCommand, "cancel">): Promise<void> {
     log.info(`would ${command} the PC (pretend)`);
   }
