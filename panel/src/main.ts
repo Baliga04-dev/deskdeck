@@ -1,4 +1,4 @@
-// DeskDeck panel entry: pairing, the home screen and the pages behind its doors, swiping, AMOLED care, wake lock.
+// DeskDeck panel entry: pairing, the home screen and the pages behind its doors, swiping, wake lock.
 
 import { AWAY_VIEWS, type PageDef, type PanelLayout, type WidgetDef } from "../../shared/deck.ts";
 import type { ServerMessage } from "../../shared/protocol.ts";
@@ -9,6 +9,7 @@ import { el, setText, vibrate } from "./dom.ts";
 import { icon, isIconName } from "./icons.ts";
 import { homeOf, sectionOf } from "./nav.ts";
 import { railKeys } from "./rail.ts";
+import { Rest } from "./rest.ts";
 import { Store } from "./store.ts";
 import { Scope, type WidgetContext } from "./widgets/context.ts";
 import { createWidget } from "./widgets/index.ts";
@@ -30,11 +31,10 @@ const callEl = $("call");
 const barTimeEl = $("bar-time");
 const noticeEl = $("notice");
 const toastEl = $("toast");
-const dimEl = $("dim");
-const shiftEl = $("shift");
 
 const store = new Store();
 recordNumbers(store);
+const rest = new Rest(store);
 let layout: PanelLayout | null = null;
 let host = "";
 let scope = new Scope();
@@ -130,10 +130,7 @@ function makeContext(): WidgetContext {
     open: (page) => openPage(page),
     pageWith: (type) => pageWith(type)?.id,
     sub: (topic, fn) => scope.add(store.subscribe(topic, fn)),
-    every: (ms, fn) => {
-      const id = window.setInterval(fn, ms);
-      scope.add(() => clearInterval(id));
-    },
+    every: (ms, fn) => scope.add(rest.every(ms, fn)),
   };
 }
 
@@ -281,7 +278,12 @@ window.addEventListener("popstate", (e) => {
   cameFromHome = false;
   const home = layout && homeOf(layout);
   const page = (e.state as { page?: string } | null)?.page ?? home?.id;
-  if (page) openPage(page, { fromHistory: true });
+  if (rest.wake()) {
+    // Going back only wakes a resting screen. The browser has left the page's entry already, so it is put back.
+    if (page === pageId) return;
+    history.pushState({ page: pageId }, "");
+    cameFromHome = page === home?.id;
+  } else if (page) openPage(page, { fromHistory: true });
 });
 
 homeEl.append(icon("home"), el("span", "", "Home"));
@@ -456,53 +458,6 @@ document.addEventListener("keydown", (e) => {
 // any resize event; put the chosen page back in view.
 document.addEventListener("fullscreenchange", () => goToPage(pageIndex(), false));
 
-// ---------------------------------------------------------------- AMOLED care: pixel shift and dimming
-
-let shiftTimer: number | undefined;
-let dimTimer: number | undefined;
-
-function setupAmoledCare(): void {
-  clearInterval(shiftTimer);
-  shiftEl.style.transform = "";
-  if (layout?.panel.pixelShift) {
-    shiftTimer = window.setInterval(() => {
-      const dx = Math.round(Math.random() * 4 - 2);
-      const dy = Math.round(Math.random() * 4 - 2);
-      shiftEl.style.transform = `translate(${dx}px, ${dy}px)`;
-    }, 3 * 60_000);
-  }
-  resetDim();
-}
-
-function resetDim(): void {
-  clearTimeout(dimTimer);
-  dimEl.hidden = true;
-  const minutes = layout?.panel.dimAfterMinutes ?? 0;
-  if (minutes > 0) dimTimer = window.setTimeout(() => (dimEl.hidden = false), minutes * 60_000);
-}
-
-// The first touch on a dimmed panel only wakes it, so nothing gets pressed by accident.
-let wokeAt = 0;
-document.addEventListener(
-  "pointerdown",
-  (e) => {
-    if (!dimEl.hidden) {
-      wokeAt = Date.now();
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    resetDim();
-  },
-  { capture: true },
-);
-document.addEventListener(
-  "click",
-  (e) => {
-    if (Date.now() - wokeAt < 600) e.stopPropagation();
-  },
-  { capture: true },
-);
-
 // ---------------------------------------------------------------- full screen and keep awake
 
 let wakeLock: WakeLockSentinel | null = null;
@@ -593,6 +548,7 @@ function checkBuild(build: string | undefined): void {
 
 function setStatus(status: ConnStatus, detail?: string): void {
   document.body.dataset.conn = status;
+  rest.connected(status === "online");
   connEl.title = STATUS_TEXT[status];
   connEl.setAttribute("aria-label", `Connection: ${STATUS_TEXT[status]}`);
   document.body.classList.toggle("offline", status === "offline" || status === "connecting");
@@ -620,7 +576,7 @@ function onMessage(msg: ServerMessage): void {
         layout = msg.layout;
         if (!same) {
           render();
-          setupAmoledCare();
+          rest.setup(layout.panel);
         }
       }
       document.title = `DeskDeck on ${msg.agent.hostname}`;
@@ -639,7 +595,7 @@ function onMessage(msg: ServerMessage): void {
       layout = msg.layout;
       if (isTyping()) (document.activeElement as HTMLElement).blur();
       render();
-      setupAmoledCare();
+      rest.setup(layout.panel);
       toast("Layout updated", "info");
       break;
     case "state":

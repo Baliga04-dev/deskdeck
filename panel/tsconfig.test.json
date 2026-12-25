@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["../test/hold.test.ts"]
+  "include": ["../test/hold.test.ts", "../test/rest.test.ts"]
 }

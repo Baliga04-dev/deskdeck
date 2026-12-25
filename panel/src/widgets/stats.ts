@@ -85,7 +85,7 @@ function sparkline(root: HTMLElement, graph: Graph, floor: number, ctx: WidgetCo
 }
 
 /** Time parts that don't jump about: "8", ":", "41", "07", "PM". */
-function timeParts(now: Date, clock24h: boolean): { hour: string; colon: string; minute: string; seconds: string; ampm: string } {
+export function timeParts(now: Date, clock24h: boolean): { hour: string; colon: string; minute: string; seconds: string; ampm: string } {
   const parts = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", hour12: !clock24h }).formatToParts(now);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   const minuteAt = parts.findIndex((p) => p.type === "minute");
