@@ -1,1 +1,136 @@
 /* Claude's usage limits (panel/src/widgets/usage.ts). The shared look, its colours and sizes are in styles.css. */
+
+.usage {
+  justify-content: center;
+  padding: 0 var(--pad);
+  /* The size of a ruler: 16 px of bar on a tall screen, and it still fits a short one. */
+  --scale: clamp(26px, 21cqh, 40px);
+}
+
+/* Name, number, what it comes to, and at the far end when it starts again. The number always has the room of "100%", and
+   the words take what is left, so nothing moves when either changes. */
+.us-ruler {
+  display: grid;
+  grid-template: "name percent says resets" auto "scale scale scale scale" / 3.9em auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: clamp(1px, 2cqh, 7px) 14px;
+  font-size: 17px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+.us-ruler + .us-ruler {
+  margin-top: clamp(8px, 11cqh, 36px);
+}
+
+.us-name {
+  grid-area: name;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.us-percent {
+  grid-area: percent;
+  min-width: 2.75em;
+  min-height: 1em;
+  font-size: clamp(26px, 20.5cqh, 32px);
+  font-weight: 350;
+  line-height: 1;
+  color: var(--text);
+}
+
+.us-says {
+  grid-area: says;
+  min-height: 1.2em;
+}
+
+.us-resets {
+  grid-area: resets;
+  font-size: 16px;
+}
+
+.us-name,
+.us-says,
+.us-resets {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.us-ruler.warn .us-says {
+  color: var(--warn);
+}
+
+.us-scale {
+  grid-area: scale;
+  position: relative;
+  height: var(--scale);
+}
+
+.us-track {
+  position: absolute;
+  inset: 25% 0 35%;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* Slides in from the left instead of growing, so its round end stays round. */
+.us-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--text);
+  transition: transform 400ms var(--ease-out);
+}
+
+/* The hours or the days. */
+.us-mark {
+  position: absolute;
+  bottom: 7.5%;
+  width: 1.5px;
+  height: 22.5%;
+  margin-left: -0.75px;
+  background: var(--faint);
+}
+
+/* Where the clock is, with a dark edge so it shows on the bar too. */
+.us-now {
+  position: absolute;
+  top: 5%;
+  bottom: 5%;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 1.5px;
+  background: #d5d7db;
+  box-shadow: 0 0 0 2px var(--ground);
+}
+
+.us-empty {
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.us-empty span {
+  display: block;
+}
+
+.us-empty code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--tile-2);
+}
+
+/* Upright: the words go under the ruler. */
+@container (max-width: 560px) {
+  .us-ruler {
+    grid-template: "name percent resets" auto "scale scale scale" "says says says" / 3.9em 1fr auto;
+    column-gap: 10px;
+  }
+  .us-percent {
+    min-width: 0;
+  }
+}

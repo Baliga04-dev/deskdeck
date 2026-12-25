@@ -156,7 +156,8 @@ if (flags.demo) (platform as DemoWorld).playAgents((body) => void agents.receive
 
 const focus = new FocusProvider(store);
 const missed = new MissedProvider(store);
-const usage = new UsageProvider({ store, token: flags.demo ? DEMO_AGENTS_TOKEN : secrets.agentsToken });
+const usage = new UsageProvider({ store, token: flags.demo ? DEMO_AGENTS_TOKEN : secrets.agentsToken, path: flags.demo ? null : join(CONFIG_DIR, "usage.json") });
+if (flags.demo) (platform as DemoWorld).playUsage((body) => void usage.receive(body));
 const mixer = new MixerProvider(store, platform);
 const recap = new RecapProvider({ store, platform, path: flags.demo ? null : join(CONFIG_DIR, "recap.json") });
 providers.push(focus, missed, usage, mixer, recap);

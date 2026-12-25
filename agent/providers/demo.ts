@@ -82,6 +82,12 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   #built: Promise<void> | null = null;
   #cs2: ((body: unknown) => void) | null = null;
   #agents: ((body: unknown) => void) | null = null;
+  #tellUsage: ((body: unknown) => void) | null = null;
+  /** Half of the five hours gone and more than half of the limit; a week that will do. */
+  #limits = {
+    session: { used: 62.3, resetsAt: Math.ceil((Date.now() + 145 * 60_000) / 600_000) * 600_000 },
+    week: { used: 28.6, resetsAt: Math.ceil((Date.now() + 107 * 3600_000) / 1_800_000) * 1_800_000 },
+  };
   #obs: ObsState = {
     ...OFFLINE_OBS,
     connected: true,
@@ -132,6 +138,11 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   /** Two pretend coding agents. They ask in the middle of a round, so there is something to hold back. */
   playAgents(send: (body: unknown) => void): void {
     this.#agents = send;
+  }
+
+  /** What those agents use up of Claude's limits. */
+  playUsage(send: (body: unknown) => void): void {
+    this.#tellUsage = send;
   }
 
   #screenshot(): string {
@@ -188,6 +199,18 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     if (step === 140) say("deskdeck", "done");
   }
 
+  #usageTick(t: number): void {
+    if (t % 45 !== 2) return;
+    const { session, week } = this.#limits;
+    const now = Date.now();
+    const spent = 0.1 + Math.random() * 0.5;
+    this.#limits = {
+      session: session.resetsAt > now ? { ...session, used: Math.min(100, session.used + spent) } : { used: spent, resetsAt: now + 5 * 3600_000 },
+      week: week.resetsAt > now ? { ...week, used: Math.min(100, week.used + spent / 9) } : { used: spent / 9, resetsAt: now + 7 * 24 * 3600_000 },
+    };
+    this.#tellUsage?.({ token: DEMO_AGENTS_TOKEN, ...this.#limits, at: now });
+  }
+
   // ---- Provider ----
   start(): void {
     // The demo is both the platform and a provider, so it is started twice in a row.
@@ -213,6 +236,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     const t = this.#t++;
     this.#cs2Tick(t);
     this.#agentsTick(t);
+    this.#usageTick(t);
     const gaming = this.#obs.streaming;
     const cores = Array.from({ length: 16 }, (_, i) => pct(wave(t + i * 3, 23 + i, gaming ? 35 : 5, gaming ? 85 : 40, 12)));
     this.#store.set("system", {

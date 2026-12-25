@@ -6,6 +6,7 @@ panel/static/overlay.js.map
 config/secrets.json
 config/local.json
 config/recap.json
+config/usage.json
 # Your own BRB pictures stay on your PC.
 media/brb/*
 !media/brb/README.md
