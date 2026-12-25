@@ -99,7 +99,7 @@ describe("CS2 game state", () => {
   });
 
   it("treats no map as the menu, even mid-match activity", () => {
-    assert.deepEqual(parseGsi(gsi({ player: { activity: "menu" } }), TOKEN), { status: "menu", map: null, mode: null, score: null, stats: null, playing: false });
+    assert.deepEqual(parseGsi(gsi({ player: { activity: "menu" } }), TOKEN), { status: "menu", map: null, mode: null, score: null, stats: null, rounds: null, round: null, playing: false });
   });
 
   it("reads a match from your side of the scoreboard", () => {
@@ -109,6 +109,8 @@ describe("CS2 game state", () => {
       mode: "Premier",
       score: { us: 3, them: 9 },
       stats: { kills: 12, deaths: 4, assists: 2 },
+      rounds: null,
+      round: null,
       playing: false,
     });
     assert.deepEqual(parseGsi(match({ team: "T" }), TOKEN)?.score, { us: 9, them: 3 });

@@ -91,6 +91,6 @@ export class MissedProvider implements Provider, MissedControl {
   }
 
   #publish(): void {
-    this.#store.set("missed", this.#playing ? { messages: [], total: 0 } : { messages: pick(this.#list, MAX_MISSED), total: this.#list.length });
+    this.#store.set("missed", this.#playing ? { from: "round", messages: [], total: 0 } : { from: "round", messages: pick(this.#list, MAX_MISSED), total: this.#list.length });
   }
 }

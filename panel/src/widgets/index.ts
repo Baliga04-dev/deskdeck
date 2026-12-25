@@ -9,12 +9,15 @@ import type { WidgetContext, WidgetFactory } from "./context.ts";
 import { doorWidget } from "./door.ts";
 import { streamKitWidget } from "./kit.ts";
 import { mediaWidget, volumeWidget } from "./media.ts";
+import { appMixerWidget } from "./mixer.ts";
 import { nowWidget } from "./now.ts";
 import { obsMuteWidget, obsScenesWidget, obsStatusWidget } from "./obs.ts";
 import { powerWidget } from "./power.ts";
+import { streamRecapWidget } from "./recap.ts";
 import { showCameraWidget, showKeysWidget, showPreviewWidget, showQuickWidget } from "./show.ts";
 import { obsLiveWidget, obsMixerWidget, obsMomentsWidget } from "./stream.ts";
 import { batteryWidget, clockWidget, cpuWidget, diskWidget, gpuWidget, networkWidget, ramWidget } from "./stats.ts";
+import { usageWidget } from "./usage.ts";
 
 const registry: { [T in WidgetType]: WidgetFactory<T> } = {
   clock: clockWidget,
@@ -43,6 +46,9 @@ const registry: { [T in WidgetType]: WidgetFactory<T> } = {
   "show-camera": showCameraWidget,
   "stream-kit": streamKitWidget,
   agents: agentsWidget,
+  usage: usageWidget,
+  "app-mixer": appMixerWidget,
+  "stream-recap": streamRecapWidget,
   spacer: spacerWidget,
 };
 

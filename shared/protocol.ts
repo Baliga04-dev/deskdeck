@@ -54,6 +54,25 @@ export interface AudioState {
   volume: number | null;
   muted: boolean | null;
   micMuted: boolean | null;
+  /** Mic level 0–100, or null when there is no mic or it can't be told. */
+  micVolume: number | null;
+}
+
+/** One program that can make sound, with its own volume as in Windows' volume mixer. */
+export interface MixerApp {
+  /** What Windows calls it, e.g. "cs2": stays the same between visits, and is what actions name. */
+  id: string;
+  /** What you call it, e.g. "CS2". */
+  name: string;
+  /** 0–100, a share of the PC's own volume. */
+  volume: number;
+  muted: boolean;
+}
+
+/** Read only while a phone looks at the mixer. */
+export interface MixerState {
+  /** In an order that doesn't jump around while you look. */
+  apps: MixerApp[];
 }
 
 export interface NetState {
@@ -140,8 +159,10 @@ export interface ChatState {
   messages: ChatMessage[];
 }
 
-/** Chat worth coming back to, from while you were alive in a CS2 round: mentions, paid messages, first-timers, subs and raids. */
+/** Chat worth coming back to, from while you were alive in a CS2 round or in focus: mentions, paid messages, first-timers, subs and raids. */
 export interface MissedState {
+  /** What kept you from it. */
+  from: "round" | "focus";
   /** Oldest first, and only once you are out of the round. When there were too many, the ones that matter most. */
   messages: ChatMessage[];
   /** How many there were in all. */
@@ -160,8 +181,56 @@ export interface Cs2State {
   /** Rounds won: yours first when the side is known. */
   score: { us: number; them: number } | null;
   stats: { kills: number; deaths: number; assists: number } | null;
+  /** Every round so far, oldest first: true is won. null when CS2 doesn't say, or what it says doesn't add up to the score. */
+  rounds: boolean[] | null;
+  /** The round being played or about to be, from 1. null outside a match and in modes without rounds. */
+  round: number | null;
   /** You are alive in a live round. False whenever that isn't certain. */
   playing: boolean;
+}
+
+/** A focus timer, kept on the PC so that every phone shows the same one. Agents and chat wait while it runs. */
+export interface FocusState {
+  /** How long it was set for, in seconds, with what was added since. */
+  total: number;
+  /** Epoch ms when it ends; null while it is paused or over. */
+  endsAt: number | null;
+  /** Seconds left while it is paused; 0 when it is over. */
+  left: number;
+  /** It ran out, and you haven't closed it or started another. */
+  over: boolean;
+}
+
+/** How much of one of Claude's usage limits is gone. */
+export interface UsageWindow {
+  /** 0–100. */
+  used: number;
+  /** Epoch ms when it starts again from zero. */
+  resetsAt: number;
+}
+
+/** Claude's usage limits, as Claude Code last said. Only Pro, Max and Ultra plans have them. */
+export interface UsageState {
+  /** The five-hour limit. */
+  session: UsageWindow | null;
+  week: UsageWindow | null;
+  /** Epoch ms when Claude Code said so. */
+  at: number;
+}
+
+/** What happened in a stream, once it is over. Times are epoch ms. */
+export interface RecapState {
+  startedAt: number;
+  endedAt: number;
+  matches: { map: string; score: { us: number; them: number }; from: number; to: number; /** It ended during the stream. */ finished: boolean }[];
+  /** While viewers saw BRB. */
+  breaks: { from: number; to: number }[];
+  /** When a replay was saved. */
+  clips: number[];
+  /** Your kills, deaths and assists over all matches. */
+  stats: { kills: number; deaths: number; assists: number } | null;
+  /** Messages in chat. `counts` has them in equal slices of the stream, for a graph; null when no chat was read. */
+  chat: { total: number; counts: number[] } | null;
 }
 
 export interface ShowState {
@@ -271,13 +340,18 @@ export interface StateMap {
   preview: PreviewState | null;
   kit: KitState | null;
   agents: AgentsState | null;
+  focus: FocusState | null;
+  usage: UsageState | null;
+  mixer: MixerState | null;
+  /** The last stream, until you close it or the next one starts. */
+  recap: RecapState | null;
   /** Cover of what is playing, as a data: URL. */
   art: string | null;
 }
 
 export type Topic = keyof StateMap;
 
-export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "missed", "show", "preview", "kit", "agents", "art"];
+export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "missed", "show", "preview", "kit", "agents", "focus", "usage", "mixer", "recap", "art"];
 
 export interface AgentInfo {
   version: string;

@@ -1,7 +1,7 @@
 // What the agent needs from the operating system. One implementation per OS, plus a demo one.
 
 import type { MediaCommand, MicCommand, PowerCommand } from "../../shared/deck.ts";
-import type { AudioState, BatteryState, MediaState } from "../../shared/protocol.ts";
+import type { AudioState, BatteryState, MediaState, MixerApp } from "../../shared/protocol.ts";
 
 export interface HostSnapshot {
   media: MediaState | null;
@@ -25,7 +25,10 @@ export interface Platform {
   sendKeys(vks: number[]): Promise<void>;
   media(command: MediaCommand): Promise<void>;
   volume(command: "up" | "down" | "toggleMute" | "set", value?: number): Promise<void>;
-  mic(command: MicCommand): Promise<void>;
+  mic(command: MicCommand, level?: number): Promise<void>;
+  /** Programs that can make sound, with their own volumes; null where that can't be told. */
+  mixer(): Promise<MixerApp[] | null>;
+  setMixer(app: string, change: { volume?: number; muted?: boolean }): Promise<void>;
   /** Locks, sleeps, shuts down... right now. The countdown before shutting down lives in PowerControl. */
   power(command: Exclude<PowerCommand, "cancel">): Promise<void>;
   /** Puts text on the PC's clipboard. */

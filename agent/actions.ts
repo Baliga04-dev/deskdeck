@@ -9,8 +9,11 @@ import { parseCombo } from "./platform/keys.ts";
 import type { Platform } from "./platform/types.ts";
 import type { PowerControl } from "./power.ts";
 import type { AgentsControl } from "./providers/agents.ts";
+import type { FocusControl } from "./providers/focus.ts";
 import type { MissedControl } from "./providers/missed.ts";
+import type { MixerControl } from "./providers/mixer.ts";
 import type { ObsControl } from "./providers/obs.ts";
+import type { RecapControl } from "./providers/recap.ts";
 import type { ShowControl } from "./providers/show.ts";
 import type { KitControl } from "./show/kit.ts";
 
@@ -25,6 +28,9 @@ export interface ActionContext {
   kit?: KitControl | null;
   agents?: AgentsControl | null;
   missed?: MissedControl | null;
+  focus?: FocusControl | null;
+  mixer?: MixerControl | null;
+  recap?: RecapControl | null;
   deck: () => Deck;
 }
 
@@ -50,8 +56,8 @@ export class ActionRegistry {
   async run(name: string, args: ActionArgs = {}, depth = 0): Promise<void> {
     const def = this.resolve(name, args);
     const shown = Object.keys(args).length ? " " + JSON.stringify(args) : "";
-    // Sent every few seconds while a phone looks at the preview: not worth a log line.
-    if (name !== "show.watch") log.info(`${name}${shown}`);
+    // Sent every few seconds while a phone looks at the preview or the mixer: not worth a log line.
+    if (name !== "show.watch" && name !== "mixer.watch") log.info(`${name}${shown}`);
     await this.#execute(def, depth);
   }
 
@@ -69,7 +75,7 @@ export class ActionRegistry {
       case "volume":
         return platform.volume(def.command, def.command === "set" ? def.level : def.step);
       case "mic":
-        return platform.mic(def.command);
+        return platform.mic(def.command, def.level);
       case "obs":
         if (!obs) throw new Error('OBS control is turned off ("obs.enabled" in deck.jsonc)');
         return obs.run(def.command, { scene: def.scene, input: def.input, value: def.value, mute: def.mute });
@@ -86,6 +92,13 @@ export class ActionRegistry {
         return this.#ctx.agents.run(def);
       case "missed":
         return this.#ctx.missed?.seen();
+      case "focus":
+        return this.#ctx.focus?.run(def);
+      case "mixer":
+        if (!this.#ctx.mixer) throw new Error("This PC has no volume mixer DeskDeck can reach");
+        return this.#ctx.mixer.run(def);
+      case "recap":
+        return this.#ctx.recap?.run(def);
       case "sequence":
         if (depth >= MAX_SEQUENCE_DEPTH) throw new Error("sequences are nested too deeply");
         for (const [i, step] of def.steps.entries()) {

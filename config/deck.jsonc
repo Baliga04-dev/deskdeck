@@ -40,6 +40,7 @@
   "panel": {
     "pixelShift": true,      // protects the Samsung AMOLED screen from burn-in
     "dimAfterMinutes": 0,    // 0 = never dim
+    "restAfterMinutes": 5,   // only a dim clock after 5 minutes without a touch, until something needs you; 0 = never
     "clock24h": false
   },
 
@@ -76,7 +77,7 @@
       "rows": 1,
       "widgets": [
         { "type": "clock", "x": 1, "y": 1 },
-        // What matters now: what you missed in a round, an agent that needs you, or else the song.
+        // What matters now: a focus timer, what you missed, the match, or else the song. An agent that needs you is on top.
         { "type": "now",   "x": 2, "y": 1, "w": 2 }
       ]
     },
@@ -93,7 +94,9 @@
       "widgets": [
         { "type": "show-preview", "x": 1, "y": 1, "w": 3, "h": 3 },
         { "type": "obs-live",     "x": 1, "y": 4, "w": 3, "mic": "Mic/Aux" },
-        { "type": "show-keys",    "x": 4, "y": 1, "w": 3, "h": 4 }
+        { "type": "show-keys",    "x": 4, "y": 1, "w": 3, "h": 4 },
+        // Covers the others once a stream ends, until you close it.
+        { "type": "stream-recap", "x": 1, "y": 1, "w": 6, "h": 4 }
       ]
     },
     {
@@ -172,12 +175,9 @@
       "title": "Sound",
       "icon": "volume",
       "group": "pc",
-      "columns": 5,
+      "columns": 1,
       "rows": 1,
-      "widgets": [
-        { "type": "media",  "x": 1, "y": 1, "w": 3 },
-        { "type": "volume", "x": 4, "y": 1, "w": 2 }
-      ]
+      "widgets": [{ "type": "app-mixer", "x": 1, "y": 1 }]
     },
     {
       "id": "power",
@@ -197,8 +197,11 @@
       "title": "Agents",
       "icon": "terminal",
       "columns": 1,
-      "rows": 1,
-      "widgets": [{ "type": "agents", "x": 1, "y": 1 }]
+      "rows": 5,
+      "widgets": [
+        { "type": "agents", "x": 1, "y": 1, "h": 3 },
+        { "type": "usage",  "x": 1, "y": 4, "h": 2 }
+      ]
     },
 
     // ---------- Apps ----------

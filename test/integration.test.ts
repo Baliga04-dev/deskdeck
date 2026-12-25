@@ -62,7 +62,7 @@ describe("agent server + hub", () => {
     hub = new Hub({
       store,
       token: () => TOKEN,
-      layout: () => ({ pages: [], panel: { pixelShift: false, dimAfterMinutes: 0, clock24h: false } }),
+      layout: () => ({ pages: [], panel: { pixelShift: false, dimAfterMinutes: 0, restAfterMinutes: 0, clock24h: false } }),
       agent: { version: "test", hostname: "test", platform: "test", demo: false },
       build: () => "build-1",
       runAction: async (name, args) => {

@@ -4,7 +4,7 @@
 import { execFile, spawn } from "node:child_process";
 import { win32 } from "node:path";
 import type { MediaCommand, MicCommand, PowerCommand } from "../../shared/deck.ts";
-import type { MediaState, MediaStatus } from "../../shared/protocol.ts";
+import type { MediaState, MediaStatus, MixerApp } from "../../shared/protocol.ts";
 import { PsHost } from "./pshost.ts";
 import type { HostSnapshot, Platform, SnapshotOptions } from "./types.ts";
 
@@ -47,7 +47,7 @@ export function readTimeline(raw: Timeline | undefined): Timeline {
 
 interface RawSnapshot {
   media: { title: string; artist: string; album: string; app: string; status: string; timeline?: Timeline } | null;
-  audio: { volume: number | null; muted: boolean | null; micMuted: boolean | null } | null;
+  audio: { volume: number | null; muted: boolean | null; micMuted: boolean | null; micVolume?: number | null } | null;
   net: { rx: number; tx: number } | null;
   battery: { percent: number; charging: boolean } | null;
 }
@@ -130,8 +130,16 @@ export class WindowsPlatform implements Platform {
     await this.#host.request("volume", command === "set" ? { command, value } : { command, step: value });
   }
 
-  async mic(command: MicCommand): Promise<void> {
-    await this.#host.request("mic", { command });
+  async mic(command: MicCommand, level?: number): Promise<void> {
+    await this.#host.request("mic", { command, value: level });
+  }
+
+  async mixer(): Promise<MixerApp[] | null> {
+    return null;
+  }
+
+  async setMixer(_app: string, _change: { volume?: number; muted?: boolean }): Promise<void> {
+    throw new Error("The volume mixer isn't there yet");
   }
 
   async power(command: Exclude<PowerCommand, "cancel">): Promise<void> {
@@ -173,6 +181,7 @@ export class WindowsPlatform implements Platform {
         timeline: readTimeline(raw.media.timeline),
       };
     }
-    return { media, audio: raw.audio, netBytes: raw.net, battery: raw.battery };
+    const audio = raw.audio && { ...raw.audio, micVolume: raw.audio.micVolume ?? null };
+    return { media, audio, netBytes: raw.net, battery: raw.battery };
   }
 }

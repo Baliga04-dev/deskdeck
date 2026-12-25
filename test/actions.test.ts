@@ -21,6 +21,8 @@ function fakes() {
     media: async (c) => void calls.push(`media ${c}`),
     volume: async (c, v) => void calls.push(`volume ${c}${v === undefined ? "" : " " + v}`),
     mic: async (c) => void calls.push(`mic ${c}`),
+    mixer: async () => null,
+    setMixer: async (app, change) => void calls.push(`mixer ${app} ${JSON.stringify(change)}`),
     power: async (c) => void calls.push(`platform-power ${c}`),
     copyText: async (text) => void calls.push(`copy ${text}`),
     artwork: async () => null,

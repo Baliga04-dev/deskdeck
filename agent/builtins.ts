@@ -5,22 +5,28 @@
 import {
   CAMERA_SIZES,
   CAMERA_SPOTS,
+  FOCUS_COMMANDS,
   GAME_FITS,
   KIT_COMMANDS,
   KIT_PARTS,
   MEDIA_COMMANDS,
   MIC_COMMANDS,
+  MIXER_COMMANDS,
   OBS_COMMANDS,
   POWER_COMMANDS,
+  RECAP_COMMANDS,
   SHOW_COMMANDS,
   SHOW_VIEWS,
   VOLUME_COMMANDS,
   type ActionDef,
+  type FocusCommand,
   type KitCommand,
   type MediaCommand,
   type MicCommand,
+  type MixerCommand,
   type ObsCommand,
   type PowerCommand,
+  type RecapCommand,
   type ShowCommand,
   type VolumeCommand,
 } from "../shared/deck.ts";
@@ -81,6 +87,7 @@ export function resolveBuiltin(name: string, args: ActionArgs = {}): ActionDef |
     }
     case "mic":
       if (!includes<MicCommand>(MIC_COMMANDS, command)) throw unknown();
+      if (command === "set") return { type: "mic", command, level: Math.round(numberArg(args, "level", 0, 100)) };
       return { type: "mic", command };
     case "obs": {
       if (!includes<ObsCommand>(OBS_COMMANDS, command)) throw unknown();
@@ -123,6 +130,18 @@ export function resolveBuiltin(name: string, args: ActionArgs = {}): ActionDef |
     case "missed":
       if (command !== "seen") throw unknown();
       return { type: "missed", command };
+    case "mixer":
+      if (!includes<MixerCommand>(MIXER_COMMANDS, command)) throw unknown();
+      if (command === "watch") return { type: "mixer", command };
+      if (command === "toggleMute") return { type: "mixer", command, app: stringArg(args, "app") };
+      return { type: "mixer", command, app: stringArg(args, "app"), level: Math.round(numberArg(args, "level", 0, 100)) };
+    case "focus":
+      if (!includes<FocusCommand>(FOCUS_COMMANDS, command)) throw unknown();
+      if (command === "start" || command === "add") return { type: "focus", command, minutes: Math.round(numberArg(args, "minutes", 1, 240)) };
+      return { type: "focus", command };
+    case "recap":
+      if (!includes<RecapCommand>(RECAP_COMMANDS, command)) throw unknown();
+      return { type: "recap", command };
     default:
       throw unknown();
   }
@@ -137,6 +156,11 @@ export const BUILTIN_EXAMPLES = [
   "volume.toggleMute",
   "volume.set {level}",
   "mic.toggle",
+  "mic.set {level}",
+  "mixer.set {app, level}",
+  "mixer.toggleMute {app}",
+  "focus.start {minutes}",
+  "focus.end",
   "obs.toggleStream",
   "obs.toggleRecord",
   "obs.saveReplay",

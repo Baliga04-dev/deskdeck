@@ -221,8 +221,10 @@ function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
       if (command === "set") def.level = c.int(o, "level", path, 0, 100);
       return def;
     }
-    case "mic":
-      return { type, command: c.oneOf(o, "command", path, MIC_COMMANDS) };
+    case "mic": {
+      const command = c.oneOf(o, "command", path, MIC_COMMANDS);
+      return command === "set" ? { type, command, level: c.int(o, "level", path, 0, 100) } : { type, command };
+    }
     case "obs": {
       const command = c.oneOf(o, "command", path, OBS_COMMANDS);
       const def: ActionDef = { type, command };
@@ -238,7 +240,9 @@ function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
     case "power":
       return { type, command: c.oneOf(o, "command", path, POWER_COMMANDS) };
     case "show":
-    case "kit": {
+    case "kit":
+    case "mixer":
+    case "focus": {
       // Same names and checks as the built-ins, e.g. { "type": "show", "command": "view", "view": "brb" }.
       const { type: _type, command: rawCommand, ...args } = o;
       const command = c.str({ command: rawCommand }, "command", path);
@@ -261,7 +265,7 @@ function checkAction(c: Checker, raw: unknown, path: string): ActionDef | null {
       return def;
     }
     default:
-      c.fail(`${path}.type`, "must be one of: launch, url, keys, media, volume, mic, obs, show, kit, power, sequence");
+      c.fail(`${path}.type`, "must be one of: launch, url, keys, media, volume, mic, mixer, focus, obs, show, kit, power, sequence");
       return null;
   }
 }
@@ -424,6 +428,8 @@ function checkPage(c: Checker, raw: unknown, path: string, actions: Record<strin
     const widget = checkWidget(c, rawWidget, wpath, page, actions);
     if (!widget) return;
     page.widgets.push(widget);
+    // It lies over the others on purpose, and only when there is something in it.
+    if (widget.type === "stream-recap") return;
     for (let dx = 0; dx < (widget.w ?? 1); dx++) {
       for (let dy = 0; dy < (widget.h ?? 1); dy++) {
         const cell = `${widget.x + dx},${widget.y + dy}`;
@@ -554,6 +560,7 @@ export function validateDeck(raw: unknown, platform: NodeJS.Platform = process.p
     panel: {
       pixelShift: c.bool(panel, "pixelShift", "panel", true),
       dimAfterMinutes: c.int(panel, "dimAfterMinutes", "panel", 0, 240, 0),
+      restAfterMinutes: c.int(panel, "restAfterMinutes", "panel", 0, 240, 0),
       clock24h: c.bool(panel, "clock24h", "panel", false),
     },
     actions,

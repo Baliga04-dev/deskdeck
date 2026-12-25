@@ -1091,8 +1091,20 @@ body.railed #toast {
   animation: appear 200ms ease;
 }
 
-.slot > .media {
+/* Whichever view has the slot. */
+.slot > .media,
+.slot > [class^="slot-"] {
   flex: 1;
+  min-height: 0;
+}
+
+.slot > [class^="slot-"] {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.slot > .media {
   padding: 6px 0 0;
 }
 

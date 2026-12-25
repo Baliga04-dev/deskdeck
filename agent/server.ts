@@ -47,6 +47,8 @@ export interface ServerOptions {
   cs2?: ((body: unknown) => boolean) | null;
   /** What a coding agent is up to (agent/claude/hook.ts). False when it doesn't carry our token. */
   agents?: ((body: unknown) => boolean) | null;
+  /** How much of Claude's limits is gone (agent/claude/status.ts). False when it doesn't carry our token. */
+  usage?: ((body: unknown) => boolean) | null;
 }
 
 /** CS2's messages are a few KB and an agent's less than one; anything bigger is neither. */
@@ -94,7 +96,7 @@ export function createServer(opts: ServerOptions): Server {
     try {
       const url = new URL(req.url ?? "/", "http://placeholder");
       const path = url.pathname;
-      const pcOnly = path === "/pair" || path === "/pair/reset" || path === "/health" || path === "/cs2" || path === "/agents" || path.startsWith("/overlay/");
+      const pcOnly = path === "/pair" || path === "/pair/reset" || path === "/health" || path === "/cs2" || path === "/agents" || path === "/usage" || path.startsWith("/overlay/");
 
       if (pcOnly) {
         if (!isLoopback(req) || !isLocalHostHeader(req, opts.port())) {
@@ -117,6 +119,9 @@ export function createServer(opts: ServerOptions): Server {
           send(res, ok ? 200 : 403, "", "text/plain; charset=utf-8");
         } else if (path === "/agents" && req.method === "POST") {
           const ok = opts.agents?.(await readJson(req)) ?? false;
+          send(res, ok ? 200 : 403, "", "text/plain; charset=utf-8");
+        } else if (path === "/usage" && req.method === "POST") {
+          const ok = opts.usage?.(await readJson(req)) ?? false;
           send(res, ok ? 200 : 403, "", "text/plain; charset=utf-8");
         } else if (path === "/overlay/events" && req.method === "GET" && opts.overlay) {
           opts.overlay.open(res);

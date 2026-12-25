@@ -3,7 +3,13 @@
 
 export type MediaCommand = "playpause" | "next" | "previous" | "stop";
 export type VolumeCommand = "up" | "down" | "toggleMute" | "set";
-export type MicCommand = "toggle" | "mute" | "unmute";
+export type MicCommand = "toggle" | "mute" | "unmute" | "set";
+/** watch: a phone is looking at the mixer, so read it for a few seconds more. */
+export type MixerCommand = "watch" | "set" | "toggleMute";
+/** close: it is over and you have seen that. */
+export type FocusCommand = "start" | "pause" | "resume" | "add" | "end" | "close";
+/** close: put the recap away. copy: as text, to the PC's clipboard. clips: open the folder OBS saves them in. */
+export type RecapCommand = "close" | "copy" | "clips";
 export type ObsCommand =
   | "toggleStream"
   | "startStream"
@@ -34,7 +40,10 @@ export type KitPart = "title" | "description" | "twitchTags" | "youtubeTags";
 
 export const MEDIA_COMMANDS: readonly MediaCommand[] = ["playpause", "next", "previous", "stop"];
 export const VOLUME_COMMANDS: readonly VolumeCommand[] = ["up", "down", "toggleMute", "set"];
-export const MIC_COMMANDS: readonly MicCommand[] = ["toggle", "mute", "unmute"];
+export const MIC_COMMANDS: readonly MicCommand[] = ["toggle", "mute", "unmute", "set"];
+export const MIXER_COMMANDS: readonly MixerCommand[] = ["watch", "set", "toggleMute"];
+export const FOCUS_COMMANDS: readonly FocusCommand[] = ["start", "pause", "resume", "add", "end", "close"];
+export const RECAP_COMMANDS: readonly RecapCommand[] = ["close", "copy", "clips"];
 export const OBS_COMMANDS: readonly ObsCommand[] = [
   "toggleStream",
   "startStream",
@@ -72,7 +81,13 @@ export type ActionDef =
   | { type: "keys"; combo: string }
   | { type: "media"; command: MediaCommand }
   | { type: "volume"; command: VolumeCommand; step?: number; level?: number }
-  | { type: "mic"; command: MicCommand }
+  | { type: "mic"; command: MicCommand; level?: number }
+  /** One program's volume. set takes `app` and `level`; toggleMute takes `app`. */
+  | { type: "mixer"; command: MixerCommand; app?: string; level?: number }
+  /** The focus timer. start and add take `minutes`. */
+  | { type: "focus"; command: FocusCommand; minutes?: number }
+  /** What happened in the last stream. */
+  | { type: "recap"; command: RecapCommand }
   /**
    * OBS. setScene takes `scene`; toggleMute takes `input`; setVolume takes `input` and `value` (fader 0–100);
    * moment switches to `scene` and, when `input` is given, mutes (`mute: true`) or unmutes it in the same tap.
@@ -85,7 +100,7 @@ export type ActionDef =
   | { type: "kit"; command: KitCommand; set?: string; index?: number; part?: KitPart }
   /** Your coding agents. seen: you know this session waits for you, so it stops calling. */
   | { type: "agents"; command: "seen"; session: string }
-  /** What chat said while you were alive in a round. seen: you've read it. */
+  /** What chat said while you were alive in a round or in focus. seen: you've read it. */
   | { type: "missed"; command: "seen" }
   | { type: "sequence"; steps: string[]; delayMs?: number };
 
@@ -175,7 +190,7 @@ export type WidgetDef = Placement &
         /** Which buttons, in order. Default: lock, sleep, restart, shutdown. */
         buttons?: Exclude<PowerCommand, "cancel">[];
       }
-    /** The one place on the home screen that changes: what you missed or what needs you, and the song otherwise. */
+    /** The one place on the home screen that changes: what you missed, a focus timer, the match, and the song otherwise. */
     | { type: "now" }
     /** A big key on the home screen that opens another page, with one live fact under its name. */
     | ({ type: "door"; note?: string } & DoorDef)
@@ -191,6 +206,12 @@ export type WidgetDef = Placement &
     | { type: "stream-kit"; links?: { label: string; action: string }[] }
     /** Coding agents on this PC: who is working, who waits for you and for what. */
     | { type: "agents" }
+    /** How much of Claude's five-hour and weekly limits is gone, against how much of the time has. */
+    | { type: "usage" }
+    /** One tall strip for the PC's sound, for each program that makes some, and for the mic: drag to set, tap to mute. */
+    | { type: "app-mixer" }
+    /** What happened in the last stream. Covers the tiles under it once a stream ends, and is not there otherwise. */
+    | { type: "stream-recap" }
     | { type: "spacer" }
   );
 
@@ -237,6 +258,9 @@ export const WIDGET_TYPES: readonly WidgetType[] = [
   "show-camera",
   "stream-kit",
   "agents",
+  "usage",
+  "app-mixer",
+  "stream-recap",
   "spacer",
 ];
 
@@ -263,6 +287,8 @@ export interface PanelSettings {
   pixelShift: boolean;
   /** Dim the panel after this many minutes without a touch. 0 = never. */
   dimAfterMinutes: number;
+  /** Show only a dim clock after this many minutes without a touch, until something needs you. 0 = never. */
+  restAfterMinutes: number;
   clock24h: boolean;
 }
 

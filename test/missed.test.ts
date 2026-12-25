@@ -56,7 +56,7 @@ describe("what you missed", () => {
     t.say("mine", { role: "owner", paid: "100 bits" });
     t.say("first", { first: true });
     t.say("raid", { kind: "event" });
-    assert.deepEqual(t.store.get("missed"), { messages: [], total: 0 });
+    assert.deepEqual(t.store.get("missed"), { from: "round", messages: [], total: 0 });
     t.round(false);
     assert.deepEqual(t.ids(), ["mention", "paid", "first", "raid"]);
     t.tick(1000);

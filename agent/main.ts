@@ -19,16 +19,20 @@ import { WindowsPlatform } from "./platform/windows.ts";
 import { DemoChatFeed } from "./chat/demo.ts";
 import { AgentsProvider } from "./providers/agents.ts";
 import { ChatProvider } from "./providers/chat.ts";
+import { FocusProvider } from "./providers/focus.ts";
 import { DEMO_AGENTS_TOKEN, DEMO_CS2_TOKEN, DemoWorld } from "./providers/demo.ts";
 import { GpuProvider } from "./providers/gpu.ts";
 import { findObs, obsOfflineHint } from "./obs/local.ts";
 import { PowerControl } from "./power.ts";
 import { HostProvider } from "./providers/host.ts";
 import { MissedProvider } from "./providers/missed.ts";
+import { MixerProvider } from "./providers/mixer.ts";
 import { ObsProvider, type ObsControl } from "./providers/obs.ts";
+import { RecapProvider } from "./providers/recap.ts";
 import { ShowProvider, type ObsLink } from "./providers/show.ts";
 import type { Provider } from "./providers/provider.ts";
 import { SystemProvider } from "./providers/system.ts";
+import { UsageProvider } from "./providers/usage.ts";
 import { findCs2Cfg, isLinked, linkCs2 } from "./show/cs2.ts";
 import { StreamKit } from "./show/kit.ts";
 import { LocalStore } from "./show/local.ts";
@@ -150,11 +154,15 @@ const agents = new AgentsProvider({ store, token: flags.demo ? DEMO_AGENTS_TOKEN
 providers.push(agents);
 if (flags.demo) (platform as DemoWorld).playAgents((body) => void agents.receive(body));
 
+const focus = new FocusProvider(store);
 const missed = new MissedProvider(store);
-providers.push(missed);
+const usage = new UsageProvider({ store, token: flags.demo ? DEMO_AGENTS_TOKEN : secrets.agentsToken });
+const mixer = new MixerProvider(store, platform);
+const recap = new RecapProvider({ store, platform, path: flags.demo ? null : join(CONFIG_DIR, "recap.json") });
+providers.push(focus, missed, usage, mixer, recap);
 
 const power = new PowerControl(store, () => platform, () => deck.power.graceSeconds);
-const actions = new ActionRegistry({ platform, obs: obsControl, power, show, kit, agents, missed, deck: () => deck });
+const actions = new ActionRegistry({ platform, obs: obsControl, power, show, kit, agents, missed, focus, mixer, recap, deck: () => deck });
 
 let active = false;
 let idleTimer: NodeJS.Timeout | null = null;
@@ -230,6 +238,7 @@ const server = createServer({
   overlay,
   cs2: show ? (body) => show!.receiveCs2(body) : null,
   agents: (body) => agents.receive(body),
+  usage: (body) => usage.receive(body),
 });
 
 watchDeck(DECK_PATH, (result) => {

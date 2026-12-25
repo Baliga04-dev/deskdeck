@@ -2,7 +2,7 @@
 // Buttons really change the pretend state: go live, switch scenes, mute, change volume.
 
 import type { MediaCommand, MicCommand, ObsCommand, PowerCommand } from "../../shared/deck.ts";
-import type { MediaState, ObsState } from "../../shared/protocol.ts";
+import type { MediaState, MixerApp, ObsState } from "../../shared/protocol.ts";
 import type { HookMessage } from "../claude/hook.ts";
 import { createLogger } from "../log.ts";
 import { MemoryObs } from "../obs/memory.ts";
@@ -240,7 +240,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
       timeline: seconds === null ? null : { ...this.#songAt, duration: seconds },
     });
     this.#store.set("art", demoCover(this.#track));
-    this.#store.set("audio", { volume: this.#volume, muted: this.#muted, micMuted: this.#micMuted });
+    this.#store.set("audio", { volume: this.#volume, muted: this.#muted, micMuted: this.#micMuted, micVolume: 88 });
     this.#store.set("net", {
       rx: Math.round(wave(t, 9, 20_000, 2_400_000, 300_000)),
       tx: gaming ? 780_000 + Math.round(Math.random() * 60_000) : Math.round(wave(t, 13, 2_000, 90_000)),
@@ -299,6 +299,10 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
     this.#micMuted = command === "toggle" ? !this.#micMuted : command === "mute";
     this.#tick();
   }
+  async mixer(): Promise<MixerApp[] | null> {
+    return null;
+  }
+  async setMixer(_app: string, _change: { volume?: number; muted?: boolean }): Promise<void> {}
   async power(command: Exclude<PowerCommand, "cancel">): Promise<void> {
     log.info(`would ${command} the PC (pretend)`);
   }

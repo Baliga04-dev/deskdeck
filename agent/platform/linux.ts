@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import type { MediaCommand, MicCommand, PowerCommand } from "../../shared/deck.ts";
+import type { MixerApp } from "../../shared/protocol.ts";
 import { type HostSnapshot, type Platform, UnsupportedError } from "./types.ts";
 
 function startDetached(file: string, args: string[]): Promise<void> {
@@ -60,6 +61,14 @@ export class LinuxPlatform implements Platform {
 
   async mic(_command: MicCommand): Promise<void> {
     throw new UnsupportedError("Mic control", this.name);
+  }
+
+  async mixer(): Promise<MixerApp[] | null> {
+    return null;
+  }
+
+  async setMixer(): Promise<void> {
+    throw new UnsupportedError("The volume mixer", this.name);
   }
 
   async power(_command: Exclude<PowerCommand, "cancel">): Promise<void> {
