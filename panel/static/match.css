@@ -1,1 +1,219 @@
 /* The match on the home screen (panel/src/slot/match.ts). The shared look, its colours and sizes are in styles.css. */
+
+/* Its own container: an agent's question on top takes a good part of the height, and everything here follows. */
+.slot > .slot-match {
+  display: block;
+  container: match / size;
+}
+
+.match-in {
+  height: 100%;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.match-head,
+.match-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px 16px;
+  font-size: 18px;
+}
+
+.match-foot {
+  flex-wrap: wrap;
+}
+
+.match-map {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 600;
+}
+
+.match-kind,
+.match-waiting {
+  flex: none;
+  color: var(--muted);
+}
+
+/* As thin as the clock next to it. Each side has room for two digits, so the other one never moves. */
+.match-score {
+  display: flex;
+  margin-left: -0.06em;
+  font-size: min(45cqh, 43cqw);
+  line-height: 0.78;
+  font-weight: 250;
+  font-stretch: 90%;
+  letter-spacing: -0.03em;
+}
+
+.match-score > span {
+  min-width: 1.24em;
+}
+
+.match-them {
+  color: var(--faint);
+}
+
+.match-rounds {
+  --gap: clamp(2px, 1cqw, 5px);
+  height: clamp(30px, 12.2cqh, 60px);
+  display: flex;
+  gap: var(--gap);
+}
+
+.match-rounds > i {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 46%;
+  border-radius: 2.5px;
+}
+
+.match-rounds > .apart {
+  margin-left: calc(var(--gap) * 1.6);
+}
+
+.match-rounds > .r-won {
+  background: var(--text);
+}
+
+.match-rounds > .r-lost {
+  align-self: flex-end;
+  background: #6d727b;
+}
+
+.match-rounds > .r-now {
+  height: 100%;
+  border: 1.5px solid var(--text);
+}
+
+.match-rounds > .r-next {
+  align-self: center;
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.2);
+}
+
+.match-waiting {
+  margin-left: auto;
+}
+
+.match-stats {
+  display: flex;
+  font-size: 28px;
+  line-height: 1.1;
+  font-weight: 350;
+}
+
+/* Room for two digits each, so the strokes between them never move. */
+.match-stats > span {
+  min-width: 2ch;
+  text-align: center;
+}
+
+.match-stats > span:first-child {
+  text-align: left;
+}
+
+.match-stats > i {
+  margin: 0 0.26em;
+  font-style: normal;
+  color: var(--faint);
+}
+
+/* The drawing in the last key ends where the lines above it do. */
+.match-song {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-right: -14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.match-song > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  color: var(--faint);
+}
+
+.match-track {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+}
+
+.match-artist {
+  margin-left: 0.6em;
+  color: var(--muted);
+}
+
+.match-song .icon-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* Upright there is height to spare: your numbers grow, and what waits gets a line that is there even when nothing does. */
+@container match (max-aspect-ratio: 1/1) {
+  .match-stats {
+    flex: 0 0 100%;
+    font-size: 40px;
+    font-weight: 300;
+  }
+  .match-waiting {
+    flex: 0 0 100%;
+    min-height: 1.25em;
+  }
+}
+
+/* Under an agent's question: the song moves up next to your numbers. Nothing waits then, it is being asked. */
+@container match (max-height: 300px) {
+  .match-foot {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .match-song {
+    flex: 1 1 0;
+    margin-left: 12px;
+  }
+  .match-waiting:has(+ .match-song:not([hidden])) {
+    display: none;
+  }
+}
+
+@container match (max-height: 300px) and (max-width: 360px) {
+  .match-song > svg {
+    display: none;
+  }
+}
+
+/* Deathmatch has no score, so your own numbers are the big ones, with everything else at the bottom. */
+.no-score .match-foot {
+  flex: 1;
+  flex-flow: column;
+  align-items: stretch;
+}
+
+.no-score .match-stats {
+  flex: none;
+  margin: 9cqh 0 auto -0.04em;
+  font-size: min(30cqh, 17cqw);
+  line-height: 0.9;
+  font-weight: 250;
+}
+
+.no-score :is(.match-waiting, .match-song) {
+  flex: none;
+  margin-left: 0;
+}

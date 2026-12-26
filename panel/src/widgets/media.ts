@@ -6,7 +6,7 @@ import { icon, setIcon, type IconName } from "../icons.ts";
 import { songPosition, songTime } from "../song.ts";
 import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
 
-function iconButton(name: IconName, label: string, className = ""): { btn: HTMLButtonElement; svg: SVGSVGElement } {
+export function iconButton(name: IconName, label: string, className = ""): { btn: HTMLButtonElement; svg: SVGSVGElement } {
   const svg = icon(name);
   const btn = el("button", `icon-btn ${className}`.trim(), svg);
   btn.type = "button";
@@ -20,7 +20,7 @@ const SEND_EVERY_MS = 120;
  * Runs a toggle and shows the new state at once: the PC only looks once a second, and a key that seems to have done
  * nothing gets tapped again. If the PC hasn't confirmed it by then, the old state comes back.
  */
-async function flip<T extends "audio" | "media">(ctx: WidgetContext, topic: T, action: string, change: Partial<NonNullable<StateMap[T]>>): Promise<void> {
+export async function flip<T extends "audio" | "media">(ctx: WidgetContext, topic: T, action: string, change: Partial<NonNullable<StateMap[T]>>): Promise<void> {
   const before = ctx.store.get(topic);
   const guess = before ? ({ ...before, ...change } as StateMap[T]) : null;
   if (guess) ctx.store.set(topic, guess);
@@ -110,7 +110,7 @@ function progressLine(ctx: WidgetContext): HTMLElement {
 }
 
 /** Paused or playing from where it is now, so the line doesn't jump back until the PC says so itself. */
-function played(ctx: WidgetContext): Partial<MediaState> {
+export function played(ctx: WidgetContext): Partial<MediaState> {
   const song = ctx.store.get("media");
   const status = song?.status === "playing" ? "paused" : "playing";
   if (!song?.timeline) return { status };

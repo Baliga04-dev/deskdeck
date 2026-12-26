@@ -5,7 +5,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { win32 } from "node:path";
 import type { Cs2State } from "../../shared/protocol.ts";
+import { HALF } from "../../shared/rounds.ts";
 import { tokensMatch } from "../hub.ts";
+import { carryOn, readRounds } from "./rounds.ts";
 
 /** CS2 sends a heartbeat every 10 s; silence for this long means it was closed. */
 export const CS2_TIMEOUT_MS = 30_000;
@@ -14,7 +16,12 @@ const CFG_FOLDER = ["steamapps", "common", "Counter-Strike Global Offensive", "g
 
 export const CS2_OFF: Cs2State = { status: "off", linked: false, map: null, mode: null, score: null, stats: null, rounds: null, round: null, playing: false };
 
-export function cfgText(port: number, token: string): string {
+/** What DeskDeck asks CS2 for. */
+const DATA = ["provider", "map", "map_round_wins", "round", "player_id", "player_state", "player_match_stats"];
+/** What it asked for before it drew the rounds. */
+const OLD_DATA = DATA.filter((part) => part !== "map_round_wins");
+
+export function cfgText(port: number, token: string, data: readonly string[] = DATA): string {
   return `"DeskDeck"
 {
   "uri"       "http://127.0.0.1:${port}/cs2"
@@ -28,12 +35,7 @@ export function cfgText(port: number, token: string): string {
   }
   "data"
   {
-    "provider"           "1"
-    "map"                "1"
-    "round"              "1"
-    "player_id"          "1"
-    "player_state"       "1"
-    "player_match_stats" "1"
+${data.map((part) => `    ${`"${part}"`.padEnd(20)} "1"`).join("\n")}
   }
 }
 `;
@@ -75,14 +77,27 @@ export function linkCs2(cfgDir: string | null, port: number, token: string, file
   return { linked: true, changed: true };
 }
 
+/** With this port and token, whether or not it asks for everything DeskDeck can show today. */
 export function isLinked(cfgDir: string | null, port: number, token: string, files: Files = disk): boolean {
   if (!cfgDir) return false;
   const path = win32.join(cfgDir, CFG_NAME);
   try {
-    return files.exists(path) && files.read(path) === cfgText(port, token);
+    return files.exists(path) && [cfgText(port, token), cfgText(port, token, OLD_DATA)].includes(files.read(path));
   } catch {
     return false;
   }
+}
+
+/**
+ * Brings a settings file from an older DeskDeck up to date, so nobody has to set up their scenes again for it. Leaves any
+ * file alone that isn't word for word what DeskDeck wrote. Returns whether it changed something.
+ */
+export function updateCfg(cfgDir: string | null, port: number, token: string, files: Files = disk): boolean {
+  if (!cfgDir) return false;
+  const path = win32.join(cfgDir, CFG_NAME);
+  if (!files.exists(path) || files.read(path) !== cfgText(port, token, OLD_DATA)) return false;
+  files.write(path, cfgText(port, token));
+  return true;
 }
 
 type Obj = Record<string, unknown>;
@@ -117,6 +132,18 @@ function isPlaying(root: Obj, map: Obj, player: Obj, mine: boolean): boolean {
   return mine && obj(root.round).phase === "live" && (num(obj(player.state).health) ?? 0) > 0;
 }
 
+/**
+ * The round being played, from 1. CS2's own number is how many are finished: it goes up the moment a round is won, and
+ * that round stays on for a few seconds more (longer at half time).
+ */
+function roundNumber(map: Obj, round: Obj): number | null {
+  const done = num(map.round);
+  // Nothing in warmup counts.
+  if (done === null || map.phase === "warmup" || ENDLESS.has(String(map.mode))) return null;
+  const over = round.phase === "over" || map.phase === "intermission" || map.phase === "gameover";
+  return Math.max(1, over ? done : done + 1);
+}
+
 const NO_MATCH: Omit<Cs2State, "linked"> = { status: "menu", map: null, mode: null, score: null, stats: null, rounds: null, round: null, playing: false };
 
 /** Reads one GSI message. Returns null when it doesn't carry our token. */
@@ -135,17 +162,21 @@ export function parseGsi(body: unknown, token: string): Omit<Cs2State, "linked">
   const ct = num(obj(map.team_ct).score);
   const t = num(obj(map.team_t).score);
   const onT = player.team === "T";
+  // Deathmatch has no rounds to win: its score is 0 – 0 from start to end.
+  const score = ct === null || t === null || ENDLESS.has(String(map.mode)) ? null : onT ? { us: t, them: ct } : { us: ct, them: t };
+  const mode = typeof map.mode === "string" ? (MODES[map.mode] ?? null) : null;
+  const half = HALF[mode ?? ""];
   const stats = obj(player.match_stats);
   const kills = num(stats.kills);
   return {
     status: "match",
     map: mapName(name),
-    mode: typeof map.mode === "string" ? (MODES[map.mode] ?? null) : null,
-    score: ct === null || t === null ? null : onT ? { us: t, them: ct } : { us: ct, them: t },
+    mode,
+    score,
     // While dead, CS2 reports whoever you are watching: only your own numbers count.
     stats: mine && kills !== null ? { kills, deaths: num(stats.deaths) ?? 0, assists: num(stats.assists) ?? 0 } : null,
-    rounds: null,
-    round: null,
+    rounds: score && half && (onT || player.team === "CT") ? readRounds(map.round_wins, onT ? "T" : "CT", score, half) : null,
+    round: roundNumber(map, obj(root.round)),
     playing: isPlaying(root, map, player, mine),
   };
 }
@@ -153,6 +184,8 @@ export function parseGsi(body: unknown, token: string): Omit<Cs2State, "linked">
 /** Holds the latest game state and notices when CS2 goes quiet. */
 export class Cs2Link {
   #state: Omit<Cs2State, "linked"> = CS2_OFF;
+  /** The rounds of this match, as far as they were ever known. */
+  #rounds: boolean[] | null = null;
   #heardAt = 0;
   #now: () => number;
 
@@ -163,11 +196,27 @@ export class Cs2Link {
   receive(body: unknown, token: string): boolean {
     const next = parseGsi(body, token);
     if (!next) return false;
+    const last = this.#state;
+    const same = next.status === "match" && last.status === "match" && next.map === last.map && next.mode === last.mode;
     // Keep your own last numbers while you watch a teammate.
-    if (next.status === "match" && this.#state.status === "match" && next.map === this.#state.map) next.stats ??= this.#state.stats;
+    if (same) next.stats ??= last.stats;
+    this.#follow(next, same);
     this.#state = next;
     this.#heardAt = this.#now();
     return true;
+  }
+
+  /**
+   * The rounds as the score went up while we watched. Better than CS2's own list, which starts again in every overtime and
+   * which an older settings file doesn't ask for. That list is for a match we came into halfway.
+   */
+  #follow(next: Omit<Cs2State, "linked">, same: boolean): void {
+    if (!same) this.#rounds = null;
+    if (!next.score) return;
+    const known = next.score.us === 0 && next.score.them === 0 ? [] : this.#rounds;
+    next.rounds = (known && carryOn(known, next.score)) ?? next.rounds;
+    // A message from the middle of changing sides fits nothing. The next one does again, so what we knew stays.
+    if (next.rounds) this.#rounds = next.rounds;
   }
 
   get current(): Omit<Cs2State, "linked"> {

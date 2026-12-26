@@ -9,7 +9,7 @@ import { describe, it } from "node:test";
 import { setQuiet } from "../agent/log.ts";
 import { MemoryObs } from "../agent/obs/memory.ts";
 import { ShowProvider, type ObsLink, type ObsListener } from "../agent/providers/show.ts";
-import { CFG_NAME, CS2_TIMEOUT_MS, Cs2Link, cfgText, findCs2Cfg, isLinked, linkCs2, mapName, parseGsi, type Files } from "../agent/show/cs2.ts";
+import { CFG_NAME, CS2_TIMEOUT_MS, Cs2Link, cfgText, findCs2Cfg, isLinked, linkCs2, mapName, parseGsi, updateCfg, type Files } from "../agent/show/cs2.ts";
 import { Director, TO_CAMERA_MS, TO_GAME_MS, autoReason, wantedView } from "../agent/show/director.ts";
 import { cameraRect, describeRect, rectOf } from "../agent/show/geometry.ts";
 import { LIMITS, StreamKit, fillRank, parseKit } from "../agent/show/kit.ts";
@@ -197,10 +197,61 @@ describe("linking CS2", () => {
     assert.equal(text, cfgText(8765, TOKEN));
     assert.match(text, /"uri"\s+"http:\/\/127\.0\.0\.1:8765\/cs2"/);
     assert.match(text, /"player_match_stats"\s+"1"/);
+    assert.match(text, /"map_round_wins"\s+"1"/);
     assert.equal(isLinked(dir, 8765, TOKEN, files), true);
     assert.equal(isLinked(dir, 8765, "another", files), false);
     assert.equal(isLinked(dir, 9000, TOKEN, files), false);
     assert.deepEqual(linkCs2(null, 8765, TOKEN, files), { linked: false, changed: false });
+  });
+
+  /** Word for word what DeskDeck wrote up to 0.5.0. */
+  const OLD_CFG = (port: number, token: string) => `"DeskDeck"
+{
+  "uri"       "http://127.0.0.1:${port}/cs2"
+  "timeout"   "2.0"
+  "buffer"    "0.1"
+  "throttle"  "0.5"
+  "heartbeat" "10.0"
+  "auth"
+  {
+    "token" "${token}"
+  }
+  "data"
+  {
+    "provider"           "1"
+    "map"                "1"
+    "round"              "1"
+    "player_id"          "1"
+    "player_state"       "1"
+    "player_match_stats" "1"
+  }
+}
+`;
+
+  it("brings an older settings file up to date by itself, and counts it as linked until then", () => {
+    const dir = "C:\\cs2\\cfg";
+    const path = win32.join(dir, CFG_NAME);
+    const files = memFiles({ [path]: OLD_CFG(8765, TOKEN) });
+    assert.equal(isLinked(dir, 8765, TOKEN, files), true);
+    assert.equal(updateCfg(dir, 8765, TOKEN, files), true);
+    assert.equal(files.files.get(path), cfgText(8765, TOKEN));
+    assert.equal(isLinked(dir, 8765, TOKEN, files), true);
+    assert.equal(updateCfg(dir, 8765, TOKEN, files), false, "once is enough");
+  });
+
+  it("never touches a settings file it didn't write, and never makes one by itself", () => {
+    const dir = "C:\\cs2\\cfg";
+    const path = win32.join(dir, CFG_NAME);
+    for (const text of [OLD_CFG(9000, TOKEN), OLD_CFG(8765, "another"), OLD_CFG(8765, TOKEN).replace("0.5", "0.1"), "", "// mine"]) {
+      const files = memFiles({ [path]: text });
+      assert.equal(updateCfg(dir, 8765, TOKEN, files), false);
+      assert.equal(files.files.get(path), text);
+      assert.equal(isLinked(dir, 8765, TOKEN, files), false);
+    }
+    const none = memFiles();
+    assert.equal(updateCfg(dir, 8765, TOKEN, none), false);
+    assert.equal(updateCfg(null, 8765, TOKEN, none), false);
+    assert.equal(none.files.size, 0);
   });
 });
 
