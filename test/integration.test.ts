@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect as connectTo, type AddressInfo } from "node:net";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -260,6 +260,47 @@ describe("agent server + hub", () => {
     await once(ws, "close");
     await new Promise((r) => setTimeout(r, 50));
     assert.equal(clients, 0);
+  });
+});
+
+describe("what anybody on the network can send", () => {
+  const upgrade = (path: string) =>
+    `GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`;
+
+  it("doesn't take the agent down: no odd address, and no hanging up while it is refused", async (t) => {
+    const hub = new Hub({ store: new StateStore(), token: () => TOKEN, layout: () => ({}) as never, agent: {} as never, runAction: async () => {} });
+    const server = createServer({ staticDir: ROOT, hub, port: () => 0, pairPage: async () => "", health: () => ({}), resetPairing: () => {} });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    // Anything nobody catches would end the agent.
+    const crashes: unknown[] = [];
+    const crashed = (err: unknown) => void crashes.push(err);
+    process.on("uncaughtException", crashed);
+    t.after(() => {
+      process.off("uncaughtException", crashed);
+      hub.close();
+      server.close();
+    });
+    /** Sends this, hears the first line of the answer (or that there is none), and pulls the plug. */
+    const knock = (text: string) =>
+      new Promise<string>((resolve) => {
+        const socket = connectTo(port, "127.0.0.1", () => socket.write(text));
+        socket.on("error", () => {});
+        socket.once("data", (d) => {
+          socket.resetAndDestroy();
+          resolve(d.toString().split("\r\n")[0]!);
+        });
+        socket.once("close", () => resolve("closed"));
+        setTimeout(() => (socket.destroy(), resolve("no answer")), 1000).unref();
+      });
+
+    assert.equal(await knock(upgrade("//")), "closed");
+    assert.equal(await knock("GET // HTTP/1.1\r\nHost: x\r\n\r\n"), "HTTP/1.1 404 Not Found");
+    for (let i = 0; i < 10; i++) hub.authorize({ socket: { remoteAddress: "127.0.0.1" }, headers: { authorization: "Bearer guess" } } as never);
+    for (let i = 0; i < 5; i++) assert.equal(await knock(upgrade("/ws")), "HTTP/1.1 429 Too Many Requests");
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(crashes, []);
   });
 });
 

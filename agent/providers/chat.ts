@@ -47,7 +47,8 @@ export class ChatProvider implements Provider {
   #key = "";
   #sources = new Map<ChatPlatform, ChatSource>();
   #messages: ChatMessage[] = [];
-  #ids = new Set<string>();
+  /** The last ones of each platform, on the list or not: a chat that connects again brings its last lines along. */
+  #seen = new Map<ChatPlatform, Set<string>>();
   #mentions: (text: string) => boolean = () => false;
   #publishTimer: NodeJS.Timeout | null = null;
 
@@ -84,7 +85,7 @@ export class ChatProvider implements Provider {
     log.info("chat settings changed: reconnecting");
     this.stop();
     this.#messages = [];
-    this.#ids.clear();
+    this.#seen.clear();
     this.start();
   }
 
@@ -108,15 +109,21 @@ export class ChatProvider implements Provider {
   }
 
   #add(m: ChatMessage): void {
-    if (!this.#running || this.#ids.has(m.id)) return;
+    if (!this.#running || !this.#isNew(m)) return;
     const text = m.text.length > MAX_TEXT ? `${m.text.slice(0, MAX_TEXT)}…` : m.text;
     const mention = m.kind === "message" && m.role !== "owner" && this.#mentions(text);
     this.#messages.push({ ...m, text, mention });
-    this.#ids.add(m.id);
-    if (this.#messages.length > MAX_CHAT) {
-      for (const old of this.#messages.splice(0, this.#messages.length - MAX_CHAT)) this.#ids.delete(old.id);
-    }
+    if (this.#messages.length > MAX_CHAT) this.#messages.splice(0, this.#messages.length - MAX_CHAT);
     this.#schedulePublish();
+  }
+
+  #isNew({ platform, id }: ChatMessage): boolean {
+    const seen = this.#seen.get(platform) ?? new Set();
+    this.#seen.set(platform, seen);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    if (seen.size > MAX_CHAT) seen.delete(seen.values().next().value!);
+    return true;
   }
 
   #schedulePublish(): void {

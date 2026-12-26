@@ -101,6 +101,9 @@ export class PsHost {
       if (line.trim()) log.warn(line.trim());
     });
 
+    // Asked something just as it died: "exit" says so in a moment. With nobody listening it would end the agent too.
+    proc.stdin.on("error", () => {});
+
     proc.on("error", (err) => {
       clearTimeout(readyTimer);
       markFailed(err);

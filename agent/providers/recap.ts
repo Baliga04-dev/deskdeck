@@ -584,6 +584,8 @@ export class RecapProvider implements Provider, RecapControl {
     } catch (err) {
       if (!this.#saveFailed) log.warn(`could not write ${path}: ${errorMessage(err)}`);
       this.#saveFailed = true;
+      // Tried again within a minute while you are live, or else when DeskDeck stops.
+      this.#dirty = true;
     }
   }
 }

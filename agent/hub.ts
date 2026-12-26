@@ -156,6 +156,7 @@ export class Hub {
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     const ip = clientIp(req);
     if (this.#limiter.isBlocked(ip)) {
+      socket.once("finish", () => socket.destroy());
       socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
       return;
     }

@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -513,6 +513,17 @@ describe("a restart in the middle", () => {
     t.wait(31 * SECOND);
     assert.notEqual(written(), second);
     assert.ok(!existsSync(`${path}.tmp`));
+  });
+
+  it("tries again when the file couldn't be written", () => {
+    const folder = join(mkdtempSync(join(tmpdir(), "deskdeck-recap-")), "config");
+    const t = pc(join(folder, "recap.json"));
+    t.air();
+    t.wait(5 * MINUTE);
+    t.end();
+    mkdirSync(folder);
+    t.recap.stop();
+    assert.equal(readSaved(readFileSync(join(folder, "recap.json"), "utf8")).last?.endedAt, t.now());
   });
 
   it("drops a damaged file quietly, and keeps the half that makes sense", () => {

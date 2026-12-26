@@ -5,7 +5,7 @@
 //   npm run agents -- --remove      take all of it out again
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir, release } from "node:os";
 import { join, win32 } from "node:path";
 import { parseArgs } from "node:util";
@@ -129,9 +129,10 @@ export function editSettings(path: string, edit: (settings: Obj) => Obj): boolea
   const after = edit(settings);
   if (JSON.stringify(after) === JSON.stringify(settings)) return false;
   if (before) copyFileSync(path, `${path}.before-deskdeck`);
-  // In one step, so Claude Code never reads half a file.
-  writeFileSync(`${path}.deskdeck-new`, JSON.stringify(after, null, 2) + "\n");
-  renameSync(`${path}.deskdeck-new`, path);
+  // In one step, so Claude Code never reads half a file. The file can be a link to one you keep elsewhere, and be yours alone to read.
+  const file = existsSync(path) ? realpathSync(path) : path;
+  writeFileSync(`${file}.deskdeck-new`, JSON.stringify(after, null, 2) + "\n", existsSync(file) ? { mode: statSync(file).mode } : {});
+  renameSync(`${file}.deskdeck-new`, file);
   return true;
 }
 

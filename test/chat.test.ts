@@ -333,6 +333,18 @@ describe("ChatProvider", () => {
     ...over,
   });
 
+  it("drops the lines a chat brings along when it connects again, also those the list has let go of", async () => {
+    const { store, provider, sinks } = setup();
+    provider.start();
+    sinks.youtube!.message(msg("yt:1", { platform: "youtube" }));
+    for (let i = 0; i < 2 * MAX_CHAT; i++) sinks.twitch!.message(msg(`tw:${i}`));
+    for (const id of ["yt:1", "yt:2"]) sinks.youtube!.message(msg(id, { platform: "youtube" }));
+    await wait(300);
+    const { messages } = store.get("chat")!;
+    assert.deepEqual([messages.length, messages.filter((m) => m.platform === "youtube").map((m) => m.id)], [MAX_CHAT, ["yt:2"]]);
+    provider.stop();
+  });
+
   it("starts one feed per configured platform and publishes their status", () => {
     const { store, provider, sinks, started } = setup();
     provider.start();
