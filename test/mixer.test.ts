@@ -1,11 +1,13 @@
 // The PC's volume mixer: what the Windows helper finds, reading it only while a phone looks, and the strips on the phone.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { resolveBuiltin } from "../agent/builtins.ts";
 import { setQuiet } from "../agent/log.ts";
+import { PsHost } from "../agent/platform/pshost.ts";
 import { appName, exesOf, groupSessions, type SoundSession } from "../agent/platform/sessions.ts";
 import { AppGoneError, type Platform } from "../agent/platform/types.ts";
 import { keepPlaces, MixerProvider } from "../agent/providers/mixer.ts";
@@ -301,6 +303,34 @@ describe("the Windows helper", () => {
       assert.equal(body.trim().split("\n").length, methods.split(" ").length, "every method keeps its HRESULT");
     });
   }
+
+  it("is plain ASCII, which is all that Windows PowerShell reads right without a mark at the start", () => assert.match(source, /^[\x00-\x7f]*$/));
+
+  it("doesn't take the agent along when it dies while being asked", { skip: process.platform === "win32" }, async (t) => {
+    // Stops listening after the first question, and is gone a moment later.
+    const bin = mkdtempSync(join(tmpdir(), "deskdeck-pshost-"));
+    writeFileSync(join(bin, "powershell.exe"), "#!/bin/sh\necho '{\"ready\":true}'\nread line\nexec 0<&-\nsleep 0.2\nexit 1\n", { mode: 0o755 });
+    const { PATH, SystemRoot } = process.env;
+    Object.assign(process.env, { PATH: `${bin}:${PATH}`, SystemRoot: bin });
+    const crashes: unknown[] = [];
+    const crashed = (err: unknown) => void crashes.push(err);
+    process.on("uncaughtException", crashed);
+    const host = new PsHost();
+    t.after(() => {
+      host.stop();
+      process.off("uncaughtException", crashed);
+      process.env.PATH = PATH;
+      if (SystemRoot === undefined) delete process.env.SystemRoot;
+    });
+    host.start();
+    const answers: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      host.request("mixer").catch((err: Error) => answers.push(err.message));
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.deepEqual(crashes, []);
+    assert.equal(answers[0], "Windows helper exited");
+  });
 
   it("never opens a program to find out whose sound it is", () => assert.doesNotMatch(source, /OpenProcess|GetProcessById|GetProcessesByName|Get-Process/));
 });
