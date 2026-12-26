@@ -73,7 +73,7 @@ export function showPreviewWidget(def: Def<"show-preview">, ctx: WidgetContext):
     if (!o?.connected) text = o?.error ?? "Waiting for OBS…";
     else if (s?.busy) text = "Building your scenes in OBS…";
     else if (s?.note && s.note.text !== dismissed) text = s.note.text;
-    else if (missing) text = "Your scenes in OBS are empty, so viewers would see a black screen. I can build them: game, camera, starting, BRB and ending.";
+    else if (missing) text = "Your OBS scenes are empty, so viewers would see a black screen. DeskDeck can build them for you.";
     setup.hidden = !o?.connected || s?.busy === true || !(missing || s?.note?.ok === false);
     card.hidden = text === "";
     setText(words, text);
@@ -144,7 +144,7 @@ export function showKeysWidget(def: Def<"show-keys">, ctx: WidgetContext): HTMLE
     auto.setAttribute("aria-pressed", String(on));
     const away = s?.view === "starting" || s?.view === "brb" || s?.view === "ending";
     setText(name, on ? "Auto" : "Auto is off");
-    setText(why, !on ? "Tap to let your CS2 match decide" : away ? "Waits until you're back on the game" : (s?.reason ?? ""));
+    setText(why, !on ? "Tap and your CS2 match decides" : away ? "Waits until you go back to the game" : (s?.reason ?? ""));
     for (const k of keys) k.update(s, o);
   };
   ctx.sub("show", update);
@@ -227,7 +227,7 @@ export function showCameraWidget(def: Def<"show-camera">, ctx: WidgetContext): H
   const pictures = textButton("text-btn", "image", "Add BRB pictures");
   pressable(pictures, {
     onPress: async () => {
-      if (await ctx.run("show.pictures")) ctx.toast("Opened the folder on your PC. Drop pictures in and BRB shows them");
+      if (await ctx.run("show.pictures")) ctx.toast("The folder is open on your PC. Put pictures in it and BRB shows them");
     },
   });
   const again = textButton("text-btn", "auto", "Set up scenes again");
@@ -260,18 +260,19 @@ export function showCameraWidget(def: Def<"show-camera">, ctx: WidgetContext): H
     on.show(cam ? (cam.on ? "on" : "off") : null, cam !== null);
     size.show(cam?.size, cam?.on === true);
     fit.show(s?.fit, s?.fit !== null && s?.fit !== undefined);
-    again.hidden = !o?.connected;
+    // Out of use rather than gone, so the rest keeps its place when OBS opens or closes.
+    again.disabled = !o?.connected;
     setText(
       note,
       !o?.connected
         ? (o?.error ?? "Waiting for OBS…")
         : !cam
-          ? "There is no camera in your Live scene yet. Set up your scenes to add it."
+          ? "Your Live scene has no camera yet. Set up your scenes to add one."
           : !cam.on
             ? "The camera is off everywhere, so Auto keeps the game on screen."
             : cam.spot
-              ? "Tap another spot to move the camera. Changes show on the stream at once."
-              : "You placed the camera by hand in OBS. Tapping a spot moves it there.",
+              ? "Tap another spot to move the camera. Viewers see it at once."
+              : "You placed the camera by hand in OBS. Tap a spot to move it there.",
     );
   };
   ctx.sub("obs", update);

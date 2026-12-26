@@ -41,7 +41,7 @@ const FACTS: Record<DoorFact, { topics: Topic[]; read: (s: Store) => Fact }> = {
       if (!sys) return { text: "Waiting for the PC" };
       if (gpu?.temp && gpu.temp >= 85) return { text: `GPU is hot, ${Math.round(gpu.temp)}°C`, tone: "warn", short: `GPU ${Math.round(gpu.temp)}°` };
       const ram = percentOf(sys.ramUsed, sys.ramTotal);
-      if (ram >= 92) return { text: `Memory is full, ${Math.round(ram)}%`, tone: "warn", short: `RAM ${Math.round(ram)}%` };
+      if (ram >= 92) return { text: `Memory is almost full, ${Math.round(ram)}%`, tone: "warn", short: `RAM ${Math.round(ram)}%` };
       return { text: `CPU ${Math.round(sys.cpu)}%${gpu ? `, GPU ${Math.round(gpu.util)}%` : ""}` };
     },
   },

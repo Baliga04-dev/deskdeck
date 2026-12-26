@@ -59,7 +59,8 @@ export function powerWidget(def: Def<"power">, ctx: WidgetContext): HTMLElement 
   error.setAttribute("role", "alert");
   error.hidden = true;
 
-  root.append(el("div", "label", def.title ?? "Power"), grid, pending, error);
+  // Next to the name, where there is room for it: under the keys it would make them move.
+  root.append(el("div", "power-head", el("div", "label", def.title ?? "Power"), error), grid, pending);
 
   let announced = "";
   ctx.sub("power", (p) => {

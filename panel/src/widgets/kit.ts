@@ -7,11 +7,13 @@ import { el, setText } from "../dom.ts";
 import { icon, setIcon } from "../icons.ts";
 import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
 
+const hashtags = (n: number) => (n === 0 ? "No hashtags" : n === 1 ? "1 hashtag at the end" : `${n} hashtags at the end`);
+
 const PARTS: { part: KitPart; label: string; what: (s: KitSet) => string; done: string }[] = [
-  { part: "title", label: "Title", what: () => "For Twitch and YouTube", done: "Title copied. Paste it on your PC" },
-  { part: "description", label: "Description", what: (s) => `${s.description.split("#").length - 1} hashtags at the end`, done: "Description copied. Paste it on your PC" },
-  { part: "twitchTags", label: "Twitch tags", what: (s) => s.twitchTags.slice(0, 4).join(", "), done: "Twitch tags copied. Paste them on your PC" },
-  { part: "youtubeTags", label: "YouTube tags", what: (s) => s.youtubeTags.slice(0, 3).join(", "), done: "YouTube tags copied. Paste them on your PC" },
+  { part: "title", label: "Copy title", what: () => "For Twitch and YouTube", done: "Title copied. Paste it on your PC." },
+  { part: "description", label: "Copy description", what: (s) => hashtags(s.description.split("#").length - 1), done: "Description copied. Paste it on your PC." },
+  { part: "twitchTags", label: "Copy Twitch tags", what: (s) => s.twitchTags.slice(0, 4).join(", "), done: "Twitch tags copied. Paste them on your PC." },
+  { part: "youtubeTags", label: "Copy YouTube tags", what: (s) => s.youtubeTags.slice(0, 3).join(", "), done: "YouTube tags copied. Paste them on your PC." },
 ];
 
 export function streamKitWidget(def: Def<"stream-kit">, ctx: WidgetContext): HTMLElement {

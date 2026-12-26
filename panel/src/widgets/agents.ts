@@ -3,7 +3,7 @@
 import { isRunning } from "../../../shared/focus.ts";
 import type { AgentSession, AgentsState } from "../../../shared/protocol.ts";
 import { callers, held, howLong, wantsYou } from "../agents.ts";
-import { el } from "../dom.ts";
+import { el, setText } from "../dom.ts";
 import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
 
 const ago = (s: AgentSession) => {
@@ -40,44 +40,40 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.r
 /** The sentence when no agent has the word. */
 function calm(state: AgentsState, focus: boolean): { big: string; small: string } {
   if (state.quiet) {
-    const n = held(state).length;
     const until = focus ? "the timer ends" : "you're out";
     return {
       big: focus ? "You're focusing" : "You're in a round",
-      small: n ? plural(n, `One of them has something for you. It can wait until ${until}.`, `# of them have something for you. They can wait until ${until}.`) : "Nothing is waiting for you.",
+      small: held(state).length ? plural(held(state).length, `One agent needs you. It waits until ${until}.`, `# agents need you. They wait until ${until}.`) : "No agent is waiting for you.",
     };
   }
   const working = state.sessions.filter((s) => s.state === "working").length;
   if (working) return { big: "Nothing needs you", small: plural(working, "One agent is working.", "# agents are working.") };
   const waiting = state.sessions.filter(wantsYou).length;
   if (!waiting) return { big: "All finished", small: "It's your turn." };
-  return { big: "Nothing new", small: plural(waiting, "You've seen what it said. It's still waiting for you.", "You've seen what they said. They're still waiting for you.") };
+  return { big: "Nothing new", small: plural(waiting, "One agent still waits for your answer.", "# agents still wait for your answer.") };
 }
 
 export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElement {
   const root = tile(def, "agents");
-
-  const empty = () =>
-    el(
-      "div",
-      "ag-main",
-      el("p", "ag-big", "No agents running"),
-      el("p", "ag-small", "Start Claude Code on your PC and it shows up here. The first time, run ", el("code", "", "npm run agents"), " in the DeskDeck folder."),
-    );
-
-  const asking = (s: AgentSession, more: number) => {
-    const ok = el("button", "pill-btn", "Got it");
-    ok.type = "button";
-    pressable(ok, { onPress: () => ctx.run("agents.seen", { session: s.id }) });
-    return el(
-      "div",
-      "ag-main calls",
-      el("p", "ag-who", ASKS[s.state](s.name)),
-      el("p", "ag-big", s.what ?? "Have a look at its window"),
-      el("p", "ag-small", `${s.state === "stopped" ? `Stopped ${ago(s)}.` : `Asked ${ago(s)}. Answer it on the PC.`}${more ? ` ${plural(more, "One more after this.", "# more after this.")}` : ""}`),
-      ok,
-    );
-  };
+  // Made once and only given new words: a button must not be swapped out under a finger, nor a list you scrolled go
+  // back to its top because a minute went by.
+  const who = el("p", "ag-who");
+  const big = el("p", "ag-big");
+  const small = el("p", "ag-small");
+  const start = el(
+    "p",
+    "ag-small",
+    "Start Claude Code on your PC and you see it here. The first time, run ",
+    el("code", "", "npm run agents"),
+    " in the DeskDeck folder.",
+  );
+  const ok = el("button", "pill-btn", "Got it");
+  ok.type = "button";
+  let first: AgentSession | undefined;
+  pressable(ok, { onPress: () => (first ? ctx.run("agents.seen", { session: first.id }) : undefined) });
+  const main = el("div", "ag-main", who, big, small, start, ok);
+  const list = el("ul", "ag-list");
+  root.append(main, list);
 
   const row = (s: AgentSession, calls: boolean) =>
     el(
@@ -88,26 +84,31 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
       el("span", "ag-what", rowText(s)),
     );
 
+  const asked = (s: AgentSession, more: number) =>
+    `${s.state === "stopped" ? `Stopped ${ago(s)}.` : `Asked ${ago(s)}. Answer it on the PC.`}${more ? ` ${plural(more, "One more after this.", "# more after this.")}` : ""}`;
+
   let shown = "";
   const update = () => {
     const state = ctx.store.get("agents");
-    // Rebuilt only when a word changes: a button must not be swapped out under a finger.
+    const sessions = state?.sessions ?? [];
     const focus = isRunning(ctx.store.get("focus"));
-    const key = JSON.stringify([state, focus, state?.sessions.map((s) => howLong(Date.now() - s.since))]);
+    const calling = callers(state);
+    first = calling[0];
+    const words = first ? { big: first.what ?? "Look at its window on the PC", small: asked(first, calling.length - 1) } : sessions.length ? calm(state!, focus) : { big: "No agents running", small: "" };
+    main.classList.toggle("calls", !!first);
+    setText(who, first ? ASKS[first.state](first.name) : "");
+    setText(big, words.big);
+    setText(small, words.small);
+    who.hidden = ok.hidden = !first;
+    small.hidden = !sessions.length;
+    start.hidden = sessions.length > 0;
+
+    const others = sessions.filter((s) => s !== first);
+    list.hidden = !others.length;
+    const key = JSON.stringify(others.map((s) => [s.name, rowText(s), s.state, calling.includes(s), howLong(Date.now() - s.since)]));
     if (key === shown) return;
     shown = key;
-    if (!state?.sessions.length) {
-      root.replaceChildren(empty());
-      return;
-    }
-    const calling = callers(state);
-    const first = calling[0];
-    const others = state.sessions.filter((s) => s !== first);
-    const words = first ? null : calm(state, focus);
-    root.replaceChildren(
-      first ? asking(first, calling.length - 1) : el("div", "ag-main", el("p", "ag-big", words!.big), el("p", "ag-small", words!.small)),
-      ...(others.length ? [el("ul", "ag-list", ...others.map((s) => row(s, calling.includes(s))))] : []),
-    );
+    list.replaceChildren(...others.map((s) => row(s, calling.includes(s))));
   };
   ctx.sub("agents", update);
   ctx.sub("focus", update);

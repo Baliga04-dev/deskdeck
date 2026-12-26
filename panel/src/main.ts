@@ -203,7 +203,9 @@ function render(): void {
   const atHome = section[0] === home;
 
   pagesEl.replaceChildren(...section.map((page) => buildPage(page, ctx)));
-  // The keys stand on the rail when the home page has one, and in the bar below otherwise.
+  // The keys stand on the rail when the home page has one, and in the bar below otherwise. Until the deck is here
+  // nobody knows which, so none of it has a place yet.
+  pagesEl.hidden = false;
   railEl.hidden = !home?.rail;
   barEl.hidden = onRail();
   if (home?.rail) {
@@ -561,7 +563,7 @@ function setStatus(status: ConnStatus, detail?: string): void {
     localStorage.removeItem(TOKEN_KEY);
     showNotice("This phone isn't paired", detail ? `The PC said: ${detail}.` : "", pairHelp());
   } else if (status === "offline" && !layout) {
-    showNotice("Can't reach your PC", "Is DeskDeck running, and is this phone on the same Wi-Fi?", "Retrying…");
+    showNotice("Can't reach your PC", "Check that DeskDeck is running and that this phone is on the same Wi-Fi. It connects by itself.");
   }
 }
 
@@ -583,12 +585,12 @@ function onMessage(msg: ServerMessage): void {
         }
       }
       document.title = `DeskDeck on ${msg.agent.hostname}`;
-      if (msg.agent.demo) toast("Demo mode: everything here is pretend data", "info");
+      if (msg.agent.demo) toast("Demo mode. Everything here is made up.", "info");
       checkBuild(msg.agent.build);
       void moveToFixedAddress(msg.agent.address);
       if (justMoved) {
         justMoved = false;
-        toast("This address stays the same from now on. Add it to your home screen again.", "info", 9000);
+        toast("This address won't change again. Add it to your home screen once more.", "info", 9000);
       }
       break;
     case "build":
