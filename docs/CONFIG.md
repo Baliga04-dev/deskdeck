@@ -23,11 +23,12 @@ named "discrod"`) and keeps the previous layout.
 | `show.camera` | `""` | Camera to use, as OBS lists it (part of the name is enough). `""` = the first real camera |
 | `power.graceSeconds` | `10` | Countdown, with Cancel, before shut down / restart / sign out / hibernate. `0` = at once |
 | `power.keepAwake` | `true` | While a phone has the deck open, a plugged-in PC doesn't go to sleep on its own. Its screen still turns off |
-| `agents.betweenRounds` | `true` | A coding agent's question waits while you are alive in a CS2 round, and shows when you are out of it. `false` = always show it at once |
+| `agents.betweenRounds` | `true` | A coding agent's question waits while you are alive in a CS2 round, and shows when you are out of it. `false` = don't wait for rounds. A focus timer always holds questions back |
 | `gpu.enabled` | `true` | Reads the NVIDIA GPU with `nvidia-smi` while a phone is connected. Restart to apply |
 | `system.disks` | `["C:\\"]` | Drives the disk tile can show |
 | `panel.pixelShift` | `true` | Moves the panel by 1–2 px every 3 minutes to protect AMOLED screens |
 | `panel.dimAfterMinutes` | `0` | Dim after this many minutes without a touch. The first touch only wakes it |
+| `panel.restAfterMinutes` | `0` | Only a dim clock on black after this many minutes without a touch, until something needs you. The first touch only wakes it. The deck that comes with DeskDeck says 5 |
 | `panel.clock24h` | `false` | 24-hour clock |
 
 ## Actions
@@ -41,7 +42,9 @@ named "discrod"`) and keeps the previous layout.
 | `keys` | `combo` | `{ "type": "keys", "combo": "ctrl+shift+m" }` |
 | `media` | `command`: `playpause` `next` `previous` `stop` | |
 | `volume` | `command`: `up` `down` `toggleMute` `set`; `step` (1–50) or `level` (0–100) | `{ "type": "volume", "command": "set", "level": 30 }` |
-| `mic` | `command`: `toggle` `mute` `unmute` (Windows mic, not OBS) | |
+| `mic` | `command`: `toggle` `mute` `unmute` `set` with `level` (0–100) (Windows mic, not OBS) | |
+| `mixer` | `command`: `set` (`app`, `level` 0–100) `toggleMute` (`app`): one program's own volume. `app` is its file name in small letters, without `.exe` | `{ "type": "mixer", "command": "toggleMute", "app": "discord" }` |
+| `focus` | `command`: `start` `add` (both with `minutes`, 1–240) `pause` `resume` `end` `close` | `{ "type": "focus", "command": "start", "minutes": 45 }` |
 | `obs` | `command` (below); `scene` for `setScene` and `moment`; `input` for `toggleMute`, `setVolume` and `moment`; `value` (0–100) for `setVolume`; `mute` for `moment` | `{ "type": "obs", "command": "moment", "scene": "BRB", "input": "Mic/Aux", "mute": true }` |
 | `power` | `command`: `lock` `sleep` `screenOff` `shutdown` `restart` `hibernate` `signout` `cancel` | `{ "type": "power", "command": "screenOff" }` |
 | `show` | `command` (below) and its fields | `{ "type": "show", "command": "camera", "spot": "rightLow", "size": "s" }` |
@@ -71,7 +74,8 @@ and some games with anti-cheat ignore them; prefer OBS actions for streaming.
 
 Buttons can use these names directly: `media.playpause` `media.next` `media.previous` `media.stop`
 `volume.up` `volume.down` `volume.toggleMute` `volume.set` (args `{ "level": 0–100 }`) `mic.toggle` `mic.mute`
-`mic.unmute` `obs.toggleStream` `obs.startStream` `obs.stopStream` `obs.toggleRecord` `obs.toggleRecordPause`
+`mic.unmute` `mic.set` (args `{ "level": 0–100 }`) `mixer.set` (args `{ "app": "cs2", "level": 0–100 }`) `mixer.toggleMute`
+(args `{ "app": "cs2" }`; `app` is the program's file name in small letters, without `.exe`) `obs.toggleStream` `obs.startStream` `obs.stopStream` `obs.toggleRecord` `obs.toggleRecordPause`
 `obs.toggleReplayBuffer` `obs.saveReplay` `obs.launch` `obs.setScene` (args `{ "scene": "…" }`) `obs.toggleMute`
 (args `{ "input": "…" }`) `obs.setVolume` (args `{ "input": "…", "value": 0–100 }`) `obs.moment` (args
 `{ "scene": "…" }`, optionally with `"input": "…", "mute": true/false`) `power.lock` `power.sleep` `power.screenOff` `power.shutdown` `power.restart`
@@ -80,7 +84,8 @@ Buttons can use these names directly: `media.playpause` `media.next` `media.prev
 `{ "on": false }` or `{ "spot": "right", "size": "l" }`) `show.fit` (args `{ "fit": "stretch" }`) `show.setup`
 `show.pictures` `kit.pick` (args `{ "set": "faceit" }`) `kit.title` (args `{ "index": 0 }`) `kit.copy` (args
 `{ "part": "description" }`) `agents.seen` (args `{ "session": "…" }`; the *Got it* button) `missed.seen` (clears What
-you missed).
+you missed) `focus.start` and `focus.add` (args `{ "minutes": 25 }`) `focus.pause` `focus.resume` `focus.end` `focus.close`
+`recap.open` `recap.close` `recap.copy` `recap.clips` (the keys on the stream's recap).
 
 ## Pages and widgets
 
@@ -111,13 +116,13 @@ Without doors, every page sits in one row you swipe through.
 
 Each widget has `type`, `x` and `y` (1-based column and row), optional `w` and
 `h` (span, default 1), optional `title`, and `color` on buttons and doors, which tints the icon (leave it out for white; red and amber
-already mean "live" and "needs you"). Widgets must not overlap or stick out of the grid. In
-portrait, a wide page is turned sideways automatically.
+already mean "live" and "needs you"). Widgets must not overlap or stick out of the grid; only
+`stream-recap` may lie over others. In portrait, a wide page is turned sideways automatically.
 
 | `type` | Extra fields | Shows |
 |--------|--------------|-------|
 | `clock` | `seconds` | Time and date, big and thin. In a tile taller than wide the hour stands on the minutes, without seconds or AM/PM |
-| `now` | | The song with its progress, until there is something better: *What you missed* once you're out of a CS2 round, and an agent that needs you. For the home screen, about twice as wide as the clock |
+| `now` | | The song with its progress, until there is something better: a focus timer, *What you missed* once you're out of a CS2 round, or the match while one is on. An agent that needs you shows above it. For the home screen, about twice as wide as the clock. With it, the clock gets the key that starts a focus timer |
 | `door` | `page`, `label`, `icon`, `fact`: `stream` `pc` `agents`, `note` | A big tile on the home screen that opens `page`. `fact` adds one live line ("Live, 00:12:30", "CPU 23%, GPU 61%", "deskdeck needs you"); `note` is fixed text instead |
 | `cpu` | | CPU % with a one-minute graph |
 | `ram` | | Memory used |
@@ -127,6 +132,7 @@ portrait, a wide page is turned sideways automatically.
 | `battery` | | Laptop battery and charging |
 | `media` | | Now playing with the album cover, previous / play-pause / next and a volume fader. On the home screen the cover tints the glow behind it |
 | `volume` | | PC volume fader and the PC mic key |
+| `app-mixer` | | A strip each for the PC's volume, every app with sound and the PC mic: drag to change, tap to mute. Best on a page of its own |
 | `button` | `action`, `label`, `icon` (emoji or text), `args`, `hold`, `activeWhen` | Runs an action |
 | `stream-chat` | | Twitch + YouTube chat in one feed (channels in `chat`). Read-only. Best at 3×3 |
 | `obs-live` | `mic` (OBS input, default `"Mic/Aux"`) | Hold to go live / end, live timer, stream health in words, mic key, record. Best at 3×1 |
@@ -136,6 +142,8 @@ portrait, a wide page is turned sideways automatically.
 | `show-camera` | | Where the camera sits over the game (tap one of four spots), Small / Medium / Large, camera on or off, keep a 4:3 game's shape or stretch it, BRB pictures, set up again |
 | `stream-kit` | `links`: up to 3 of `{ "label", "action" }` | Pick Premier / FACEIT / With friends and a title; copy the title, description, Twitch tags or YouTube tags to the PC's clipboard. Links open e.g. Restream |
 | `agents` | | Your Claude Code sessions: what the one that needs you asks, and how the others are doing. Needs `npm run agents` once. While it has something for you, other pages show an amber key that opens this one. Best on a page of its own |
+| `usage` | | How much of Claude's 5-hour and weekly limits is gone, and whether it will last at this pace. Needs `npm run agents` once, and Claude Pro, Max or Ultra. As wide as the page, at least a third of its height |
+| `stream-recap` | | Nothing, until a stream ends: then its length, matches, breaks, clips and chat, with keys to save it as a picture or copy it. Give it the same place as what it should cover. *Last stream* on `show-preview` brings it back |
 | `obs-moments` | `mic`, `moments`: up to 6 of `{ "label", "scene", "mic": "mute" \| "unmute" \| "keep", "icon" }` | Big keys that switch the scene and set the mic in one tap. Default: Starting / Live / BRB / Ending |
 | `obs-mixer` | `inputs`: up to 4 of `{ "input", "label" }` | Faders with mute. Default: Mic/Aux, Desktop Audio, Music |
 | `obs-status` | | Live / recording state, timer, bitrate, dropped frames; hold to go live or end; record |
@@ -149,7 +157,7 @@ portrait, a wide page is turned sideways automatically.
 `sun` `people` `mail` `timer` `bell` `eye` `list` `send` `check` `close` `lock` `sleep` `screenOff` `power`
 `restart` `signout` `hibernate` `play` `pause` `next` `previous` `mic` `micOff` `volume` `volumeOff` `plus` `minus`
 `coffee` `flag` `music` `home` `apps` `camera` `auto` `gameCam` `crosshair` `title` `copy` `image` `sliders`
-`back` `terminal`.
+`back` `terminal` `window`.
 
 `hold: true` makes a button need a press-and-hold (about 0.65 s), so it can't be tapped by accident.
 `activeWhen` lights the button while a state value is true, for example `"obs.recording"`,
@@ -186,13 +194,17 @@ Ctrl+V on the PC, then **Description**, paste; **Twitch tags** go in Twitch's ta
 
 - `config/local.json`: written by DeskDeck. Auto on or off, the chosen stream details, and what to return to after
   BRB. Not in git; delete it to start fresh.
+- `config/recap.json`: the last stream and the notes for the one that's on, so a restart doesn't lose them. Not in git.
+- `config/usage.json`: what Claude Code last said about its limits. Two percentages and their reset times. Not in git.
+- `Pictures\DeskDeck` on the PC: the pictures you save of a stream's recap.
 - `media/brb/`: your own BRB pictures (`.jpg` `.png` `.webp` `.gif`, up to 40, in name order). Not in git. The
   phone's *Add BRB pictures* opens the folder.
 - CS2's `csgo/cfg/gamestate_integration_deskdeck.cfg`: written by *Set up my scenes*. It tells CS2 to report
-  the match to DeskDeck; delete it to stop. CS2 reads it when it starts.
-
-- Claude Code's `~/.claude/settings.json`: `npm run agents` adds hooks that report to DeskDeck, and keeps the file as it
-  was next to it (`settings.json.before-deskdeck`). `npm run agents -- --remove` takes them out.
+  the match to DeskDeck; delete it to stop. CS2 reads it when it starts. A newer DeskDeck updates the file if it is as
+  DeskDeck wrote it; one you changed is left alone.
+- Claude Code's `~/.claude/settings.json`: `npm run agents` adds hooks and a status line that report to DeskDeck, and keeps the
+  file as it was next to it (`settings.json.before-deskdeck`). A status line you had keeps showing. `npm run agents -- --remove`
+  takes them out and puts yours back.
 
 ## Recipes
 
@@ -209,6 +221,25 @@ return):
 
 ```jsonc
 { "type": "button", "x": 3, "y": 3, "label": "BRB", "icon": "coffee", "action": "show.view", "args": { "view": "brb" } }
+```
+
+**A focus timer of another length**, on any page:
+
+```jsonc
+{ "type": "button", "x": 5, "y": 3, "label": "45 min", "icon": "timer", "action": "focus.start", "args": { "minutes": 45 } }
+```
+
+**The app volumes and Claude's limits on a deck of your own.** `npm run win` puts this folder's `deck.jsonc` in place. If you
+keep your own, add what you want of the new parts yourself:
+
+```jsonc
+"panel": { "restAfterMinutes": 5 },
+// a page of its own
+{ "id": "mixer", "title": "Sound", "icon": "volume", "group": "pc", "columns": 1, "rows": 1, "widgets": [{ "type": "app-mixer", "x": 1, "y": 1 }] }
+// on the Agents page, with "rows": 5
+{ "type": "agents", "x": 1, "y": 1, "h": 3 }, { "type": "usage", "x": 1, "y": 4, "h": 2 }
+// last on the On air page, over all of it
+{ "type": "stream-recap", "x": 1, "y": 1, "w": 6, "h": 4 }
 ```
 
 **Camera to the bottom right, small, in one tap:**

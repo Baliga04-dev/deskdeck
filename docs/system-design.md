@@ -34,6 +34,12 @@ travels over the wire, and what to revisit as it grows.
 | F25 | Between rounds: which Claude Code sessions are working, waiting or finished, on a page and a door; what one asks is held back while you are alive in a CS2 round | 5 |
 | F26 | Home with its doors on a side rail, a clock the height of the phone, and one slot that shows what matters now | 6 |
 | F27 | What you missed: mentions, paid messages, first-timers, subs and raids from while you were alive in a round, shown when you are out of it | 6 |
+| F28 | The match on Home: map, score, one mark per round, your kills, deaths and assists, and how many agents wait | 7 |
+| F29 | Focus timer: 15, 25 or 50 minutes from the clock, a white line round the phone that runs down, agents and chat held back until it ends | 7 |
+| F30 | At rest: only a dim, wandering clock on black after some minutes without a touch, until something needs you | 7 |
+| F31 | Claude's 5-hour and weekly limits: how much is gone, and whether it will last at this pace | 7 |
+| F32 | A volume strip for every app with sound, the PC and the mic | 7 |
+| F33 | Stream recap once a stream ends: length, matches, breaks, clips, chat; saved as a picture on the PC | 7 |
 | F10 | Native Android wrapper (auto-start, keep awake) | later |
 
 ### Non-functional
@@ -143,13 +149,15 @@ Defined once in [`shared/protocol.ts`](../shared/protocol.ts) and imported by bo
 | PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth; `agent.build` fingerprints the panel files |
 | PC → phone | `layout {layout}` | After a `deck.jsonc` reload |
 | PC → phone | `build {build}` | The panel files changed (checked every 2 s, sent once they hold still); phones reload themselves |
-| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `chat`, `show`, `preview`, `kit`, `agents`, `art` |
+| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `chat`, `show`, `preview`, `kit`, `agents`, `missed`, `focus`, `usage`, `mixer`, `recap`, `art` |
 | phone → PC | `action {id, action, args?}` | `id` correlates the result |
 | PC → phone | `result {id, ok, error?}` | |
 | PC → phone | `error {code, message}` | `auth_failed`, `protocol`, `rate_limited`, `bad_message` |
 | both | `ping` / `pong` | Phone sends every 15 s; agent drops sessions silent for 45 s |
 
-HTTP: `GET /` panel files (no secrets in them). The routes below answer **only to the PC itself**: the
+HTTP: `GET /` panel files (no secrets in them). `POST /pictures` takes the recap's picture from a paired phone: the pairing code
+as `Authorization: Bearer`, PNG only, up to 4 MB, no cross-site requests, and wrong codes count towards the block. The PC names
+the file. The routes below answer **only to the PC itself**: the
 connection must come from loopback *and* the `Host` header must be `127.0.0.1`, `localhost` or `[::1]` with
 DeskDeck's port (a DNS-rebinding page fails the second check).
 
@@ -158,6 +166,7 @@ DeskDeck's port (a DNS-rebinding page fails the second check).
 | `GET /pair` | QR code with the pairing link |
 | `POST /cs2` | CS2's game state. 200 when it carries the CS2 token, else 403. Bodies over 256 KB are dropped unread |
 | `POST /agents` | One event from a coding agent (`agent/claude/hook.ts`). 200 when it carries the agents token, else 403. Same size limit |
+| `POST /usage` | Claude's limits, from the status line (`agent/claude/status.ts`). Same token and size limit as `/agents` |
 | `GET /overlay/events` | Server-sent events: one `OverlayData` JSON per change, `retry: 2000`, a comment every 20 s |
 | `GET /overlay/pictures/<name>` | A BRB picture, only if `<name>` is in the folder's own listing |
 | `GET /health` | Provider status |
@@ -189,7 +198,7 @@ event feed, which only the PC can read.
 }
 ```
 
-Action types: `launch`, `url`, `keys`, `media`, `volume`, `mic`, `obs`, `show`, `kit`, `power`, `sequence`. Widget types and every field: [CONFIG.md](CONFIG.md).
+Action types: `launch`, `url`, `keys`, `media`, `volume`, `mic`, `mixer`, `focus`, `obs`, `show`, `kit`, `power`, `sequence`. Widget types and every field: [CONFIG.md](CONFIG.md).
 
 ### `config/stream.jsonc` (user-editable, committed)
 
@@ -203,6 +212,11 @@ Titles page. Hot-reloaded like `deck.jsonc`.
 
 Choices worth keeping across restarts: `{auto, micWasMuted, previous, kitSet, kitTitle}`. Demo mode keeps them
 in memory.
+
+### `config/recap.json`, `config/usage.json` (written by DeskDeck, git-ignored)
+
+The last stream with the notes for the one that is on, and Claude's limits as last heard. Both are checked in full when they
+are read, and left out when they make no sense.
 
 ### `media/brb/` (yours, git-ignored apart from its README)
 
@@ -221,20 +235,24 @@ the agents token from this file, so Claude Code's settings hold no secret. Keys 
 | `system` | `cpu %, cores[], ramUsed, ramTotal, disks[], uptime` | `os`, `fs.statfs`, 1 s |
 | `gpu` | `name, util, temp, vramUsed, vramTotal, power` or `null` | `nvidia-smi -lms 2000` |
 | `media` | `title, artist, app, status, timeline {position, duration, at}` or `null` | WinRT via helper, 1 s |
-| `audio` | `volume, muted, micMuted` | helper, 1 s |
+| `audio` | `volume, muted, micMuted, micVolume` | helper, 1 s |
+| `mixer` | `apps[{id, name, volume, muted}]` or `null` | helper, 1 s, only while a phone looks at the mixer (`mixer.watch`, held 7 s) |
 | `net` | `rx, tx` (bytes/s, physical adapters only) | helper counters → rate in Node, 1 s |
 | `battery` | `percent, charging` or `null` | helper, 1 s |
 | `obs` | `connected, canLaunch, streaming, recording, replayBuffer, scene, scenes[], inputs[{name, muted, volume}], stream {timecode, kbps, droppedPct, health, issue}, record {timecode}, streamError` | OBS events + 2 s status poll while live |
 | `chat` | `sources[{platform, channel, status, detail}], messages[{platform, kind, author, color, text, role, paid, first, mention}]` (last 60) | Twitch IRC + YouTube polling, published at most every 250 ms |
-| `missed` | `messages[]` (up to 12, as in `chat`), `total` | MissedProvider, when a round ends for you or the next one starts |
+| `missed` | `messages[]` (up to 12, as in `chat`), `total`, `from`: `round` or `focus` | MissedProvider, when a round ends for you or the next one starts, and when a focus timer ends |
+| `focus` | `total` (s), `endsAt` or null while paused, `left` (s), `over`; `null` = none | FocusProvider, only when something about it changes: the phone counts down by itself |
+| `usage` | `session {used, resetsAt}`, `week {…}`, `at`; `null` = not linked | Claude Code's status line, after its replies |
+| `recap` | `startedAt, endedAt, matches[], breaks[], clips[], stats, chat {total, counts[]}, name, closed` or null | RecapProvider, when a stream starts or ends |
 | `power` | `pending {command, secondsLeft}` or null, `error` | `PowerControl`, every second during a countdown |
-| `show` | `view, since, auto, reason, missing[], busy, note, camera {on, spot, size}, fit, cs2 {status, linked, map, mode, score, stats, playing}` | ShowProvider: OBS events, CS2 messages, a 500 ms tick |
+| `show` | `view, since, auto, reason, missing[], busy, note, camera {on, spot, size}, fit, cs2 {status, linked, map, mode, score, stats, rounds[], round, playing}` | ShowProvider: OBS events, CS2 messages, a 500 ms tick |
 | `preview` | `{image}` (JPEG data URL, 640×360) or null | `GetSourceScreenshot` every second while a phone says it is looking (`show.watch`, held 7 s) |
 | `kit` | `sets[], set, title, error` | StreamKit, on load and on each pick |
 | `agents` | `sessions[{id, name, state, what, since, seen}], quiet` | Claude Code's hooks, as they happen; also when `show.cs2.playing` changes |
 | `art` | JPEG/PNG data URL or null | The helper reads the cover of what is playing 0, 2 and 5 s after the track changes; covers over 800 KB (base64) are skipped |
 
-Protocol version 3 (chat, OBS volumes and health; 2 added power). The topics of versions 0.4 and 0.5 are
+Protocol version 3 (chat, OBS volumes and health; 2 added power). The topics added since version 0.4 are
 additions, so it stays 3: an older panel ignores topics it doesn't know. A panel and agent with different versions refuse each other with
 "Reload the page"; the panel is served with `no-store`, so a reload always fixes it.
 
@@ -250,15 +268,22 @@ start opens home. A deck with no doors keeps the old behaviour: every page in on
 
 The keys for all this are on the rail (`panel/src/rail.ts`) when the home page has one, and in the bottom bar otherwise.
 The rail costs 90 of the phone's 915 px of width and gives back 46 of its 412 px of height, which is what a sideways phone is short
-of. The connection, the time and the live timer live in one element (`#status`) that moves between the two.
+of. The connection, the time and the live timer live in one element (`#status`) that moves between the two. While an agent
+needs you, *Home* on the rail turns amber with a count, in a place that is always there, so no key moves for it.
 
-### The one slot (`panel/src/widgets/now.ts`)
+### The one slot (`panel/src/widgets/now.ts`, `panel/src/slot/`)
 
-| There is | The slot shows |
-|----------|----------------|
-| something missed in chat | the list, under the agent's question if there is one |
-| only an agent that needs you | its question, and the song below it, smaller |
-| neither | the song |
+The first view that wants the slot has it:
+
+| View | When |
+|------|------|
+| focus | a timer runs, is paused, or has just run out |
+| missed | chat said something to you in a round or in focus, and you are out of it |
+| match | a CS2 match is on |
+| song | otherwise |
+
+An agent that needs you is on top of any of them, as an amber key with its question. What you can press sits at the foot of
+the slot, so it stays where it is when that key comes.
 
 The list is filled by measuring: it takes the messages that matter most until the next one wouldn't fit. Apps report how
 far a song is only now and then, so the phone counts on from the last report (`panel/src/song.ts`), with the PC's clock from the
@@ -356,6 +381,50 @@ starts. `findCs2Cfg` looks in Steam's default library and every library in `libr
   the teammate you watch) and your health is above zero. Modes without rounds count as playing until the match is
   over. Anything missing or odd is false, so a fault shows a question too early, never too late.
 
+- **`rounds`** is one flag per finished round. CS2 has a list of them (`map_round_wins`), but it starts again in overtime and
+  names the side that won, not the team, while the teams change sides. So DeskDeck writes the rounds down itself as the score goes up, and uses CS2's
+  list only when it joins midway. When the marks don't add up to the score, there are none.
+- **The settings file is brought up to date** at start, if it is letter for letter what an older DeskDeck wrote.
+
+### Focus (`agent/providers/focus.ts`, `panel/src/edge.ts`)
+
+One timer on the PC. The phones get `endsAt` once and count down themselves, on the PC's clock from the welcome message. The line
+round the phone is drawn once a second at most, and only when it has moved; a CSS animation would cost 40 times the work for the
+same picture. On air the red edge has that place.
+
+While it runs, `agents.quiet` is true as in a round, and what chat says to you is kept for afterwards. A pause lets the agents
+through. A timer that runs out while you are alive in a round waits for the round.
+
+### At rest (`panel/src/rest.ts`)
+
+A black layer with the clock in grey over the page, which keeps its place but isn't drawn, and whatever the pages do on a
+timer stands still (`ctx.every`). The clock moves a little every minute, at most 28 px, for the AMOLED screen.
+`needsYou(store)` decides all of it: live or recording, a match, a running or finished timer, something missed, an agent,
+a power countdown. The first touch is swallowed, so nobody mutes the mic by waking the phone. When the PC can't be reached,
+what it last said counts for nothing, so a phone doesn't stay lit all night after the PC goes to sleep.
+
+### Claude's limits (`agent/claude/status.ts`, `agent/providers/usage.ts`, `panel/src/usage.ts`)
+
+Claude Code tells its limits to one place only: the command in its `statusLine` setting. `npm run agents` puts `status.ts` there,
+which posts four numbers to `/usage` and then runs the status line you had, with the same input, and prints what that prints.
+The pace is a straight line from the start of the window to its reset. What you use at this rate gives the time it runs out.
+
+### Stream recap (`agent/providers/recap.ts`, `panel/src/widgets/recap.ts`)
+
+The provider takes notes while OBS streams, from the topics the others own: matches and scores from `show`, breaks from
+the view, chat counts from `chat`, and clips from OBS's own event. It writes them down on every change and once a minute, so a
+restart goes on with the same stream. OBS reconnecting isn't an end; starting again within five minutes isn't a new stream; and
+less than two minutes is a test.
+
+The phone draws the picture on a canvas with the same chart code as the page, and sends it to `POST /pictures`. The PC checks that
+it is a PNG and saves it in `Pictures\DeskDeck` under the stream's date.
+
+### Nothing jumps (`panel/static/styles.css`)
+
+What can change size has its room from the start: numbers have the width of their longest value and the same width for every digit,
+lines that come and go (a mic problem, a rail key's fact) keep their place while empty, and the page stays hidden until the
+deck is there. Measured on a slow connection with Chrome's layout-shift API: 0.10 before, 0.00 now on every page at load.
+
 ### Between rounds (`agent/claude/`, `agent/providers/agents.ts`, `panel/src/agents.ts`)
 
 Claude Code runs `hook.ts` on nine events in the background and on `SessionEnd` in the foreground (a background hook
@@ -383,7 +452,7 @@ Measured with Claude Code 2.1.355, and what the design leans on:
   than the last answer or prompt is ignored.
 - Subagents ask on their own: open questions are kept per asker, and answering one leaves the others.
 
-`quiet` is `agents.betweenRounds && show.cs2.playing`. Being quiet changes nothing about the sessions, only whether they call
+`quiet` is `agents.betweenRounds && show.cs2.playing`, or a focus timer running. Being quiet changes nothing about the sessions, only whether they call
 for you: `callers()` is empty, so the door, the key in the bar and the page stay calm. Sessions go after 12 hours without a
 word, finished ones after 2.
 
@@ -515,7 +584,10 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
   then loops on `stdin` lines `{"id":7,"cmd":"snapshot"}` → `stdout` `{"id":7,"ok":true,"result":{...}}`.
 - `pshost.ts` keeps a pending-request map with 3 s timeouts. If the process dies it restarts with
   backoff (1 s → 30 s) and in-flight requests fail fast.
-- Commands: `snapshot`, `keys {vks[]}`, `volume {command, value}`, `mic {command}`, `power {command}`.
+- Commands: `snapshot`, `keys {vks[]}`, `volume {command, value}`, `mic {command, value}`, `power {command}`, `copy {b64}`, `art`,
+  `mixer`, `mixer-set`, `pictures` (where the Pictures folder is).
+- `mixer` is Core Audio's list of what has sound on the default output (`IAudioSessionManager2`). Sessions of one program
+  are one strip (`agent/platform/sessions.ts`). It is asked for once a second while a phone shows the mixer, and never otherwise.
 
 ### OBS client (`agent/obs/client.ts`)
 
@@ -566,14 +638,16 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 - **Pairing token.** 256-bit random, compared in constant time. Delivered in the URL *fragment*
   (`#k=`), which browsers never send to servers or proxies. Stored in the phone's `localStorage`.
 - **Bad-token throttling.** 10 failures per IP per 10 minutes → 10-minute block.
-- **PC-only routes.** `/pair`, `/cs2`, `/agents`, `/overlay/*` and `/health` need a loopback connection *and* a localhost
+- **PC-only routes.** `/pair`, `/cs2`, `/agents`, `/usage`, `/overlay/*` and `/health` need a loopback connection *and* a localhost
   `Host` header, so neither the Wi-Fi nor a DNS-rebinding web page can read the overlay feed or forge game
-  state. `/cs2` and `/agents` also need their own token (constant-time compare) and drop bodies over 256 KB.
+  state. `/cs2`, `/agents` and `/usage` also need a token of their own (constant-time compare) and drop bodies over 256 KB.
 - **BRB pictures** are served only by names from the folder's own listing; a name with a path in it is simply
   not in the list.
 - **Coding agents.** DeskDeck only listens: the hooks can't approve a tool, and the phone can't either. Prompts, file
   contents and answers are never sent; a session's title or folder name and one line about the question are.
-- **Clipboard.** The phone can only copy parts of `stream.jsonc` (`kit.copy {part}`), never arbitrary text.
+- **Clipboard.** The phone can only copy parts of `stream.jsonc` (`kit.copy {part}`) and the last recap (`recap.copy`), never
+  arbitrary text.
+- **The one upload.** A paired phone can save the recap's picture, and nothing else, in one folder, under a name the PC picks.
 - **Static files.** Allow-listed names only (no path joins), `Content-Security-Policy: default-src 'self'`.
 - **Known limit.** Wi-Fi traffic is plain HTTP / WS in Phase 1: someone sniffing the same Wi-Fi
   could read the token. Fine on a home network; USB mode (`adb reverse`, localhost) avoids it.
@@ -590,8 +664,8 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 - **Observability.** Structured console log lines (`[obs] connected`, `[hub] phone paired from
   192.168.1.23`), kept in `logs/deskdeck.log` when it runs in the background. `GET /health` on loopback returns
   provider status. No metrics stack needed.
-- **AMOLED burn-in.** The panel shifts all content by up to 2 px every 3 minutes, and can dim after
-  N idle minutes (`panel.dimAfterMinutes`).
+- **AMOLED burn-in.** The panel shifts all content by up to 2 px every 3 minutes, and rests on a dim clock that wanders
+  (`panel.restAfterMinutes`), or only dims (`panel.dimAfterMinutes`).
 
 ## 7. Trade-offs made
 
@@ -615,6 +689,9 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 | Scheduled tasks and a fixed address instead of a Startup shortcut and the router's address | One administrator prompt at install | Up seconds after sign-in, and always at the same address |
 | A page before sign-in instead of the whole deck | PC numbers on the lock screen | Nothing with rights or secrets runs before you sign in |
 | Holding questions back on CS2's word alone | Quiet moments in other games | No guessing from windows or sound; when in doubt it shows the question |
+| One slot on Home instead of a grid of tiles | Seeing match, chat and song at once | One thing at a time, big enough to read from the chair |
+| The focus timer on the PC, not the phone | The timer when DeskDeck restarts | The same timer on every phone, and agents and chat know about it |
+| Our own status line in Claude Code for the limits | A few of its footer hints, if you had no status line | The real numbers, from the only place that has them; no login, no web page to read |
 | Claude Code's hooks instead of reading its files or screen | A yes shows only when the tool is done | Supported, documented events; works in WSL and Windows alike |
 | Building scenes in the user's OBS | Their scene collection changes | Going live never streams black; repeatable and leaves their own scenes alone |
 
@@ -623,7 +700,8 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 1. **Visual layout editor** at `/edit` on the PC once hand-editing `deck.jsonc` gets tedious.
 2. **HTTPS / Android wrapper** if the phone moves to an untrusted network, or keep-awake becomes annoying.
 3. **Event-driven media** (WinRT `MediaPropertiesChanged`) if the 1 s poll shows up in CPU profiles.
-4. **Per-app volume** (Discord vs game vs music) needs `IAudioSessionManager2` in the helper.
+4. **Sound on other outputs.** The mixer shows only apps on Windows' default output; headphones for Discord alone would need
+   a strip's device next to its name.
 5. **Chat replies and alerts** (follows, subs, raids from YouTube) need Twitch and Google OAuth; add them only
    if read-only chat turns out not to be enough. If YouTube's page format breaks often, switch YouTube to the
    official API with a key.

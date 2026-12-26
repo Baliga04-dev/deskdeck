@@ -4,8 +4,8 @@ Your phone as a desk panel and stream deck for your Windows PC.
 
 It opens on a **home screen**: a clock as tall as the phone, one place that shows what matters now, and four doors down
 the side. Tap a door to go in; *Home* (or Android's back gesture) comes back. What matters now is the song that's
-playing, until there is something better: **What you missed** while you were alive in a CS2 round, or a coding agent that
-needs you.
+playing, until there is something better: your **CS2 match**, **What you missed** in chat, your **focus timer**, or a
+coding agent that needs you. Left alone for five minutes, the phone shows only a dim clock.
 
 - **Stream**, built for a Counter-Strike 2 stream on Twitch and YouTube at once:
   - **On air**: a small live picture of what viewers see, *Go live* (press and hold) with stream health in plain
@@ -18,11 +18,15 @@ needs you.
     how big, on or off, and whether a 4:3 game keeps its shape or stretches.
   - **Sound**: OBS faders. **Titles**: ready-written stream titles, description and hashtags for Premier,
     FACEIT and games with friends; copy each to the PC with one tap and paste into Restream.
+  - **Stream recap**: when you end the stream, On air shows how long it was, your matches, clips and how busy chat got.
+    One tap saves it as a picture.
   - **Set up my scenes** builds everything in OBS for you: Starting Soon, Live, Game, Camera, BRB and Ending.
-- **PC**: CPU, RTX GPU, memory, network, disk and battery; now playing and volume; **Power**: lock, screen off,
+- **PC**: CPU, RTX GPU, memory, network, disk and battery; **Sound**: a strip for the volume of every app that makes
+  sound, CS2 next to Discord next to Spotify, and your mic; **Power**: lock, screen off,
   sleep, and (press and hold, then a 10-second countdown with *Cancel*) sign out, restart and shut down.
 - **Agents**: your Claude Code sessions: who is working, who needs a yes, who is finished. **Between rounds**: a
   question that comes up while you're alive in a CS2 round waits, and shows once you're dead or the round is over.
+  Below them, how much of Claude's 5-hour and weekly limits is gone, and whether it will last.
 - **Apps**: CS2, Steam, YouTube, YouTube Studio, Twitch, Restream, Snip, Files, Task Manager.
 - No app store, no account, no cloud. The PC serves the panel; the phone opens it in its browser.
 
@@ -152,12 +156,26 @@ it there too. Sessions you start from then on show up behind the *Agents* door.
   say sooner that you answered.
 
 It needs the CS2 link from *Set up my scenes*; without it every question shows at once. To always show them at once, set
-`"agents": { "betweenRounds": false }` in `config/deck.jsonc`. To unlink Claude Code: `npm run agents -- --remove`.
+`"agents": { "betweenRounds": false }` in `config/deck.jsonc`. To unlink Claude Code: `npm run agents -- --remove`. Do that
+before you delete DeskDeck's folder.
 
 What it changes: it adds hooks (Claude Code's own supported way to report events) to `~/.claude/settings.json`, next to
 any you have, and keeps the old file as `settings.json.before-deskdeck`. They run in the background and can't approve
 or stop anything. What you type to Claude never reaches DeskDeck; the session's folder or title and one line about what it
 asks do, and they stay on your PC and your paired phone.
+
+After an update of DeskDeck, run `npm run agents` once more; it only adds what is new.
+
+### How much of Claude is left
+
+`npm run agents` also gives the Agents page two rulers: the 5-hour limit and the weekly one. The bar is what you've used, the
+upright line is where an even pace would be by now. Next to it: *On pace*, or when it runs out if you go on like this.
+
+- It works with Claude Pro, Max and Ultra; the other plans don't have these limits.
+- Claude Code only says so when it answers you on this PC, so the numbers can be a while old. Then the page says how old.
+- It goes through Claude Code's status line. If you have your own, it keeps working and looks the same. If you had none, you
+  still see none, but Claude Code hides a few of its footer hints. A project with a status line of its own doesn't report.
+- Only the two percentages and their reset times reach DeskDeck.
 
 ## What you missed
 
@@ -168,6 +186,50 @@ and raids. With more than fits, money and your name come first, and it says how 
 
 The list clears when the next round goes live, when you tap *Got it*, or five minutes after the last round. It needs the CS2 link
 from *Set up my scenes*, and your channels under `"chat"` in `config/deck.jsonc`.
+
+## During a match
+
+While a CS2 match is on, Home shows the map, the score and your kills, deaths and assists. The strip under the score has one
+mark per round, up for won and down for lost. The song stays below it, with pause and next. In deathmatch and arms race,
+which have no score, your own numbers are the big ones.
+
+It needs the CS2 link. If you had it before this version, DeskDeck brings its file in CS2's folder up to date by itself;
+restart CS2 once after that. The strip is left out when DeskDeck can't be sure of it, for example if it starts in overtime.
+
+## Focus timer
+
+Tap the timer beside the date and pick 15, 25 or 50 minutes. A white line round the edge of the phone runs down with the
+time, on every page. Until it ends, agents and chat wait, as they do in a round.
+
+- *Pause* lets agents' questions through; chat waits until the end. A pause that lasts two hours ends the timer.
+- *+5 min* also works just after the end, and goes on where you were. Four hours is the most.
+- When it's over, *Read them* shows what chat said to you, if it said something.
+- While you're live the edge is red, so the time is only on Home.
+- The timer runs on the PC: every phone shows the same one, and restarting DeskDeck ends it.
+
+## The volume of every app
+
+**PC → Sound** has a strip for the whole PC, one for each app with sound, and one for the mic. Drag anywhere
+on a strip to change it and tap it to mute. These are the same levels as in Windows' volume mixer, so they stay when you
+restart an app. Apps that play to other speakers or headphones than Windows' default aren't there.
+
+OBS's own faders are still under **Stream → Sound**. What viewers hear is set there.
+
+## After the stream
+
+End a stream and On air turns into its recap: how long you were live, your matches with their scores, your breaks and clips,
+and how busy chat was. *Save as picture* puts a PNG in `Pictures\DeskDeck` on the PC, *Copy the text* copies the same in words,
+and *Open clips* opens OBS's folder. *Close* brings the preview back; *Last stream* on it opens the recap again.
+
+Streams under two minutes don't count, and going live again within five minutes goes on with the same one. A match you were
+already in when you went live counts as a whole.
+
+## At rest
+
+After five minutes without a touch the phone shows only the time, the date and the song, dim on black. The first touch only
+wakes it. It wakes by itself when you go live, a match starts, a focus timer runs, chat or an agent has something for you or
+the PC is about to shut down, and it stays awake as long as that lasts. Change the minutes, or turn it off, with
+`"panel": { "restAfterMinutes": 5 }` in `config/deck.jsonc`.
 
 ## Power buttons
 
@@ -202,18 +264,19 @@ agent/            PC side (Node 24 runs the .ts files directly)
   service.ts      keeps the agent running in the background, and its log
   install.ts      the copy on Windows, and starting at sign-in
   hub.ts          WebSocket sessions, auth, state broadcast, actions
-  server.ts       panel files, /pair, /health, /cs2, /agents, /overlay/*
+  server.ts       panel files, /pair, /health, /cs2, /agents, /usage, /overlay/*, and /pictures from a paired phone
   actions.ts      action name → what happens on the PC
   power.ts        lock / sleep now; shut down / restart after a cancellable countdown
   config.ts       deck.jsonc loading and validation, secrets.json
-  providers/      system, gpu (nvidia-smi), host (helper), obs, show, agents, missed, demo
-  claude/         the hook Claude Code runs, and what puts it in Claude Code's settings
+  providers/      system, gpu (nvidia-smi), host (helper), obs, show, agents, missed, focus, usage, mixer, recap, demo
+  claude/         the hook and the status line Claude Code runs, and what puts them in Claude Code's settings
   show/           scenes, Auto, CS2 link, camera layout, stream screens feed, stream details
   platform/       Windows (PowerShell helper with C#), Linux, key names
   obs/            OBS WebSocket v5 client, an in-memory OBS for demo and tests; finding OBS on this PC
 panel/            phone side (vanilla TypeScript, bundled by esbuild)
   static/         index.html, styles.css, overlay.html (the stream screens), Saira font
-  src/            main.ts (home, doors, sections), rail.ts, overlay.ts, nav.ts
+  src/            main.ts (home, doors, sections), rail.ts, edge.ts, rest.ts, overlay.ts, nav.ts
+  src/slot/       what can take the big place on Home: match, focus, missed, song
   src/widgets/    one file per group of tiles
 shared/           protocol and config types used by both sides
 config/           deck.jsonc and stream.jsonc (yours to edit), secrets.json and local.json (private, not in git)
@@ -226,7 +289,7 @@ test/             node --test suites
 The phone can only *name* actions that `deck.jsonc` defines, plus a few built-ins with checked arguments; it can
 never send a command to run. A paired phone can lock or shut down the PC, so pair only your own
 phone. Pairing uses a 256-bit code delivered in the QR link's `#fragment`, checked in
-constant time, with wrong guesses rate-limited per IP. `/pair`, `/health`, CS2's `/cs2`, Claude Code's `/agents` and the
-stream screens' feed only answer on `127.0.0.1`. Wi-Fi
+constant time, with wrong guesses rate-limited per IP. `/pair`, `/health`, CS2's `/cs2`, Claude Code's `/agents` and `/usage`
+and the stream screens' feed only answer on `127.0.0.1`. The one file a paired phone can write is the recap's picture. Wi-Fi
 traffic is plain HTTP inside your home network; don't use it on public Wi-Fi. *Unpair all phones* on the pair
 page makes a new code.
