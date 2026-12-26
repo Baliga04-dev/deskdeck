@@ -1,1 +1,219 @@
-/* The focus timer: its view on the home screen, its key by the clock, and the edge that drains (panel/src/slot/focus.ts, panel/src/edge.ts). The shared look, its colours and sizes are in styles.css. */
+/* The focus timer: its view on the home screen, its key by the clock, and the edge that drains (panel/src/slot/focus.ts, panel/src/widgets/focus.ts, panel/src/edge.ts). The shared look, its colours and sizes are in styles.css. */
+
+/* ---------- the edge ---------- */
+
+#edge {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+#edge[data-state="running"],
+#edge[data-state="paused"] {
+  opacity: 1;
+  /* Its own layer: each step redraws the line, not the page under it. */
+  will-change: transform;
+}
+
+/* On air the frame is the tally light, and the time only a number. */
+body:is([data-air="live"], [data-air="away"]) #edge {
+  display: none;
+}
+
+#edge rect {
+  fill: none;
+  stroke-width: 4px;
+}
+
+.edge-track {
+  stroke: rgb(255 255 255 / 0.13);
+}
+
+.edge-line {
+  stroke: var(--text);
+  stroke-linecap: round;
+}
+
+#edge[data-state="paused"] .edge-line {
+  stroke: var(--faint);
+}
+
+/* ---------- the view in the slot ---------- */
+
+.slot > .slot-focus {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.focus-head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.focus-head h2 {
+  font: inherit;
+  font-weight: 600;
+}
+
+.focus-until,
+.focus-line {
+  color: var(--muted);
+}
+
+/* Like the clock beside it: large, light, and with its own margin pulled out to the left edge. */
+.focus-time {
+  flex: none;
+  margin-left: -0.055em;
+  font-size: min(32cqw, 40cqh);
+  font-weight: 250;
+  font-stretch: 90%;
+  letter-spacing: -0.03em;
+  line-height: 0.78;
+  white-space: nowrap;
+}
+
+.slot-focus[data-state="paused"] .focus-time {
+  color: var(--faint);
+}
+
+.focus-done {
+  flex: none;
+  font-size: min(12cqw, 17cqh);
+  font-weight: 350;
+  font-stretch: 92%;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+/* Keeps its place when there is nothing to say. */
+.focus-line {
+  flex: none;
+  min-height: 1.25em;
+  font-size: 18px;
+}
+
+.focus-keys {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.focus-keys .t-btn {
+  height: clamp(56px, 20cqh, 76px);
+  padding: 0 6px;
+  border-radius: 16px;
+  font-size: 20px;
+  white-space: nowrap;
+}
+
+/* Under an agent's question there is less room. */
+.slot.asks .focus-time {
+  font-size: min(24cqw, 22cqh);
+}
+
+.slot.asks .focus-done {
+  font-size: min(9cqw, 11cqh);
+}
+
+.slot.asks .focus-keys .t-btn {
+  height: clamp(48px, 15cqh, 76px);
+}
+
+@container (max-width: 400px) {
+  .focus-keys .t-btn {
+    font-size: 18px;
+  }
+}
+
+/* ---------- the key by the clock ---------- */
+
+.date-row {
+  flex: none;
+  height: 44px;
+  margin-top: clamp(4px, 4cqh, 12px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.date-row .date {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container (max-aspect-ratio: 1/1) {
+  .date-row {
+    margin-top: auto;
+  }
+  body.offline .date-row {
+    display: none;
+  }
+}
+
+.date-row .t-btn {
+  height: 44px;
+  padding: 0;
+  gap: 4px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-key {
+  flex: none;
+  width: 44px;
+}
+
+.focus-key svg {
+  width: 21px;
+  height: 21px;
+}
+
+.focus-key.off {
+  visibility: hidden;
+}
+
+.focus-picks {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* Side by side they would touch the edges of a key this narrow. */
+@container (max-width: 300px) {
+  .focus-picks .t-btn {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 17px;
+    line-height: 1;
+  }
+  .pick-unit {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+}
+
+/* A small clock tile has room for the time only. */
+@container (max-height: 130px) {
+  .date-row :is(.focus-key, .focus-picks) {
+    display: none;
+  }
+}

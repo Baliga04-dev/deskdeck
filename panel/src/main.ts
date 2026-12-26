@@ -6,6 +6,7 @@ import { Connection, type ConnStatus } from "./connection.ts";
 import { callText, callers } from "./agents.ts";
 import { ambientColor } from "./ambient.ts";
 import { el, setText, vibrate } from "./dom.ts";
+import { startEdge } from "./edge.ts";
 import { icon, isIconName } from "./icons.ts";
 import { homeOf, sectionOf } from "./nav.ts";
 import { railKeys } from "./rail.ts";
@@ -35,6 +36,7 @@ const shiftEl = $("shift");
 
 const store = new Store();
 recordNumbers(store);
+startEdge(store);
 let layout: PanelLayout | null = null;
 let host = "";
 let scope = new Scope();
