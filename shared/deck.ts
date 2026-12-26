@@ -8,8 +8,8 @@ export type MicCommand = "toggle" | "mute" | "unmute" | "set";
 export type MixerCommand = "watch" | "set" | "toggleMute";
 /** close: it is over and you have seen that. */
 export type FocusCommand = "start" | "pause" | "resume" | "add" | "end" | "close";
-/** close: put the recap away. copy: as text, to the PC's clipboard. clips: open the folder OBS saves them in. */
-export type RecapCommand = "close" | "copy" | "clips";
+/** close: put the recap away. open: bring it back. copy: as text, to the PC's clipboard. clips: open the folder OBS saves them in. */
+export type RecapCommand = "close" | "open" | "copy" | "clips";
 export type ObsCommand =
   | "toggleStream"
   | "startStream"
@@ -43,7 +43,7 @@ export const VOLUME_COMMANDS: readonly VolumeCommand[] = ["up", "down", "toggleM
 export const MIC_COMMANDS: readonly MicCommand[] = ["toggle", "mute", "unmute", "set"];
 export const MIXER_COMMANDS: readonly MixerCommand[] = ["watch", "set", "toggleMute"];
 export const FOCUS_COMMANDS: readonly FocusCommand[] = ["start", "pause", "resume", "add", "end", "close"];
-export const RECAP_COMMANDS: readonly RecapCommand[] = ["close", "copy", "clips"];
+export const RECAP_COMMANDS: readonly RecapCommand[] = ["close", "open", "copy", "clips"];
 export const OBS_COMMANDS: readonly ObsCommand[] = [
   "toggleStream",
   "startStream",

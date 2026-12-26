@@ -162,6 +162,21 @@ export class Hub {
     this.#wss.handleUpgrade(req, socket, head, (ws) => this.#accept(ws, ip));
   }
 
+  /**
+   * For what a phone sends over plain HTTP: the same pairing code as in the hello, as "Authorization: Bearer <code>",
+   * and the same limit on wrong ones. In a header, so it ends up in no log or history, and no other website can send it.
+   */
+  authorize(req: IncomingMessage): "ok" | "wrong" | "blocked" {
+    const ip = clientIp(req);
+    if (this.#limiter.isBlocked(ip)) return "blocked";
+    const given = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
+    if (!given) return "wrong";
+    if (tokensMatch(given, this.#opts.token())) return "ok";
+    this.#limiter.recordFailure(ip);
+    log.warn(`wrong pairing code from ${ip}`);
+    return "wrong";
+  }
+
   /** Sends a new layout to every phone (after deck.jsonc changes). */
   pushLayout(layout: PanelLayout): void {
     this.#broadcast({ type: "layout", layout });

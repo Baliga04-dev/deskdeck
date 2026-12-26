@@ -1,8 +1,10 @@
 // Demo mode: a pretend PC and OBS, so the panel can be built and tried anywhere (npm run demo).
 // Buttons really change the pretend state: go live, switch scenes, mute, change volume.
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { MediaCommand, MicCommand, ObsCommand, PowerCommand } from "../../shared/deck.ts";
-import type { MediaState, MixerApp, ObsState } from "../../shared/protocol.ts";
+import type { MediaState, MixerApp, ObsState, RecapState } from "../../shared/protocol.ts";
 import type { HookMessage } from "../claude/hook.ts";
 import { createLogger } from "../log.ts";
 import { MemoryObs } from "../obs/memory.ts";
@@ -64,6 +66,36 @@ function timecode(seconds: number): string {
   const m = Math.floor((seconds % 3600) / 60);
   const s = Math.floor(seconds % 60);
   return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+/** What the demo shows once you end its stream, however short that was: an evening of three matches. */
+export function demoRecap(endedAt: number): RecapState {
+  const startedAt = endedAt - (160 * 60 + 47) * 1000;
+  const at = (minutes: number) => startedAt + Math.round(minutes * 60_000);
+  return {
+    startedAt,
+    endedAt,
+    matches: [
+      { map: "Mirage", score: { us: 13, them: 9 }, from: at(9.1), to: at(49.8), finished: true },
+      { map: "Inferno", score: { us: 11, them: 13 }, from: at(62.7), to: at(111.6), finished: true },
+      { map: "Ancient", score: { us: 13, them: 7 }, from: at(120.9), to: at(155.8), finished: true },
+    ],
+    breaks: [
+      { from: at(51.9), to: at(59.7) },
+      { from: at(113), to: at(118.2) },
+    ],
+    clips: [26.2, 46.9, 83.7, 134.8, 153.6].map(at),
+    stats: { kills: 52, deaths: 44, assists: 13 },
+    chat: {
+      total: 318,
+      counts: [
+        3, 3, 4, 4, 4, 5, 7, 7, 13, 15, 8, 5, 4, 4, 4, 11, 15, 7, 4, 2, 2, 2, 3, 3, 3, 1, 3, 6, 13, 8, 4, 3, 5, 5, 5, 5, 7, 6, 7, 7, 6, 5, 6, 5, 7, 14, 12, 3,
+        2, 3, 3, 10, 11, 4,
+      ],
+    },
+    name: "",
+    closed: false,
+  };
 }
 
 export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
@@ -325,6 +357,10 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   async copyText(text: string): Promise<void> {
     log.info(`would copy ${text.length} characters`);
   }
+  /** A real file, so the picture can be looked at, but out of the way of your own. */
+  async picturesDir(): Promise<string> {
+    return join(tmpdir(), "deskdeck-demo");
+  }
   async artwork(): Promise<string | null> {
     return null;
   }
@@ -356,6 +392,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
         break;
       case "saveReplay":
         log.info("replay saved (pretend)");
+        for (const l of this.#listeners) l.event("ReplayBufferSaved", { savedReplayPath: "C:/Users/Demo/Videos/Replay.mkv" });
         break;
       case "launch":
         log.info("would open OBS (pretend)");

@@ -25,6 +25,7 @@ function fakes() {
     setMixer: async (app, change) => void calls.push(`mixer ${app} ${JSON.stringify(change)}`),
     power: async (c) => void calls.push(`platform-power ${c}`),
     copyText: async (text) => void calls.push(`copy ${text}`),
+    picturesDir: async () => null,
     artwork: async () => null,
     snapshot: async () => null,
   };

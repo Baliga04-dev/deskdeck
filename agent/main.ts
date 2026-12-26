@@ -20,7 +20,7 @@ import { DemoChatFeed } from "./chat/demo.ts";
 import { AgentsProvider } from "./providers/agents.ts";
 import { ChatProvider } from "./providers/chat.ts";
 import { FocusProvider } from "./providers/focus.ts";
-import { DEMO_AGENTS_TOKEN, DEMO_CS2_TOKEN, DemoWorld } from "./providers/demo.ts";
+import { DEMO_AGENTS_TOKEN, DEMO_CS2_TOKEN, DemoWorld, demoRecap } from "./providers/demo.ts";
 import { GpuProvider } from "./providers/gpu.ts";
 import { findObs, obsOfflineHint } from "./obs/local.ts";
 import { PowerControl } from "./power.ts";
@@ -28,7 +28,7 @@ import { HostProvider } from "./providers/host.ts";
 import { MissedProvider } from "./providers/missed.ts";
 import { MixerProvider } from "./providers/mixer.ts";
 import { ObsProvider, type ObsControl } from "./providers/obs.ts";
-import { RecapProvider } from "./providers/recap.ts";
+import { RecapProvider, isMatchOver } from "./providers/recap.ts";
 import { ShowProvider, type ObsLink } from "./providers/show.ts";
 import type { Provider } from "./providers/provider.ts";
 import { SystemProvider } from "./providers/system.ts";
@@ -149,7 +149,7 @@ if (obsLink && deck.show.enabled) {
     title: () => kit.title,
   });
   providers.push(show);
-  if (flags.demo) (obsLink as DemoWorld).playCs2((body) => void show!.receiveCs2(body));
+  if (flags.demo) (obsLink as DemoWorld).playCs2((body) => void receiveCs2(body));
 }
 const overlay = show ? new OverlayFeed(() => show!.overlay(), picturesDir) : null;
 show?.onOverlay(() => overlay!.push());
@@ -164,8 +164,22 @@ const missed = new MissedProvider(store);
 const usage = new UsageProvider({ store, token: flags.demo ? DEMO_AGENTS_TOKEN : secrets.agentsToken, path: flags.demo ? null : join(CONFIG_DIR, "usage.json") });
 if (flags.demo) (platform as DemoWorld).playUsage((body) => void usage.receive(body));
 const mixer = new MixerProvider(store, platform);
-const recap = new RecapProvider({ store, platform, path: flags.demo ? null : join(CONFIG_DIR, "recap.json") });
+const recap = new RecapProvider({
+  store,
+  platform,
+  path: flags.demo ? null : join(CONFIG_DIR, "recap.json"),
+  obs: obsLink,
+  name: () => deck.show.name || deck.chat.twitch,
+  ...(flags.demo ? { pretend: demoRecap, folderExists: () => true } : {}),
+});
 providers.push(focus, missed, usage, mixer, recap);
+
+/** The show checks CS2's messages and reads them. The recap only needs to hear that a match is over. */
+function receiveCs2(body: unknown): boolean {
+  if (!show?.receiveCs2(body)) return false;
+  if (isMatchOver(body)) recap.matchOver();
+  return true;
+}
 
 const power = new PowerControl(store, () => platform, () => deck.power.graceSeconds);
 const actions = new ActionRegistry({ platform, obs: obsControl, power, show, kit, agents, missed, focus, mixer, recap, deck: () => deck });
@@ -242,7 +256,8 @@ const server = createServer({
   },
   homes: () => deck.server.addresses.map((a) => `http://${a}:${port}`),
   overlay,
-  cs2: show ? (body) => show!.receiveCs2(body) : null,
+  cs2: show ? receiveCs2 : null,
+  savePicture: (png) => recap.savePicture(png),
   agents: (body) => agents.receive(body),
   usage: (body) => usage.receive(body),
 });

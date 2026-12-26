@@ -129,6 +129,7 @@ function makeContext(): WidgetContext {
     },
     quiet: (action, args) => void connection?.action(action, args).catch(() => {}),
     toast: (message) => toast(message, "info"),
+    savePicture: (png) => (connection ? connection.savePicture(png) : Promise.reject(new Error("Not connected to the PC"))),
     open: (page) => openPage(page),
     pageWith: (type) => pageWith(type)?.id,
     sub: (topic, fn) => scope.add(store.subscribe(topic, fn)),

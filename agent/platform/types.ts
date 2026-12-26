@@ -34,6 +34,8 @@ export interface Platform {
   power(command: Exclude<PowerCommand, "cancel">): Promise<void>;
   /** Puts text on the PC's clipboard. */
   copyText(text: string): Promise<void>;
+  /** The person's own Pictures folder, wherever they moved it (OneDrive does), or null when there is none. */
+  picturesDir(): Promise<string | null>;
   /** The cover of what is playing, as a data: URL, or null. */
   artwork(): Promise<string | null>;
   /** Media, audio, network counters and battery in one call, or null if unsupported. */

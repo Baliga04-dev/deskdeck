@@ -599,6 +599,8 @@ while ($true) {
       'power'     { Invoke-Power $req.args }
       'copy'      { Set-ClipboardText $req.args }
       'art'       { $result = Get-Art }
+      # Windows knows where Pictures is, also when OneDrive took it over.
+      'pictures'  { $result = [Environment]::GetFolderPath('MyPictures') }
       'mixer'     { $result = Get-Mixer }
       'mixer-set' { $result = Set-Mixer $req.args }
       'ping'      { $result = 'pong' }

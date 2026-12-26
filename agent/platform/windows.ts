@@ -163,6 +163,10 @@ export class WindowsPlatform implements Platform {
     await this.#host.request("copy", { b64: Buffer.from(text, "utf8").toString("base64") });
   }
 
+  async picturesDir(): Promise<string | null> {
+    return (await this.#host.request<string | null>("pictures")) || null;
+  }
+
   async artwork(): Promise<string | null> {
     const b64 = await this.#host.request<string | null>("art");
     if (!b64 || b64.length > MAX_ART_BASE64) return null;

@@ -16,6 +16,8 @@ export interface WidgetContext {
   /** Same, without a toast: for things nobody tapped, like asking for the next preview picture. */
   quiet(action: string, args?: ActionArgs): void;
   toast(message: string): void;
+  /** Saves a PNG in the PC's Pictures folder and returns the file's name. Fails with a sentence for the person. */
+  savePicture(png: Blob): Promise<string>;
   /** Goes to another page. */
   open(page: string): void;
   /** The page that has this widget, if the deck has one. */

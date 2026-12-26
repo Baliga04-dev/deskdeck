@@ -8,6 +8,7 @@ import { WS_PATH } from "../shared/protocol.ts";
 import type { Hub } from "./hub.ts";
 import type { OverlayFeed } from "./show/overlay.ts";
 import { createLogger, errorMessage } from "./log.ts";
+import { receivePicture } from "./pictures.ts";
 
 const log = createLogger("http");
 
@@ -45,6 +46,8 @@ export interface ServerOptions {
   overlay?: OverlayFeed | null;
   /** A game state message from CS2. False when it doesn't carry our token. */
   cs2?: ((body: unknown) => boolean) | null;
+  /** Saves a picture a paired phone made, and says what the file is called. */
+  savePicture?: ((png: Buffer) => Promise<string>) | null;
   /** What a coding agent is up to (agent/claude/hook.ts). False when it doesn't carry our token. */
   agents?: ((body: unknown) => boolean) | null;
   /** How much of Claude's limits is gone (agent/claude/status.ts). False when it doesn't carry our token. */
@@ -134,6 +137,14 @@ export function createServer(opts: ServerOptions): Server {
         } else {
           send(res, 405, "Method not allowed", "text/plain; charset=utf-8");
         }
+        return;
+      }
+
+      if (path === "/pictures" && req.method === "POST" && opts.savePicture) {
+        const { status, text } = await receivePicture(req, opts.hub, opts.savePicture);
+        // The rest of something far too big is not worth reading.
+        if (status === 413) res.once("finish", () => req.destroy());
+        send(res, status, text, "text/plain; charset=utf-8", status === 413 ? { Connection: "close" } : {});
         return;
       }
 

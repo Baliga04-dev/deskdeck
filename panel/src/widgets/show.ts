@@ -10,6 +10,7 @@ import type { ObsState, ShowState } from "../../../shared/protocol.ts";
 import { el, setText } from "../dom.ts";
 import { icon, setIcon, type IconName } from "../icons.ts";
 import { isShown, pressable, tile, type Def, type WidgetContext } from "./context.ts";
+import { lastStreamKey } from "./recap.ts";
 
 const VIEWS: Record<ShowView, { label: string; icon: IconName; says: string }> = {
   game: { label: "Game + cam", icon: "gameCam", says: "Show the game with your camera over it" },
@@ -30,6 +31,8 @@ function keepWatching(root: HTMLElement, ctx: WidgetContext): void {
     if (seen?.isIntersecting && ctx.store.get("obs")?.connected) ctx.quiet("show.watch");
   }).observe(root);
   ctx.every(2500, ask);
+  // Nor to go dark again when the recap over it was just put away.
+  ctx.sub("recap", () => requestAnimationFrame(ask));
 }
 
 function textButton(className: string, name: IconName | null, label: string): HTMLButtonElement {
@@ -51,7 +54,7 @@ export function showPreviewWidget(def: Def<"show-preview">, ctx: WidgetContext):
   pressable(setup, { onPress: () => ctx.run("show.setup") });
   const card = el("div", "pv-card", words, setup);
   const caption = el("span", "pv-caption");
-  root.append(img, caption, card);
+  root.append(img, caption, card, lastStreamKey(ctx) ?? "");
 
   let dismissed = "";
   card.addEventListener("click", (e) => {
