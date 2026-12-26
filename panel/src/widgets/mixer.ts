@@ -43,7 +43,7 @@ function makeStrip(o: StripOptions): Strip {
   const value = el("span", "strip-value");
   const node = el(
     "div",
-    `strip ${o.className ?? ""} ${o.name.length > 10 ? "long" : ""}`.trim(),
+    `strip ${o.className ?? ""}`.trim(),
     el("span", "strip-fill"),
     el("span", "strip-line", el("i")),
     el("div", "strip-words", svg, value, el("span", "strip-name", o.name)),
@@ -178,8 +178,10 @@ function makeStrip(o: StripOptions): Strip {
     letGo();
     if (tapped) void toggle();
   });
-  node.addEventListener("pointercancel", letGo);
-  node.addEventListener("lostpointercapture", letGo);
+  // Only the finger that has it: a second one on the same strip comes and goes without a say.
+  const lost = (e: PointerEvent) => touch?.id === e.pointerId && letGo();
+  node.addEventListener("pointercancel", lost);
+  node.addEventListener("lostpointercapture", lost);
   node.addEventListener("contextmenu", (e) => e.preventDefault());
 
   // ---- keyboard and screen reader ----
@@ -296,6 +298,8 @@ export function appMixerWidget(def: Def<"app-mixer">, ctx: WidgetContext): HTMLE
       const strip = makeStrip({
         name: app.name,
         icon: APP_ICONS[appKind(app.id)],
+        // "OBS Studio" doesn't fit on one line once the strips get narrow.
+        className: app.name.length > 9 ? "long" : "",
         unmutes: true,
         setLevel: (level) => ctx.run("mixer.set", { app: app.id, level }),
         toggleMute: () => ctx.run("mixer.toggleMute", { app: app.id }),
