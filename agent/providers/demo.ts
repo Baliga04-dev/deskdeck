@@ -300,7 +300,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
             reconnecting: false,
             // A rough patch every couple of minutes, to show what the health strip does.
             ...(Math.floor((now - this.#liveSince) / 1000) % 120 > 105
-              ? { health: "warn" as const, issue: "Network is dropping frames: lower the bitrate" }
+              ? { health: "warn" as const, issue: "Frames are dropping. Lower the bitrate." }
               : { health: "good" as const, issue: null }),
           }
         : null,

@@ -23,10 +23,10 @@ const SETTLE_MS = 8_000;
 
 export const ISSUES = {
   reconnecting: "Reconnecting to the server",
-  noData: "Nothing reaching the server",
-  network: "Network is dropping frames: lower the bitrate",
-  encoder: "Encoder can't keep up: pick a faster preset",
-  render: "GPU is maxed out: cap your FPS in CS2",
+  noData: "Nothing reaches the server",
+  network: "Frames are dropping. Lower the bitrate.",
+  encoder: "Encoder can't keep up. Pick a faster preset.",
+  render: "GPU is at its limit. Cap your FPS in CS2.",
 } as const;
 
 function ratio(skipped: number, total: number): number {

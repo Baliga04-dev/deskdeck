@@ -17,7 +17,6 @@ export const missedView: SlotViewFactory = (ctx, changed) => {
   const ok = el("button", "t-btn", "Got it");
   ok.type = "button";
   pressable(ok, { onPress: () => ctx.run("missed.seen") });
-  const name = el("h2");
   const root = el(
     "div",
     "slot-missed",

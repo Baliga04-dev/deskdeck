@@ -441,7 +441,7 @@ loud. Both readers run on the PC only while a phone is connected, like every pro
 While live, the 2 s poll also asks OBS for `GetStats`. The last ~10 s of three counters decide the state, worst
 first: frames dropped by the **network** (`GetStreamStatus`), skipped by the **encoder**, and missed by
 **rendering** (GPU maxed out by the game). ≥1 % → *warn*, ≥5 % → *bad*, plus *reconnecting* and *almost
-nothing sent*. The phone shows one short sentence naming the fix, e.g. "Network dropping frames · lower
+nothing sent*. The phone shows one short sentence naming the fix, e.g. "Frames are dropping. Lower the
 bitrate". Using a window, not the totals, means a hiccup ten minutes ago doesn't keep the strip red.
 
 ### Moments and mixer

@@ -333,7 +333,7 @@ function markTab(index: number): void {
 }
 
 // ---------------------------------------------------------------- an agent needs you
-// Said in the bar or on the rail of every page but the one that says it in full, unless its door is there to say it.
+// Said in the bar of every page but the one that says it in full. On the rail its door says it, or Home.
 
 const callWords = el("span");
 callEl.append(icon("terminal"), callWords);
@@ -347,10 +347,9 @@ callEl.addEventListener("click", () => {
 function updateCall(): void {
   const page = pageWith("agents");
   const calling = callers(store.get("agents"));
-  const door = page && onRail() && doorTo([page.id]);
-  callEl.hidden = !calling.length || !page || page.id === pageId || !!door;
+  callEl.hidden = !calling.length || !page || page.id === pageId || onRail();
   if (!calling.length) return;
-  setText(callWords, onRail() ? "Needs you" : callText(calling));
+  setText(callWords, callText(calling));
   callEl.setAttribute("aria-label", callText(calling));
 }
 

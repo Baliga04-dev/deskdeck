@@ -14,8 +14,9 @@ export function bytes(n: number, digits = 1): string {
   return `${shown} ${UNITS[unit]}`;
 }
 
+/** "1.6 MB/s", "16 MB/s", "230 KB/s": never wider than three digits, because it changes every second. */
 export function rate(bytesPerSecond: number): string {
-  return `${bytes(bytesPerSecond)}/s`;
+  return `${bytes(bytesPerSecond).replace(/^(\d\d)\.\d/, "$1")}/s`;
 }
 
 export function bitrate(kbps: number): string {

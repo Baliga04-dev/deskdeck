@@ -82,6 +82,6 @@ export function railKeys(ctx: WidgetContext, { home, section, portrait, goHome, 
   const list = el("div", "rail-tabs", ...tabs);
   list.setAttribute("role", "tablist");
   list.setAttribute("aria-orientation", portrait ? "horizontal" : "vertical");
-  // Upright there is no room for one more key next to the tabs, so Home says that an agent needs you: the question is there.
-  return { keys: [homeKey(ctx, goHome, portrait), list], tabs };
+  // A key of its own for an agent that needs you would push the tabs aside just as you reach for one. Home says it: the question is there.
+  return { keys: [homeKey(ctx, goHome, true), list], tabs };
 }
