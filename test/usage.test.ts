@@ -399,10 +399,10 @@ describe("what the rulers say", () => {
   it("starts over at zero, with or without the PC's word for it", () => {
     for (const used of [62, 0]) {
       const over = session(used, now, resetsAt + HOUR);
-      assert.match(over.says, /^Started over at 1:10/);
+      assert.match(over.says, /^Reset at 1:10/);
       assert.deepEqual([over.percent, over.used, over.gone, over.warn, over.resets], ["0%", 0, null, false, ""]);
     }
-    assert.match(session(62, now, resetsAt + 2 * DAY).says, /^Started over \D+ 1:10/);
+    assert.match(session(62, now, resetsAt + 2 * DAY).says, /^Reset \D+ 1:10/);
     assert.equal(ruler("week", null, now, now, false).says, "No number yet");
   });
 

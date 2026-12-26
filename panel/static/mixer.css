@@ -60,6 +60,13 @@
   animation: appear 200ms ease 6s both;
 }
 
+/* Without motion it still waits: it isn't true before. */
+@media (prefers-reduced-motion: reduce) {
+  .mixer-note.late {
+    animation: appear 1ms 6s both !important;
+  }
+}
+
 /* ---------- a strip ---------- */
 
 .strip {

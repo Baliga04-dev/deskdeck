@@ -190,6 +190,8 @@ body[data-air="away"] #tally {
   position: relative;
   height: 100%;
   display: grid;
+  /* A long row of tabs must not make the pages wider than the screen. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   transition: transform 3s ease;
 }
@@ -701,6 +703,10 @@ body.railed #toast {
   }
   .rail-count {
     left: calc(50% + 6px);
+  }
+  /* Five keys on a narrow phone: "00:12:07" and "1 on hold" would touch their edges. */
+  body:not(.at-home) .rail-fact {
+    font-stretch: 82%;
   }
   #rail :is(#air, #bar-time) {
     display: none;
@@ -1258,6 +1264,7 @@ body.railed #toast {
 
 .missed-foot .t-btn {
   flex: none;
+  min-height: 44px;
   color: var(--text);
 }
 
@@ -2303,10 +2310,27 @@ body[data-air="live"] .spot.on {
   }
 }
 
-/* Over the usage rulers. */
+/* Over the usage rulers. The key must not slide down onto them, so only the question itself may take two lines. */
 @container (max-height: 250px) {
   .ag-big {
     -webkit-line-clamp: 2;
+  }
+  .ag-main.calls :is(.ag-who, .ag-small) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@container (max-height: 180px) {
+  .ag-who {
+    margin-bottom: 4px;
+  }
+  .ag-main.calls .ag-small {
+    margin-top: 8px;
+  }
+  .ag-main .pill-btn {
+    margin-top: 10px;
   }
 }
 
@@ -2337,6 +2361,13 @@ body[data-air="live"] .spot.on {
   .ag-list {
     flex: 0 1 auto;
     min-height: 0;
+  }
+}
+
+/* On a short phone held upright a long question leaves room for the agent after it. */
+@container (max-aspect-ratio: 1/1) and (max-height: 400px) {
+  .ag-big {
+    -webkit-line-clamp: 2;
   }
 }
 

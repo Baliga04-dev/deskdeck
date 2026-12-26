@@ -104,7 +104,8 @@
 /* Both texts lie on top of each other, so the key is as wide as the longer one. */
 .rc-say {
   display: grid;
-  justify-items: center;
+  place-items: center;
+  white-space: nowrap;
 }
 
 .rc-say > * {
@@ -159,6 +160,13 @@
   }
   .rc-key[hidden] + .rc-close {
     grid-column: 1 / -1;
+  }
+}
+
+/* "Saved in Pictures" stays on one line, or the key's other text would hang too high. */
+@container (max-width: 340px) {
+  .rc-key {
+    font-size: 16px;
   }
 }
 

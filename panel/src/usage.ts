@@ -58,7 +58,7 @@ export function ruler(key: LimitKey, w: UsageWindow | null, at: number, now: num
   if (!w) return none;
   if (w.resetsAt <= now) {
     const time = when(w.resetsAt, now, clock24h);
-    return { ...none, percent: "0%", says: `Started over ${/^\d/.test(time) ? "at " : ""}${time}` };
+    return { ...none, percent: "0%", says: `Reset ${/^\d/.test(time) ? "at " : ""}${time}` };
   }
   const resets = when(w.resetsAt, now, clock24h);
   const shared = {
