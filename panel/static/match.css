@@ -177,6 +177,13 @@
   }
 }
 
+/* Sideways on a small phone the line would wrap, and push the score up each time an agent starts to wait. */
+@container match (max-width: 380px) and (min-aspect-ratio: 1/1) {
+  .match-waiting {
+    font-size: 16px;
+  }
+}
+
 /* Under an agent's question: the song moves up next to your numbers. Nothing waits then, it is being asked. */
 @container match (max-height: 300px) {
   .match-foot {

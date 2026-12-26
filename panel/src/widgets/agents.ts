@@ -6,8 +6,8 @@ import { callers, held, howLong, wantsYou } from "../agents.ts";
 import { el, setText } from "../dom.ts";
 import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
 
-const ago = (s: AgentSession) => {
-  const time = howLong(Date.now() - s.since);
+const ago = (s: AgentSession, now: number) => {
+  const time = howLong(now - s.since);
   return time === "just now" ? time : `${time} ago`;
 };
 
@@ -75,17 +75,19 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
   const list = el("ul", "ag-list");
   root.append(main, list);
 
+  /** By the PC's clock, which `since` is from: the phone's can be minutes off. */
+  const howLongSince = (s: AgentSession) => howLong(ctx.store.now() - s.since);
   const row = (s: AgentSession, calls: boolean) =>
     el(
       "li",
       `ag-row${calls ? " calls" : ""}${s.state === "done" ? " done" : ""}`,
       el("span", "ag-name", s.name),
-      el("span", "ag-time", howLong(Date.now() - s.since)),
+      el("span", "ag-time", howLongSince(s)),
       el("span", "ag-what", rowText(s)),
     );
 
   const asked = (s: AgentSession, more: number) =>
-    `${s.state === "stopped" ? `Stopped ${ago(s)}.` : `Asked ${ago(s)}. Answer it on the PC.`}${more ? ` ${plural(more, "One more after this.", "# more after this.")}` : ""}`;
+    `${s.state === "stopped" ? `Stopped ${ago(s, ctx.store.now())}.` : `Asked ${ago(s, ctx.store.now())}. Answer it on the PC.`}${more ? ` ${plural(more, "One more after this.", "# more after this.")}` : ""}`;
 
   let shown = "";
   const update = () => {
@@ -105,7 +107,7 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
 
     const others = sessions.filter((s) => s !== first);
     list.hidden = !others.length;
-    const key = JSON.stringify(others.map((s) => [s.name, rowText(s), s.state, calling.includes(s), howLong(Date.now() - s.since)]));
+    const key = JSON.stringify(others.map((s) => [s.name, rowText(s), s.state, calling.includes(s), howLongSince(s)]));
     if (key === shown) return;
     shown = key;
     list.replaceChildren(...others.map((s) => row(s, calling.includes(s))));

@@ -48,16 +48,21 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
   // Layout lives on an inner row: a container query can restyle it (portrait), not the tile itself.
   root.append(el("div", "live-row", go, status, mic, rec, open));
   // Starting and ending a stream both need a deliberate press-and-hold.
-  pressable(go, { hold: true, onPress: () => ctx.run("obs.toggleStream") });
+  const letGo = pressable(go, { hold: true, onPress: () => ctx.run("obs.toggleStream") });
   pressable(mic, { onPress: () => ctx.run("obs.toggleMute", { input: micInput }) });
   pressable(rec, { onPress: () => ctx.run("obs.toggleRecord") });
   pressable(open, { onPress: () => ctx.run("obs.launch") });
 
   let lastIssue: string | null = null;
+  let wasLive = false;
   ctx.sub("obs", (o) => {
     const connected = o?.connected === true;
     const live = connected && o.streaming;
     const stream = live ? o.stream : null;
+
+    // It is one switch for both: held to end a stream that has just ended by itself, it would start another.
+    if (live !== wasLive) letGo();
+    wasLive = live;
 
     go.disabled = !connected;
     go.classList.toggle("is-live", live);

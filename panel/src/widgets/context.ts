@@ -60,8 +60,9 @@ export const HOLD_MS = 650;
 /**
  * Wires a tap (or a press-and-hold when `hold` is true) to `onPress`. While `onPress` runs, the
  * element is marked busy and further taps are ignored, so a double tap cannot fire twice.
+ * Returns a function that lets go of a hold, for when the key comes to mean something else under the finger.
  */
-export function pressable(node: HTMLElement, opts: { hold?: boolean; onPress: () => Promise<unknown> | void }): void {
+export function pressable(node: HTMLElement, opts: { hold?: boolean; onPress: () => Promise<unknown> | void }): () => void {
   let busy = false;
   const fire = async () => {
     if (busy || (node as HTMLButtonElement).disabled) return;
@@ -78,7 +79,7 @@ export function pressable(node: HTMLElement, opts: { hold?: boolean; onPress: ()
 
   if (!opts.hold) {
     node.addEventListener("click", () => void fire());
-    return;
+    return () => {};
   }
 
   // The browser must not turn a long press into a scroll, text selection or link menu.
@@ -128,4 +129,5 @@ export function pressable(node: HTMLElement, opts: { hold?: boolean; onPress: ()
     if (e.key === "Enter" || e.key === " ") cancel();
   });
   node.addEventListener("blur", cancel);
+  return cancel;
 }

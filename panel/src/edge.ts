@@ -34,10 +34,11 @@ export function startEdge(store: Store): void {
     line.setAttribute("stroke-dashoffset", String(dash.offset));
   });
   new ResizeObserver(([e]) => {
-    size = { w: e!.contentRect.width - WIDTH, h: e!.contentRect.height - WIDTH };
+    // Nothing while the tally light is there instead: then there is nothing to draw either.
+    size = { w: Math.max(0, e!.contentRect.width - WIDTH), h: Math.max(0, e!.contentRect.height - WIDTH) };
     for (const r of [track, line]) {
-      r.setAttribute("width", String(Math.max(0, size.w)));
-      r.setAttribute("height", String(Math.max(0, size.h)));
+      r.setAttribute("width", String(size.w));
+      r.setAttribute("height", String(size.h));
     }
     draw();
   }).observe(root);

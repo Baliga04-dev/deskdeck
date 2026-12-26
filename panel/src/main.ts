@@ -438,6 +438,24 @@ const liftKey = (e: PointerEvent) => {
 document.addEventListener("pointerup", liftKey);
 document.addEventListener("pointercancel", liftKey);
 
+// What is under a finger can change before it lifts: the timer ends, a round begins, an agent asks. The browser gives the
+// tap to whatever is there by then, so "End" could set the volume. A tap that began on a key is for that key or nothing.
+const keyOf = (e: Event) => (e.target as Element).closest("button, input, [role=slider]");
+let landedOn: Element | null = null;
+document.addEventListener("pointerdown", (e) => (landedOn = keyOf(e)), { capture: true });
+for (const type of ["mousedown", "click"] as const) {
+  document.addEventListener(
+    type,
+    (e) => {
+      // A keyboard or a screen reader presses without a finger, and counts no clicks.
+      if (!landedOn || e.detail === 0 || keyOf(e) === landedOn) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    { capture: true },
+  );
+}
+
 // Entering full screen, rotating the phone or the address bar hiding all resize the panel.
 let lastPortrait = isPortrait();
 window.addEventListener("resize", () => {

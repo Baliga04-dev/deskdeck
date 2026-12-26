@@ -36,10 +36,11 @@ export function obsStatusWidget(def: Def<"obs-status">, ctx: WidgetContext): HTM
   );
 
   // Going live and ending a stream both need a deliberate press-and-hold.
-  pressable(goBtn, { hold: true, onPress: () => ctx.run("obs.toggleStream") });
+  const letGo = pressable(goBtn, { hold: true, onPress: () => ctx.run("obs.toggleStream") });
   pressable(recBtn, { onPress: () => ctx.run("obs.toggleRecord") });
   pressable(openBtn, { onPress: () => ctx.run("obs.launch") });
 
+  let wasLive = false;
   ctx.sub("obs", (o) => {
     const connected = o?.connected === true;
     goBtn.disabled = !connected;
@@ -50,6 +51,9 @@ export function obsStatusWidget(def: Def<"obs-status">, ctx: WidgetContext): HTM
     actions.hidden = !openBtn.hidden;
 
     const live = connected && o.streaming;
+    // One switch for both: see obsLiveWidget.
+    if (live !== wasLive) letGo();
+    wasLive = live;
     livePill.classList.toggle("live", live);
     setText(livePill, !connected ? "OBS off" : live ? (o.stream?.reconnecting ? "Reconnecting" : "Live") : "Offline");
     setText(liveTc, live ? o.stream?.timecode ?? "00:00:00" : "");
