@@ -205,16 +205,16 @@ export interface FocusState {
 export interface UsageWindow {
   /** 0–100. */
   used: number;
-  /** Epoch ms when it starts again from zero. */
+  /** Epoch ms when it starts again from zero. In the past: it did, `used` is 0 and nothing has been heard since. */
   resetsAt: number;
 }
 
-/** Claude's usage limits, as Claude Code last said. Only Pro, Max and Ultra plans have them. */
+/** Claude's usage limits, as Claude Code last said. Only Pro, Max and Ultra plans have them. Neither: Claude Code is linked, but hasn't said. */
 export interface UsageState {
   /** The five-hour limit. */
   session: UsageWindow | null;
   week: UsageWindow | null;
-  /** Epoch ms when Claude Code said so. */
+  /** Epoch ms when Claude Code heard so. */
   at: number;
 }
 

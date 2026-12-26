@@ -2241,6 +2241,13 @@ body[data-air="live"] .spot.on {
   }
 }
 
+/* Over the usage rulers on a short phone. */
+@container (max-height: 180px) {
+  .ag-big {
+    -webkit-line-clamp: 2;
+  }
+}
+
 @container (max-aspect-ratio: 1/1) {
   .ag-main,
   .ag-list {
@@ -2254,6 +2261,14 @@ body[data-air="live"] .spot.on {
     align-items: stretch;
     justify-content: center;
     gap: 40px;
+  }
+  /* The question keeps its room; a long list scrolls. */
+  .ag-main {
+    flex: none;
+  }
+  .ag-list {
+    flex: 0 1 auto;
+    min-height: 0;
   }
 }
 
