@@ -86,6 +86,7 @@ const PATHS = {
   coffee: "M20 3H4v10a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4v-3h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z",
   flag: "M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z",
   music: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z",
+  window: "M19 4H5a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 14H5V8h14v10z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

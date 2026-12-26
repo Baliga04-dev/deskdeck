@@ -28,6 +28,7 @@ export interface Platform {
   mic(command: MicCommand, level?: number): Promise<void>;
   /** Programs that can make sound, with their own volumes; null where that can't be told. */
   mixer(): Promise<MixerApp[] | null>;
+  /** Throws AppGoneError when that program has no sound open any more. */
   setMixer(app: string, change: { volume?: number; muted?: boolean }): Promise<void>;
   /** Locks, sleeps, shuts down... right now. The countdown before shutting down lives in PowerControl. */
   power(command: Exclude<PowerCommand, "cancel">): Promise<void>;
@@ -37,6 +38,13 @@ export interface Platform {
   artwork(): Promise<string | null>;
   /** Media, audio, network counters and battery in one call, or null if unsupported. */
   snapshot(opts?: SnapshotOptions): Promise<HostSnapshot | null>;
+}
+
+/** The program was closed, or its sound was, since the phone last heard. */
+export class AppGoneError extends Error {
+  constructor(app: string) {
+    super(`${app} isn't using sound any more`);
+  }
 }
 
 export class UnsupportedError extends Error {
