@@ -96,7 +96,7 @@ export class AgentsProvider implements Provider, AgentsControl {
 
   run(def: AgentsAction): void {
     const s = this.#sessions.get(def.session);
-    if (!s) throw new Error("That session is already gone");
+    if (!s) throw new Error("That agent is already gone");
     s.seen = true;
     this.#publish();
   }

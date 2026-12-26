@@ -79,12 +79,12 @@ describe("at rest: what needs you", () => {
     assert.equal(needs({ power: { pending: { command: "shutdown", secondsLeft: 9 }, error: null } }), true);
   });
 
-  it("may begin only with the PC there, and a lost connection is no reason to wake", () => {
-    const quiet = storeWith({});
-    assert.equal(mayRest(quiet, true), true);
-    assert.equal(mayRest(quiet, false), false);
-    assert.equal(needsYou(quiet), false);
-    assert.equal(mayRest(storeWith({ obs: { connected: true, streaming: true } }), true), false);
+  it("may begin when nothing needs you, and always once the PC has gone", () => {
+    const live = storeWith({ obs: { connected: true, streaming: true } });
+    assert.equal(mayRest(storeWith({}), true), true);
+    assert.equal(mayRest(live, true), false);
+    assert.equal(mayRest(storeWith({}), false), true);
+    assert.equal(mayRest(live, false), true);
   });
 });
 

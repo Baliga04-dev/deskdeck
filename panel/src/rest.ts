@@ -30,9 +30,9 @@ export function needsYou(store: Pick<Store, "get">): boolean {
   );
 }
 
-/** Whether rest may begin. A lost connection only keeps it from beginning: a resting phone stays dark when the PC goes to sleep. */
+/** Whether rest may begin. While the PC can't be reached, what it said last is old news: a phone must not stay lit all night for it. */
 export function mayRest(store: Pick<Store, "get">, online: boolean): boolean {
-  return online && !needsYou(store);
+  return !online || !needsYou(store);
 }
 
 // ---------------------------------------------------------------- what it shows

@@ -678,6 +678,8 @@ body.railed #toast {
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   }
   #rail {
+    position: relative;
+    z-index: 1;
     order: 1;
     width: auto;
     min-width: 0;
@@ -713,11 +715,18 @@ body.railed #toast {
   }
   body.offline #rail #status::before {
     content: "Can't reach PC";
-    order: -1;
-    flex: 0 0 100%;
+    /* Over the foot of the page, which is dimmed: a row of its own would push everything up. */
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    translate: -50%;
+    padding: 7px 14px;
+    border-radius: 12px;
+    background: #1d2025;
+    box-shadow: 0 0 0 1px var(--line-2);
     font-size: 14px;
     font-weight: 600;
-    text-align: center;
+    line-height: 18px;
     color: var(--warn);
     animation: appear 200ms ease 700ms both;
   }
