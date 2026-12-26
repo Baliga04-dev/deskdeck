@@ -8,7 +8,8 @@ import { isShown, tile, type Def, type WidgetContext } from "./context.ts";
 
 interface Meter {
   root: HTMLElement;
-  value: HTMLElement;
+  /** The digits. They keep room for the usual number of them, so the unit stays where it is. */
+  num: HTMLElement;
   unit: HTMLElement;
   sub: HTMLElement;
   bar: HTMLElement | null;
@@ -18,18 +19,18 @@ type MeterType = "cpu" | "ram" | "gpu" | "disk" | "battery" | "network";
 
 function meter(def: Def<MeterType>, label: string, withBar = false): Meter {
   const root = tile(def, `meter ${def.type}`);
+  const num = el("span", "num", "—");
   const unit = el("span", "unit");
-  const value = el("div", "value", "—", unit);
   const sub = el("div", "sub");
   const bar = withBar ? el("i") : null;
-  root.append(el("div", "label", def.title ?? label), value, sub);
+  root.append(el("div", "label", def.title ?? label), el("div", "value", num, unit), sub);
   if (bar) root.append(el("div", "bar", bar));
-  return { root, value, unit, sub, bar };
+  return { root, num, unit, sub, bar };
 }
 
 function show(m: Meter, value: number | null, unitText: string, sub: string, lvl: string, fill?: number): void {
   m.root.classList.toggle("empty", value === null);
-  m.value.firstChild!.textContent = value === null ? "—" : String(Math.round(value));
+  setText(m.num, value === null ? "—" : String(Math.round(value)));
   setText(m.unit, value === null ? "" : unitText);
   setText(m.sub, sub);
   m.root.dataset.level = lvl;
@@ -131,7 +132,7 @@ export function cpuWidget(def: Def<"cpu">, ctx: WidgetContext): HTMLElement {
   const m = meter(def, "CPU");
   sparkline(m.root, "cpu", 100, ctx);
   ctx.sub("system", (s) => {
-    if (!s) return show(m, null, "%", "No data", "ok");
+    if (!s) return show(m, null, "%", "No data yet", "ok");
     show(m, s.cpu, "%", `${s.cores.length} threads`, level(s.cpu, 80, 95));
   });
   return m.root;
@@ -141,7 +142,7 @@ export function ramWidget(def: Def<"ram">, ctx: WidgetContext): HTMLElement {
   const m = meter(def, "Memory");
   sparkline(m.root, "ram", 100, ctx);
   ctx.sub("system", (s) => {
-    if (!s) return show(m, null, "%", "No data", "ok");
+    if (!s) return show(m, null, "%", "No data yet", "ok");
     const pct = percentOf(s.ramUsed, s.ramTotal);
     show(m, pct, "%", `${bytes(s.ramUsed)} of ${bytes(s.ramTotal, 0)}`, level(pct, 80, 92));
   });
@@ -152,7 +153,7 @@ export function gpuWidget(def: Def<"gpu">, ctx: WidgetContext): HTMLElement {
   const m = meter(def, "GPU");
   sparkline(m.root, "gpu", 100, ctx);
   ctx.sub("gpu", (g) => {
-    if (!g) return show(m, null, "%", "No GPU data", "ok");
+    if (!g) return show(m, null, "%", "No data from the GPU", "ok");
     const parts = [g.temp === null ? null : `${Math.round(g.temp)}°C`, `${bytes(g.vramUsed)} of ${bytes(g.vramTotal, 0)}`];
     // A busy GPU is normal in a game; a hot one isn't.
     const lvl = g.temp !== null && g.temp >= 87 ? "hot" : g.temp !== null && g.temp >= 80 ? "warn" : "ok";
@@ -165,7 +166,7 @@ export function diskWidget(def: Def<"disk">, ctx: WidgetContext): HTMLElement {
   const m = meter(def, "Disk", true);
   ctx.sub("system", (s) => {
     const disk = s?.disks.find((d) => !def.drive || d.mount.toLowerCase().startsWith(def.drive.toLowerCase())) ?? s?.disks[0];
-    if (!disk) return show(m, null, "%", "No data", "ok");
+    if (!disk) return show(m, null, "%", "No data yet", "ok");
     const pct = percentOf(disk.used, disk.total);
     const name = disk.mount.replace(/\\$/, "");
     if (!def.title) setText(m.root.querySelector(".label")!, `Disk ${name}`);
@@ -190,9 +191,9 @@ export function networkWidget(def: Def<"network">, ctx: WidgetContext): HTMLElem
   ctx.sub("net", (n) => {
     m.root.classList.toggle("empty", !n);
     const [num = "—", unit = ""] = n ? rate(n.rx).split(" ") : [];
-    m.value.firstChild!.textContent = num;
+    setText(m.num, num);
     setText(m.unit, unit);
-    setText(m.sub, n ? `Sending ${rate(n.tx)}` : "No data");
+    setText(m.sub, n ? `Sending ${rate(n.tx)}` : "No data yet");
   });
   return m.root;
 }

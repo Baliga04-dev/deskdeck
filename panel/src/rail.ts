@@ -2,6 +2,7 @@
 // other doors when there is only one page. Down the left side, or along the bottom when the phone is upright.
 
 import type { DoorDef, PageDef } from "../../shared/deck.ts";
+import { callers } from "./agents.ts";
 import { el, setText, vibrate } from "./dom.ts";
 import { icon, isIconName } from "./icons.ts";
 import type { WidgetContext } from "./widgets/context.ts";
@@ -39,18 +40,22 @@ function doorKey(door: DoorDef, here: boolean, ctx: WidgetContext): HTMLElement 
   return node;
 }
 
-/** Home, with how much there is to read there. */
-function homeKey(ctx: WidgetContext, goHome: () => void): HTMLElement {
+/** Home, with how much there is to read there. With `calls` it also turns amber when an agent needs you. */
+function homeKey(ctx: WidgetContext, goHome: () => void, calls = false): HTMLElement {
   const node = key("rail-home", "Home", "home");
   const count = el("span", "rail-count");
   node.append(count);
   node.addEventListener("click", goHome);
-  ctx.sub("missed", (m) => {
-    const n = m?.total ?? 0;
+  const update = () => {
+    const calling = calls ? callers(ctx.store.get("agents")).length : 0;
+    const n = (ctx.store.get("missed")?.total ?? 0) + calling;
     count.hidden = n === 0;
-    setText(count, String(n));
-    node.setAttribute("aria-label", n ? `Home, ${n} to read` : "Home");
-  });
+    setText(count, n > 99 ? "99+" : String(n));
+    node.dataset.tone = calling ? "away" : "";
+    node.setAttribute("aria-label", `Home${n ? `, ${n} to read` : ""}${calling ? ". An agent needs you" : ""}`);
+  };
+  ctx.sub("missed", update);
+  ctx.sub("agents", update);
   return node;
 }
 
@@ -77,5 +82,6 @@ export function railKeys(ctx: WidgetContext, { home, section, portrait, goHome, 
   const list = el("div", "rail-tabs", ...tabs);
   list.setAttribute("role", "tablist");
   list.setAttribute("aria-orientation", portrait ? "horizontal" : "vertical");
-  return { keys: [homeKey(ctx, goHome), list], tabs };
+  // Upright there is no room for one more key next to the tabs, so Home says that an agent needs you: the question is there.
+  return { keys: [homeKey(ctx, goHome, portrait), list], tabs };
 }

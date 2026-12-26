@@ -34,22 +34,21 @@ export function readableColor(hex: string | null, name: string): string {
   return `rgb(${mix(r!)} ${mix(g!)} ${mix(b!)})`;
 }
 
-/** One line of chat. Also in What you missed. */
+/** One line of chat, the name first so the names stand in one column. Also in What you missed. */
 export function messageNode(m: ChatMessage): HTMLElement {
   const li = el("li", `c-msg ${m.platform}${m.kind === "event" ? " event" : ""}${m.mention ? " mention" : ""}${m.paid ? " paid" : ""}${m.first ? " first" : ""}`);
+  // Real spaces between the pieces: without them a long name and the first word count as one, and break in the middle.
+  const add = (node: HTMLElement) => li.append(node, " ");
   li.append(el("span", "sr-only", `${PLATFORM[m.platform]}: `));
-  if (m.first) li.append(el("span", "c-tag first", "First time"));
-  if (m.role) li.append(el("span", `c-tag ${m.role}`, m.role === "member" && m.platform === "youtube" ? "Member" : ROLE_TAG[m.role]));
-  if (m.kind === "event") {
-    // YouTube's "Welcome to the channel!" doesn't say who; Twitch's lines already do.
-    if (m.author && !m.text.includes(m.author)) li.append(el("span", "c-author", m.author));
-    li.append(el("span", "c-text", m.text));
-    return li;
+  // YouTube's "Welcome to the channel!" doesn't say who; Twitch's lines already do.
+  if (m.kind !== "event" || (m.author && !m.text.includes(m.author))) {
+    const author = el("span", "c-author", m.author);
+    if (m.kind !== "event") author.style.setProperty("--who", readableColor(m.color, m.author));
+    add(author);
   }
-  const author = el("span", "c-author", m.author);
-  author.style.setProperty("--who", readableColor(m.color, m.author));
-  li.append(author);
-  if (m.paid) li.append(el("span", "c-paid", m.paid));
+  if (m.role) add(el("span", `c-tag ${m.role}`, m.role === "member" && m.platform === "youtube" ? "Member" : ROLE_TAG[m.role]));
+  if (m.first) add(el("span", "c-tag first", "First time"));
+  if (m.paid) add(el("span", "c-paid", m.paid));
   if (m.text) li.append(el("span", "c-text", m.text));
   return li;
 }
@@ -66,13 +65,13 @@ function sourcePill(s: ChatSource): HTMLElement {
 function emptyText(c: ChatState | null | undefined): string {
   if (!c) return "Waiting for the PC…";
   if (c.sources.length === 0) {
-    return 'Add your channels to config/deck.jsonc to see chat here: "chat": { "twitch": "yourname", "youtube": "@yourname" }';
+    return 'Add your channels in config/deck.jsonc, and chat shows here. "chat": { "twitch": "yourname", "youtube": "@yourname" }';
   }
   // Source details are short phrases ("Waiting for @x to go live"): end each as a sentence.
   const notes = c.sources
     .filter((s) => s.status !== "live" && s.detail)
     .map((s) => (/[.!?…]$/.test(s.detail!) ? s.detail : `${s.detail}.`));
-  return [...notes, "Chat from Twitch and YouTube shows up here."].join(" ");
+  return [...notes, "Chat from Twitch and YouTube shows here."].join(" ");
 }
 
 export function streamChatWidget(def: Def<"stream-chat">, ctx: WidgetContext): HTMLElement {
@@ -102,6 +101,8 @@ export function streamChatWidget(def: Def<"stream-chat">, ctx: WidgetContext): H
     unseen = 0;
     more.hidden = true;
   };
+  // A line about a problem over the log, or turning the phone, takes room at the top; the newest lines stay where they are.
+  new ResizeObserver(() => stick && toBottom()).observe(log);
   log.addEventListener("scroll", () => {
     stick = log.scrollHeight - log.scrollTop - log.clientHeight < 32;
     if (stick && unseen) toBottom();

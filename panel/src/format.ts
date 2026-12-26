@@ -5,11 +5,12 @@ const UNITS = ["B", "KB", "MB", "GB", "TB"];
 export function bytes(n: number, digits = 1): string {
   let value = n;
   let unit = 0;
-  while (value >= 1024 && unit < UNITS.length - 1) {
+  // Three digits at most: 1000 KB is "1.0 MB" already, so a number keeps to the room it has.
+  while (value >= 999.5 && unit < UNITS.length - 1) {
     value /= 1024;
     unit++;
   }
-  const shown = value >= 100 || unit === 0 ? Math.round(value).toString() : value.toFixed(digits);
+  const shown = value >= 99.95 || unit === 0 ? Math.round(value).toString() : value.toFixed(digits);
   return `${shown} ${UNITS[unit]}`;
 }
 

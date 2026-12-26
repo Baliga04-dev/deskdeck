@@ -7,17 +7,17 @@ import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
 
 export function obsStatusWidget(def: Def<"obs-status">, ctx: WidgetContext): HTMLElement {
   const root = tile(def, "obs-status");
-  const livePill = el("span", "pill", "OFFLINE");
+  const livePill = el("span", "pill", "Offline");
   const liveTc = el("span", "tc");
   const stats = el("div", "stats");
-  const recPill = el("span", "pill", "REC");
+  const recPill = el("span", "pill", "Not recording");
   const recTc = el("span", "tc small");
   const err = el("div", "err");
 
   const goLabel = el("span", "lbl", "Hold to go live");
   const goBtn = el("button", "big-btn go", el("span", "hold-fill"), goLabel);
   goBtn.type = "button";
-  const recLabel = el("span", "lbl", "Rec");
+  const recLabel = el("span", "lbl", "Record");
   const recBtn = el("button", "big-btn rec", icon("record"), recLabel);
   recBtn.type = "button";
   const openBtn = el("button", "big-btn open", icon("openApp"), el("span", "lbl", "Open OBS"));
@@ -51,13 +51,13 @@ export function obsStatusWidget(def: Def<"obs-status">, ctx: WidgetContext): HTM
 
     const live = connected && o.streaming;
     livePill.classList.toggle("live", live);
-    setText(livePill, !connected ? "OBS OFF" : live ? (o.stream?.reconnecting ? "RECONNECTING" : "LIVE") : "OFFLINE");
+    setText(livePill, !connected ? "OBS off" : live ? (o.stream?.reconnecting ? "Reconnecting" : "Live") : "Offline");
     setText(liveTc, live ? o.stream?.timecode ?? "00:00:00" : "");
     stats.hidden = !live;
     if (live && o.stream) {
       stats.replaceChildren(
         bitrate(o.stream.kbps),
-        " · ",
+        ", ",
         el("span", o.stream.droppedPct >= 1 ? "bad" : "", `${o.stream.droppedPct}% dropped`),
       );
     }
@@ -65,14 +65,14 @@ export function obsStatusWidget(def: Def<"obs-status">, ctx: WidgetContext): HTM
     const recording = connected && o.recording;
     recPill.classList.toggle("rec", recording);
     recPill.classList.toggle("paused", recording && o.recordPaused);
-    setText(recPill, recording ? (o.recordPaused ? "PAUSED" : "REC") : "NOT REC");
+    setText(recPill, recording ? (o.recordPaused ? "Paused" : "Recording") : "Not recording");
     setText(recTc, recording ? o.record?.timecode ?? "00:00:00" : "");
 
     goBtn.classList.toggle("go", !live);
-    setText(goLabel, live ? "Hold to end stream" : "Hold to go live");
+    setText(goLabel, live ? "Hold to end" : "Hold to go live");
     goBtn.setAttribute("aria-label", live ? "End the stream (press and hold)" : "Go live (press and hold)");
     recBtn.classList.toggle("rec-on", recording);
-    setText(recLabel, recording ? "Stop" : "Rec");
+    setText(recLabel, recording ? "Stop" : "Record");
   });
   return root;
 }
@@ -97,7 +97,7 @@ export function obsScenesWidget(def: Def<"obs-scenes">, ctx: WidgetContext): HTM
     placeholder.hidden = connected && o.scenes.length > 0;
     grid.hidden = !placeholder.hidden;
     if (!connected) {
-      setText(placeholder, "Scenes appear here once OBS is running with its WebSocket server on.");
+      setText(placeholder, "Open OBS and turn on its WebSocket server. Your scenes show here.");
       return;
     }
     if (o.scenes.length === 0) {
@@ -140,7 +140,7 @@ export function obsMuteWidget(def: Def<"obs-mute">, ctx: WidgetContext): HTMLEle
     root.classList.toggle("missing", !input);
     root.classList.toggle("is-muted", input?.muted === true);
     setIcon(svg, input?.muted ? "micOff" : "mic");
-    setText(state, !o?.connected ? "OBS OFF" : !input ? "NOT IN OBS" : input.muted ? "MUTED" : "LIVE");
+    setText(state, !o?.connected ? "OBS off" : !input ? "Not in OBS" : input.muted ? "Muted" : "On");
   });
   return root;
 }

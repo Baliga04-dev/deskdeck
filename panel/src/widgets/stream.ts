@@ -39,7 +39,7 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
   const micText = el("span", "lbl", "Mic");
   const mic = el("button", "live-mic", micSvg, micText);
   mic.type = "button";
-  const recText = el("span", "lbl", "Rec");
+  const recText = el("span", "lbl", "Record");
   const rec = el("button", "live-rec", icon("record"), recText);
   rec.type = "button";
   const open = el("button", "live-open", icon("openApp"), el("span", "lbl", "Open OBS"));
@@ -93,14 +93,14 @@ export function obsLiveWidget(def: Def<"obs-live">, ctx: WidgetContext): HTMLEle
     mic.disabled = !input;
     mic.classList.toggle("is-muted", input?.muted === true);
     setIcon(micSvg, input?.muted ? "micOff" : "mic");
-    setText(micText, !input ? (connected ? "No mic" : "Mic") : input.muted ? "Muted" : "Mic on");
-    mic.setAttribute("aria-label", !input ? `No "${micInput}" source in OBS` : input.muted ? "Mic is muted: tap to unmute" : "Mic is on: tap to mute");
+    setText(micText, !input ? (connected ? "No mic" : "Mic") : input.muted ? "Mic off" : "Mic on");
+    mic.setAttribute("aria-label", !input ? `No "${micInput}" source in OBS` : input.muted ? "Mic is off: tap to turn it on" : "Mic is on: tap to turn it off");
     mic.setAttribute("aria-pressed", String(input?.muted === true));
 
     const recording = connected && o.recording;
     rec.disabled = !connected;
     rec.classList.toggle("is-rec", recording);
-    setText(recText, recording ? o.record?.timecode ?? "REC" : "Rec");
+    setText(recText, recording ? o.record?.timecode ?? "00:00:00" : "Record");
     rec.setAttribute("aria-label", recording ? "Stop recording" : "Start recording");
 
     open.hidden = connected || !o?.canLaunch;
@@ -239,7 +239,7 @@ export function obsMixerWidget(def: Def<"obs-mixer">, ctx: WidgetContext): HTMLE
       r.mute.setAttribute("aria-label", missing ? `No "${r.ch.input}" source in OBS` : input.muted ? `Unmute ${r.label}` : `Mute ${r.label}`);
       r.mute.setAttribute("aria-pressed", String(input?.muted === true));
       if (missing) {
-        setText(r.value, o?.connected ? "not in OBS" : "OBS off");
+        setText(r.value, o?.connected ? "Not in OBS" : "OBS off");
         r.range.style.setProperty("--fill", "0%");
       } else if (!r.isDragging() && input.volume !== null) {
         r.range.value = String(input.volume);
