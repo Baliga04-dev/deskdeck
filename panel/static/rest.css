@@ -1,1 +1,109 @@
-/* At rest: only a dim clock (panel/src/rest.ts). The shared look, its colours and sizes are in styles.css. */
+/* At rest: only a dim clock (panel/src/rest.ts). The shared look, its colours and sizes are in styles.css.
+   The one screen on real black: there an AMOLED pixel is off, and the desk gets dark. */
+
+#rest {
+  /* Room at the sides: rest.ts moves the clock by up to 28px, and it still keeps clear of the edge of the glass. */
+  --free-x: 44px;
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+  opacity: 0;
+  touch-action: none;
+}
+
+/* On its way out it no longer takes touches. */
+#rest.leaving {
+  pointer-events: none;
+}
+
+/* The page underneath keeps its size and its place, but what changes on it is neither laid out nor painted. */
+body.resting #app > :not(#rest) {
+  visibility: hidden;
+  content-visibility: hidden;
+}
+
+.rest-clock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* The song goes below the date without pushing it, so the middle is a little higher. */
+  margin-top: -20px;
+  color: #858a93;
+}
+
+.rest-time {
+  display: flex;
+  /* The tight spacing also takes a bit off after the last digit, which would put them all right of the middle. */
+  padding-right: 0.035em;
+  font-size: min((100vw - 2 * var(--free-x)) / 2.29, 77vh);
+  font-weight: 200;
+  font-stretch: 90%;
+  letter-spacing: -0.035em;
+  line-height: 0.76;
+  white-space: nowrap;
+  color: #8f949d;
+}
+
+.rest-zero {
+  display: none;
+}
+
+.rest-date {
+  margin-top: clamp(20px, 7.5vh, 34px);
+  font-size: 21px;
+  line-height: 26px;
+}
+
+.rest-song {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  justify-content: center;
+  gap: 0.3em;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--free-x));
+  margin-top: 4px;
+  font-size: 18px;
+  line-height: 24px;
+  color: var(--faint);
+}
+
+.rest-song span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A long title gives way first; who it is by keeps up to half the line. */
+.rest-song span:last-child {
+  flex: none;
+  max-width: 50%;
+}
+
+.rest-song span:empty {
+  display: none;
+}
+
+/* Upright: the hour over the minutes, as on Home, where a lone digit would look lost without its zero. */
+@media (max-aspect-ratio: 1/1) {
+  .rest-time {
+    flex-direction: column;
+    gap: 0.065em;
+    font-size: min((100vw - 2 * var(--free-x)) / 1.09, 38vh);
+    line-height: 0.72;
+  }
+  .rest-zero {
+    display: inline;
+  }
+  .rest-colon {
+    display: none;
+  }
+}

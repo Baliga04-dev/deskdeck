@@ -15,5 +15,5 @@
     "skipLibCheck": true
   },
   "include": ["agent", "shared", "test"],
-  "exclude": ["test/hold.test.ts"]
+  "exclude": ["test/hold.test.ts", "test/rest.test.ts"]
 }

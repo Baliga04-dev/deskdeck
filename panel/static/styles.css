@@ -780,7 +780,6 @@ body.railed #toast {
   background: #000;
   opacity: 0.72;
   z-index: 25;
-  pointer-events: none;
 }
 
 /* ---------- tiles ---------- */
