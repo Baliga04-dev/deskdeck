@@ -64,7 +64,10 @@ export function findCs2Cfg(env: Record<string, string | undefined> = process.env
   } catch {
     // the default library is still worth a try
   }
-  return libraries.map((dir) => win32.join(dir, ...CFG_FOLDER)).find((dir) => files.exists(dir)) ?? null;
+  const found = libraries.filter((dir) => files.exists(win32.join(dir, ...CFG_FOLDER)));
+  // Moved to another drive, the game can leave a folder with our own file behind. Steam's note about it is only where it is now.
+  const library = found.find((dir) => files.exists(win32.join(dir, "steamapps", "appmanifest_730.acf"))) ?? found[0];
+  return library ? win32.join(library, ...CFG_FOLDER) : null;
 }
 
 /** Writes the settings file when it is missing or out of date. Returns whether CS2 is linked. */

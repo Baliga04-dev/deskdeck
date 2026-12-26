@@ -186,6 +186,10 @@ describe("linking CS2", () => {
     const files = memFiles({ [win32.join(steam, "steamapps", "libraryfolders.vdf")]: vdf }, [cfg]);
     assert.equal(findCs2Cfg({ "ProgramFiles(x86)": "C:\\Program Files (x86)" }, files), cfg);
     assert.equal(findCs2Cfg({}, memFiles()), null);
+    // CS2 was moved, and DeskDeck's own file kept the old folder there.
+    const old = cfg.replace("D:\\SteamLibrary", steam);
+    const moved = memFiles({ [win32.join(steam, "steamapps", "libraryfolders.vdf")]: vdf, [win32.join("D:\\SteamLibrary", "steamapps", "appmanifest_730.acf")]: "" }, [old, cfg]);
+    assert.equal(findCs2Cfg({}, moved), cfg);
   });
 
   it("writes the settings file once, and only for this port and token", () => {

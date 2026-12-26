@@ -83,6 +83,9 @@ export function isLocalHostHeader(req: IncomingMessage, port: number): boolean {
   return [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`].includes(host);
 }
 
+/** The path that was asked for, or "" when it can't be read: "//" is no address, and asking for it must not take the agent down. */
+const pathOf = (req: IncomingMessage) => URL.parse(req.url ?? "/", "http://placeholder")?.pathname ?? "";
+
 function send(res: ServerResponse, status: number, body: string | Buffer, type: string, extra: Record<string, string> = {}): void {
   res.writeHead(status, {
     "Content-Type": type,
@@ -97,8 +100,7 @@ function send(res: ServerResponse, status: number, body: string | Buffer, type: 
 export function createServer(opts: ServerOptions): Server {
   const server = createHttpServer(async (req, res) => {
     try {
-      const url = new URL(req.url ?? "/", "http://placeholder");
-      const path = url.pathname;
+      const path = pathOf(req);
       const pcOnly = path === "/pair" || path === "/pair/reset" || path === "/health" || path === "/cs2" || path === "/agents" || path === "/usage" || path.startsWith("/overlay/");
 
       if (pcOnly) {
@@ -168,8 +170,9 @@ export function createServer(opts: ServerOptions): Server {
   });
 
   server.on("upgrade", (req, socket, head) => {
-    const path = new URL(req.url ?? "/", "http://placeholder").pathname;
-    if (path !== WS_PATH) {
+    // From here on nobody else listens: a phone that hangs up badly would end the agent.
+    socket.on("error", () => socket.destroy());
+    if (pathOf(req) !== WS_PATH) {
       socket.destroy();
       return;
     }

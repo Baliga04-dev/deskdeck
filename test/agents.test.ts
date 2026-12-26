@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -177,6 +177,18 @@ describe("linking Claude Code", () => {
     writeFileSync(path, "{ broken");
     assert.throws(() => editSettings(path, (s) => withHooks(s, ours)), /isn't valid JSON/);
     assert.equal(readFileSync(path, "utf8"), "{ broken");
+  });
+
+  it("changes a linked settings file where it is, and doesn't open it up for others", { skip: process.platform === "win32" }, () => {
+    const dir = tmp();
+    const kept = join(dir, "dotfiles.json");
+    const path = join(dir, "settings.json");
+    writeFileSync(kept, "{}", { mode: 0o600 });
+    symlinkSync(kept, path);
+    assert.equal(editSettings(path, (s) => withHooks(s, ours)), true);
+    assert.equal(lstatSync(path).isSymbolicLink(), true);
+    assert.match(readFileSync(kept, "utf8"), /hook\.ts/);
+    assert.equal(statSync(kept).mode & 0o777, 0o600);
   });
 });
 
