@@ -360,6 +360,8 @@ while ($true) {
     $id = $req.id
     $result = $null
     switch ($req.cmd) {
+      # Windows knows where Pictures is, also when OneDrive took it over.
+      'pictures' { $result = [Environment]::GetFolderPath('MyPictures') }
       'snapshot' { $result = Get-Snapshot $req.args }
       'keys'     { [DeskDeck.Native]::Combo([int[]]$req.args.vks) }
       'volume'   { Invoke-Volume $req.args }

@@ -388,9 +388,13 @@ export class ObsProvider implements Provider, ObsControl, ObsLink {
           inputs: s.inputs.map((i) => (i.name === data.inputName ? { ...i, muted: data.inputMuted as boolean } : i)),
         });
         break;
-      case "StreamStateChanged":
-        this.#publish({ ...s, streaming: data.outputActive as boolean, stream: data.outputActive ? s.stream : null });
-        if (data.outputActive) {
+      case "StreamStateChanged": {
+        // OBS calls a stream that dropped and is being picked up again "not active", but it isn't over: it says so when it gives up.
+        const dropped = data.outputState === "OBS_WEBSOCKET_OUTPUT_RECONNECTING" && s.streaming;
+        const on = data.outputActive === true || dropped;
+        this.#publish({ ...s, streaming: on, stream: on ? s.stream && { ...s.stream, reconnecting: dropped } : null });
+        if (dropped) break;
+        if (on) {
           this.#lastBytes = null;
           this.#samples = [];
           this.#endStartWatch(null);
@@ -402,6 +406,7 @@ export class ObsProvider implements Provider, ObsControl, ObsLink {
         }
         this.#updatePolling();
         break;
+      }
       case "RecordStateChanged":
         this.#publish({
           ...s,

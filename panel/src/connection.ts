@@ -21,6 +21,7 @@ interface Options {
 }
 
 const ACTION_TIMEOUT_MS = 6000;
+const UPLOAD_TIMEOUT_MS = 20_000;
 const PING_MS = 15_000;
 const MAX_BACKOFF_MS = 5000;
 
@@ -62,6 +63,22 @@ export class Connection {
       this.#pending.set(id, { resolve, reject, timer });
       this.#send({ type: "action", id, action, args });
     });
+  }
+
+  /** Sends a picture to be saved on the PC, over HTTP: the socket only takes small messages. */
+  async savePicture(png: Blob): Promise<string> {
+    const giveUp = new AbortController();
+    const timer = window.setTimeout(() => giveUp.abort(), UPLOAD_TIMEOUT_MS);
+    try {
+      const headers = { Authorization: `Bearer ${this.#opts.token}`, "Content-Type": "image/png" };
+      const res = await fetch("/pictures", { method: "POST", headers, body: png, signal: giveUp.signal }).catch(() => null);
+      if (!res) throw new Error("The picture didn't get to the PC. Try again");
+      const text = await res.text();
+      if (!res.ok) throw new Error(text || "The PC couldn't save the picture");
+      return text;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   #connect(): void {

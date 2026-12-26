@@ -1,1 +1,169 @@
 /* What happened in the last stream (panel/src/widgets/recap.ts). The shared look, its colours and sizes are in styles.css. */
+
+.recap {
+  gap: 0;
+  animation: appear 220ms var(--ease-out);
+}
+
+.tile.recap {
+  padding: 4px 10px 0 14px;
+}
+
+/* The tiles under the recap. They keep their place, so nothing moves when it goes. */
+.page > .tile[inert] {
+  visibility: hidden;
+}
+
+.rc-live {
+  margin-left: -0.03em;
+  font-size: min(15.2cqh, 9cqw);
+  font-weight: 300;
+  font-stretch: 92%;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.rc-line {
+  margin-top: 6px;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+/* Takes what the words and the keys leave. */
+.rc-room {
+  flex: 1;
+  min-height: 0;
+  margin: 12px 0;
+  overflow: hidden;
+}
+
+.rc-plot {
+  width: 100%;
+  height: 100%;
+  /* Nothing here changes, and a canvas, which measures the words, knows no other figures. */
+  font-variant-numeric: normal;
+}
+
+.rc-map {
+  font-weight: 600;
+}
+
+.rc-score {
+  font-weight: 400;
+}
+
+.rc-time {
+  font-weight: 500;
+}
+
+.rc-won,
+.rc-clip {
+  fill: var(--text);
+}
+
+.rc-quiet {
+  fill: var(--muted);
+}
+
+/* The same as in the saved picture (recap-picture.ts). */
+.rc-lost,
+.rc-chat {
+  fill: #6d727b;
+}
+
+.rc-open {
+  fill: #3c4047;
+}
+
+.rc-track {
+  fill: #2a2d32;
+}
+
+.rc-break {
+  fill: var(--warn);
+}
+
+.rc-keys {
+  flex: none;
+  display: flex;
+  gap: 10px;
+}
+
+.rc-key {
+  min-height: clamp(48px, 14.7cqh, 56px);
+  padding: 0 20px;
+  border-radius: 15px;
+  font-size: 18px;
+}
+
+.rc-close {
+  margin-left: auto;
+}
+
+/* Both texts lie on top of each other, so the key is as wide as the longer one. */
+.rc-say {
+  display: grid;
+  justify-items: center;
+}
+
+.rc-say > * {
+  grid-area: 1 / 1;
+}
+
+.rc-key:not(.said) .rc-done,
+.rc-key.said .rc-say > :not(.rc-done) {
+  visibility: hidden;
+}
+
+/* On the corner of the preview's picture, across from its caption. */
+.preview .rc-again {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  top: calc(50cqh - 28.125cqw + 8px);
+  min-height: 44px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.72);
+  box-shadow: none;
+  animation: appear 150ms ease;
+}
+
+/* The card has something to do that comes first. */
+.pv-card:not([hidden]):has(.pill-btn:not([hidden])) ~ .rc-again {
+  display: none;
+}
+
+/* Upright: time runs down, and the keys stand two by two. */
+@container (max-aspect-ratio: 1/1) {
+  .rc-live {
+    font-size: min(14cqw, 9cqh);
+  }
+  .rc-line {
+    font-size: 17px;
+    line-height: 1.35;
+  }
+  .rc-room {
+    margin: 22px 0 20px;
+  }
+  .rc-keys {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .rc-key {
+    min-height: 56px;
+    padding: 0 8px;
+  }
+  .rc-close {
+    margin: 0;
+  }
+  .rc-key[hidden] + .rc-close {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (orientation: portrait) {
+  .tile.recap {
+    padding: 10px 4px 8px;
+  }
+}

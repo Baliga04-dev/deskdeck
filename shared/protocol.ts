@@ -231,6 +231,10 @@ export interface RecapState {
   stats: { kills: number; deaths: number; assists: number } | null;
   /** Messages in chat. `counts` has them in equal slices of the stream, for a graph; null when no chat was read. */
   chat: { total: number; counts: number[] } | null;
+  /** Your name on the stream's own screens, for the picture. "" when there is none. */
+  name: string;
+  /** You put it away. It stays here so that every phone can bring it back. */
+  closed: boolean;
 }
 
 export interface ShowState {
@@ -343,7 +347,7 @@ export interface StateMap {
   focus: FocusState | null;
   usage: UsageState | null;
   mixer: MixerState | null;
-  /** The last stream, until you close it or the next one starts. */
+  /** The last stream. null while one runs, and until there has been one. */
   recap: RecapState | null;
   /** Cover of what is playing, as a data: URL. */
   art: string | null;

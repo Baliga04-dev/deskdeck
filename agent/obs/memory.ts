@@ -126,6 +126,8 @@ export class MemoryObs {
       case "SetProfileParameter":
         this.profile[d.parameterName as string] = d.parameterValue as string;
         return {};
+      case "GetRecordDirectory":
+        return { recordDirectory: "C:/Users/Demo/Videos" };
       case "GetSourceScreenshot":
         return { imageData: this.screenshot() };
       case "PressInputPropertiesButton":

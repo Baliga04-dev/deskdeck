@@ -3,6 +3,8 @@
 
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { MediaCommand, MicCommand, PowerCommand } from "../../shared/deck.ts";
 import type { MixerApp } from "../../shared/protocol.ts";
 import { type HostSnapshot, type Platform, UnsupportedError } from "./types.ts";
@@ -31,6 +33,12 @@ export function parseProcNetDev(text: string): { rx: number; tx: number } {
     tx += fields[8] ?? 0;
   }
   return { rx, tx };
+}
+
+/** The Pictures folder from the desktop's user-dirs.dirs, e.g. XDG_PICTURES_DIR="$HOME/Bilder". */
+export function parsePicturesDir(text: string, home: string): string | null {
+  const dir = /^XDG_PICTURES_DIR="(.*)"$/m.exec(text)?.[1]?.replace(/^\$HOME(?=\/|$)/, home);
+  return dir?.startsWith("/") ? dir : null;
 }
 
 export class LinuxPlatform implements Platform {
@@ -77,6 +85,12 @@ export class LinuxPlatform implements Platform {
 
   async copyText(_text: string): Promise<void> {
     throw new UnsupportedError("Copying to the clipboard", this.name);
+  }
+
+  async picturesDir(): Promise<string | null> {
+    const config = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+    const named = await readFile(join(config, "user-dirs.dirs"), "utf8").then((text) => parsePicturesDir(text, homedir()), () => null);
+    return named ?? join(homedir(), "Pictures");
   }
 
   async artwork(): Promise<string | null> {
