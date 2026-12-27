@@ -322,6 +322,31 @@ export interface AgentsState {
   quiet: boolean;
 }
 
+/** One thing Claude Code would use, under its name. `out` and `in`: text it takes out of a file, or puts in. */
+export interface AskPart {
+  label: string;
+  text: string;
+  kind?: "out" | "in";
+}
+
+export interface AskQuestion {
+  text: string;
+  options: { label: string; about: string }[];
+  /** More than one may be picked. */
+  several: boolean;
+}
+
+/** What an agent asks, in full. Only the phone that may answer is sent this. */
+export interface AgentAsk {
+  /** New for every question, so an answer is only ever for what was on the screen. */
+  id: string;
+  session: string;
+  /** For a yes or a no: all of it, nothing left out. */
+  parts: AskPart[];
+  /** For a question: what to pick from. */
+  questions: AskQuestion[];
+}
+
 export interface PowerState {
   /** A shutdown / restart / sign-out counting down; the phone shows it with a Cancel button. */
   pending: { command: DelayedPowerCommand; secondsLeft: number } | null;
@@ -344,6 +369,8 @@ export interface StateMap {
   preview: PreviewState | null;
   kit: KitState | null;
   agents: AgentsState | null;
+  /** What can be answered right now. A phone that may not answer never gets this topic. */
+  asks: AgentAsk[] | null;
   focus: FocusState | null;
   usage: UsageState | null;
   mixer: MixerState | null;
@@ -355,7 +382,7 @@ export interface StateMap {
 
 export type Topic = keyof StateMap;
 
-export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "missed", "show", "preview", "kit", "agents", "focus", "usage", "mixer", "recap", "art"];
+export const TOPICS: readonly Topic[] = ["system", "gpu", "media", "audio", "net", "battery", "obs", "power", "chat", "missed", "show", "preview", "kit", "agents", "asks", "focus", "usage", "mixer", "recap", "art"];
 
 export interface AgentInfo {
   version: string;
@@ -368,14 +395,27 @@ export interface AgentInfo {
   build?: string;
   /** The PC's fixed address, while it has one. A phone that came in on another address moves here. */
   address?: string;
+  /** This phone may answer Claude Code. */
+  answers?: boolean;
 }
 
 export type ActionArgs = Record<string, string | number | boolean>;
 
+/** A yes, a no, or the picked options (their places in the list, per question). Not an action: no key can be set up to do this. */
+export interface AnswerMessage {
+  type: "answer";
+  id: number;
+  ask: string;
+  yes: boolean;
+  picks?: number[][];
+}
+
 // ---- phone → PC ----
 
 export type ClientMessage =
-  | { type: "hello"; token: string; protocol: number; client?: string }
+  /** `secret` and `code`: only over https, see agent/approver.ts. */
+  | { type: "hello"; token: string; protocol: number; client?: string; secret?: string; code?: string }
+  | AnswerMessage
   | { type: "action"; id: number; action: string; args?: ActionArgs }
   | { type: "ping" };
 

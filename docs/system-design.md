@@ -40,6 +40,7 @@ travels over the wire, and what to revisit as it grows.
 | F31 | Claude's 5-hour and weekly limits: how much is gone, and whether it will last at this pace | 7 |
 | F32 | A volume strip for every app with sound, the PC and the mic | 7 |
 | F33 | Stream recap once a stream ends: length, matches, breaks, clips, chat; saved as a picture on the PC | 7 |
+| F34 | Answer Claude Code from one phone: allow, deny or pick an option, with the whole command on the screen, over https | 8 |
 | F10 | Native Android wrapper (auto-start, keep awake) | later |
 
 ### Non-functional
@@ -71,10 +72,12 @@ phone with Chrome or Samsung Internet; single user; home network; OBS Studio 28+
       state push │                    │ { action: "obs.toggleStream" }
                  │  one WebSocket     │
                  │  ws://<pc>:8765/ws │  (Wi-Fi, or USB via adb reverse → localhost)
+                 │ wss://<pc>:8766/ws │  (the phone that may answer Claude Code)
  ┌───────────────┴────────────────────▼──────────────┐
  │  Windows laptop: DeskDeck agent (Node 24 + TS)    │
  │                                                   │
  │  server.ts ── HTTP: panel files, /pair (PC only)  │
+ │  door.ts ──── the same over https, no PC-only part│
  │      │                                            │
  │  hub.ts ──── sessions, token auth, broadcast,     │
  │      │       rate-limits bad tokens               │
@@ -145,27 +148,31 @@ Defined once in [`shared/protocol.ts`](../shared/protocol.ts) and imported by bo
 
 | Direction | Message | Notes |
 |-----------|---------|-------|
-| phone → PC | `hello {token, protocol, client}` | Must be the first frame, within 5 s, or the socket closes (4401). A wrong token closes with 4401 `auth failed`, the only close that makes the phone forget its pairing. An older `protocol` closes with 4426: the phone reloads and keeps its pairing |
-| PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth; `agent.build` fingerprints the panel files |
+| phone → PC | `hello {token, protocol, client, secret?, code?}` | Must be the first frame, within 5 s, or the socket closes (4401). A wrong token closes with 4401 `auth failed`, the only close that makes the phone forget its pairing. An older `protocol` closes with 4426: the phone reloads and keeps its pairing. `secret` and `code` are only sent over https (see *Answering from the phone*) |
+| PC → phone | `welcome {layout, state, agent}` | Full snapshot after successful auth; `agent.build` fingerprints the panel files; `agent.answers`: this phone may answer Claude Code |
 | PC → phone | `layout {layout}` | After a `deck.jsonc` reload |
 | PC → phone | `build {build}` | The panel files changed (checked every 2 s, sent once they hold still); phones reload themselves |
-| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `chat`, `show`, `preview`, `kit`, `agents`, `missed`, `focus`, `usage`, `mixer`, `recap`, `art` |
+| PC → phone | `state {topic, data}` | Topics: `system`, `gpu`, `media`, `audio`, `net`, `battery`, `obs`, `power`, `chat`, `show`, `preview`, `kit`, `agents`, `asks` (only to the phone that may answer), `missed`, `focus`, `usage`, `mixer`, `recap`, `art` |
 | phone → PC | `action {id, action, args?}` | `id` correlates the result |
+| phone → PC | `answer {id, ask, yes, picks?}` | Only from the phone that may answer. Not an action, so no key in `deck.jsonc` can be set up to do it |
 | PC → phone | `result {id, ok, error?}` | |
 | PC → phone | `error {code, message}` | `auth_failed`, `protocol`, `rate_limited`, `bad_message` |
 | both | `ping` / `pong` | Phone sends every 15 s; agent drops sessions silent for 45 s |
 
 HTTP: `GET /` panel files (no secrets in them). `POST /pictures` takes the recap's picture from a paired phone: the pairing code
 as `Authorization: Bearer`, PNG only, up to 4 MB, no cross-site requests, and wrong codes count towards the block. The PC names
-the file. The routes below answer **only to the PC itself**: the
+the file. `GET /certificate` is a page with the steps to put DeskDeck's certificate on a phone, and `GET /deskdeck.crt` is that
+certificate; both are 404 until it exists. The routes below answer **only to the PC itself**: the
 connection must come from loopback *and* the `Host` header must be `127.0.0.1`, `localhost` or `[::1]` with
-DeskDeck's port (a DNS-rebinding page fails the second check).
+DeskDeck's port (a DNS-rebinding page fails the second check). None of them is on the https port.
 
 | Route | What |
 |-------|------|
-| `GET /pair` | QR code with the pairing link |
+| `GET /pair` | QR code with the pairing link, and the steps to let a phone answer Claude Code |
+| `POST /pair/reset`, `/pair/answers/setup`, `/pair/answers/code`, `/pair/answers/remove` | The buttons on that page; refused from any other page |
 | `POST /cs2` | CS2's game state. 200 when it carries the CS2 token, else 403. Bodies over 256 KB are dropped unread |
 | `POST /agents` | One event from a coding agent (`agent/claude/hook.ts`). 200 when it carries the agents token, else 403. Same size limit |
+| `POST /agents/ask` | A question a phone may answer. Stays open until there is an answer (200, with a proof), or none will come (204) |
 | `POST /usage` | Claude's limits, from the status line (`agent/claude/status.ts`). Same token and size limit as `/agents` |
 | `GET /overlay/events` | Server-sent events: one `OverlayData` JSON per change, `retry: 2000`, a comment every 20 s |
 | `GET /overlay/pictures/<name>` | A BRB picture, only if `<name>` is in the folder's own listing |
@@ -224,9 +231,16 @@ Up to 40 `.jpg`, `.png`, `.webp` or `.gif` files, shown between the BRB slides i
 
 ### `config/secrets.json` (generated on first run, git-ignored)
 
-`{ "token": "<32 random bytes, base64url>", "cs2Token": "<another 32>", "agentsToken": "<another 32>", "obsPassword": "" }`.
+`{ "token": "<32 random bytes, base64url>", "cs2Token": "<another 32>", "agentsToken": "<another 32>", "answerKey": "<another 32>", "approver": null, "obsPassword": "" }`.
 The CS2 token also lives in CS2's own cfg folder, in the Game State Integration file; never in the repo. The hook reads
 the agents token from this file, so Claude Code's settings hold no secret. Keys missing from an older file are added.
+`answerKey` signs answers for the hook and is never sent. `approver` is the phone that may answer Claude Code: the SHA-256 of its
+secret, and what it is called.
+
+### `config/tls.json` (made on `/pair`, git-ignored)
+
+`{ "root", "signer", "signerKey" }` in PEM: the certificate on the phone, the one it signed, and the key of the second. The key of
+the first is never written anywhere.
 
 ### State topics
 
@@ -250,6 +264,7 @@ the agents token from this file, so Claude Code's settings hold no secret. Keys 
 | `preview` | `{image}` (JPEG data URL, 640×360) or null | `GetSourceScreenshot` every second while a phone says it is looking (`show.watch`, held 7 s) |
 | `kit` | `sets[], set, title, error` | StreamKit, on load and on each pick |
 | `agents` | `sessions[{id, name, state, what, since, seen}], quiet` | Claude Code's hooks, as they happen; also when `show.cs2.playing` changes |
+| `asks` | `[{id, session, parts[{label, text, kind}], questions[{text, options[], several}]}]` or null | What can be answered right now, in full. Only sent to the phone that may answer |
 | `art` | JPEG/PNG data URL or null | The helper reads the cover of what is playing 0, 2 and 5 s after the track changes; covers over 800 KB (base64) are skipped |
 
 Protocol version 3 (chat, OBS volumes and health; 2 added power). The topics added since version 0.4 are
@@ -427,9 +442,10 @@ deck is there. Measured on a slow connection with Chrome's layout-shift API: 0.1
 
 ### Between rounds (`agent/claude/`, `agent/providers/agents.ts`, `panel/src/agents.ts`)
 
-Claude Code runs `hook.ts` on nine events in the background and on `SessionEnd` in the foreground (a background hook
-would die with it). The hook boils the event down to one line and posts it to `/agents`; it prints nothing and always
-exits 0, so it can't approve, block or delay anything. It starts without a shell, so paths with spaces are safe.
+Claude Code runs `hook.ts` on eight events in the background, and on two in the foreground: `SessionEnd` (a background hook
+would die with it) and `PermissionRequest` (only there may it answer, see below). The hook boils the event down to one line and
+posts it to `/agents`; it prints nothing and always exits 0, so it can't approve, block or delay anything. It starts without a
+shell, so paths with spaces are safe.
 
 | Claude Code's event | Becomes | On the phone |
 |---------------------|---------|--------------|
@@ -455,6 +471,47 @@ Measured with Claude Code 2.1.355, and what the design leans on:
 `quiet` is `agents.betweenRounds && show.cs2.playing`, or a focus timer running. Being quiet changes nothing about the sessions, only whether they call
 for you: `callers()` is empty, so the door, the key in the bar and the page stay calm. Sessions go after 12 hours without a
 word, finished ones after 2.
+
+### Answering from the phone (`agent/door.ts`, `agent/certificate.ts`, `agent/approver.ts`, `agent/claude/ask.ts`, `panel/src/widgets/ask.ts`)
+
+A yes can let a command run on the PC, so being paired isn't enough. The phone has to come in over https *and* know a secret of
+its own. One phone at a time.
+
+**The connection.** Over plain http anyone on the Wi-Fi could read the question, or change the page and press *Allow* themselves.
+Browsers only do https with a certificate they trust, and nobody hands those out for a PC at home, so DeskDeck makes them:
+
+| Certificate | Lives | Good for |
+|-------------|-------|----------|
+| Root | On the phone, put there once. Its key signs the signer and is thrown away | 10 years |
+| Signer | On the PC, with its key. Name constraints (critical) limit it to private network addresses and the made-up name `deskdeck.internal` | 10 years |
+| Server | In memory: a new key and certificate for the addresses the PC has now, at start, every day, and within 30 s of a change | 30 days |
+
+So the phone's certificate survives a new address, and whoever stole `tls.json` could pose as this deck on a home network but not as
+a website. Checked: OpenSSL and Chrome 159 accept the deck's address; with a certificate made with the signer's key, OpenSSL refuses
+a public address and Chrome a website. Chrome on Android trusts certificates its owner installed; most other apps don't look at them.
+
+**The phone.** *Let a phone answer* on `/pair` makes a code (32 random bytes, 3 minutes, one use) and shows it as a QR code for the
+https address. The page makes up a secret, sends both, and from then on the secret is enough. The PC keeps its SHA-256. *Take that
+away* and *Unpair all phones* put that phone out at once and hand every open question back to the PC.
+
+**The question.** The hook for `PermissionRequest` posts everything the tool would use to `/agents/ask` and waits. When no phone may
+answer, it gets a 204 straight away. Claude Code shows its own question meanwhile and takes the first answer.
+
+- The phone gets `asks` with every field of the tool's input, the command first; Claude's own description comes after it, because the
+  command is what runs. Characters that are invisible or turn text around show as their number (`⟨202E⟩`).
+- *Allow* takes a hold, and only once the end of the text has been on the screen. A new question gets a new id, and an answer to an
+  older one is refused.
+- Plans, forms from MCP servers and anything over 12,000 characters stay on the PC. So does "always allow".
+- The answer carries an HMAC over the hook's nonce, made with `answerKey`. Another program that took DeskDeck's port could not say yes.
+- `claude -p` has nobody to ask, so there the hook only reports (`CLAUDE_CODE_SESSION_ATTENDED`).
+
+Measured with Claude Code 2.1.358:
+
+- An answer on the PC wins if it is first; a later one from the hook is ignored. After a no there, Claude Code ends the hook and the
+  question leaves the phone. After a yes there it says nothing until the tool is done, so the question stays on the phone. A *Deny*
+  then comes too late, and the phone says so when Claude Code hasn't gone on within 3 s.
+- A picked option goes back as `updatedInput.answers`, by the question's text; several picks are joined with a comma.
+- Tools that Claude calls side by side are asked about one at a time.
 
 ### What you missed (`agent/providers/missed.ts`, `shared/missed.ts`)
 
@@ -606,7 +663,9 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 | Twitch channel wrong / YouTube not live / YouTube changed its pages | Chat source pill says so (`error` / `not live`), with one line why; the other platform keeps working |
 | Power command fails (e.g. hibernate disabled) | `power.error` shown on the Power tile; the action's toast if it failed at once |
 | Agent crash | The service starts it again within seconds and logs why; phones reconnect by themselves |
-| Router gives the PC another address | Nothing changes with `server.addresses` set; without it the phone can't find the PC until you scan the code on `/pair` again |
+| Router gives the PC another address | Nothing changes with `server.addresses` set; without it the phone can't find the PC until you scan the code on `/pair` again. Its certificate stays good |
+| Port 8766 is taken, or the PC has no home-network address | `/pair` says so; everything else works |
+| DeskDeck stops while a question waits | The hook ends without a word, and the question on the PC stands |
 | The fixed address belongs to another device | Windows marks it *Duplicate*; the install says so, and you pick another one |
 | Helper crash | Restarted with backoff; `media`/`audio` go stale and then null |
 | `nvidia-smi` missing | `gpu` is `null`; the widget says "No GPU data" |
@@ -643,15 +702,20 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
   state. `/cs2`, `/agents` and `/usage` also need a token of their own (constant-time compare) and drop bodies over 256 KB.
 - **BRB pictures** are served only by names from the folder's own listing; a name with a path in it is simply
   not in the list.
-- **Coding agents.** DeskDeck only listens: the hooks can't approve a tool, and the phone can't either. Prompts, file
-  contents and answers are never sent; a session's title or folder name and one line about the question are.
+- **Coding agents.** Until you let a phone answer, DeskDeck only listens. A paired phone is sent a session's title or folder name
+  and one line about the question. The one phone that may answer is sent the whole question, commands and file contents included,
+  over https only. Nothing is ever approved without a press on that phone.
+- **What that doesn't cover.** A program that runs on the PC under your name can open `/pair` or read `config/` like you can, so it
+  could make itself the phone; you'd notice, because yours would stop being able to answer. While you
+  install the certificate, someone who controls the Wi-Fi could hand the phone another one; compare the fingerprint on `/pair`
+  with the phone's settings to rule that out.
 - **Clipboard.** The phone can only copy parts of `stream.jsonc` (`kit.copy {part}`) and the last recap (`recap.copy`), never
   arbitrary text.
 - **The one upload.** A paired phone can save the recap's picture, and nothing else, in one folder, under a name the PC picks.
 - **Static files.** Allow-listed names only (no path joins), `Content-Security-Policy: default-src 'self'`.
 - **Known limit.** Wi-Fi traffic is plain HTTP / WS in Phase 1: someone sniffing the same Wi-Fi
-  could read the token. Fine on a home network; USB mode (`adb reverse`, localhost) avoids it.
-  Phase 3 adds HTTPS with a pinned self-signed certificate in the Android wrapper.
+  could read the token. Fine on a home network. The https address avoids it, once a phone has the certificate; USB mode
+  (`adb reverse`) does too, but there the phone's apps count as the PC itself.
 
 ## 6. Scale and reliability
 
@@ -692,13 +756,14 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
 | One slot on Home instead of a grid of tiles | Seeing match, chat and song at once | One thing at a time, big enough to read from the chair |
 | The focus timer on the PC, not the phone | The timer when DeskDeck restarts | The same timer on every phone, and agents and chat know about it |
 | Our own status line in Claude Code for the limits | A few of its footer hints, if you had no status line | The real numbers, from the only place that has them; no login, no web page to read |
+| Our own certificate on the phone instead of a USB cable, a VPN or an app | A few minutes in the phone's settings, and its warning | No cable, no account, no other company; works in the phone's own browser, and again after the PC's address changes |
 | Claude Code's hooks instead of reading its files or screen | A yes shows only when the tool is done | Supported, documented events; works in WSL and Windows alike |
 | Building scenes in the user's OBS | Their scene collection changes | Going live never streams black; repeatable and leaves their own scenes alone |
 
 ## 8. What to revisit as it grows
 
 1. **Visual layout editor** at `/edit` on the PC once hand-editing `deck.jsonc` gets tedious.
-2. **HTTPS / Android wrapper** if the phone moves to an untrusted network, or keep-awake becomes annoying.
+2. **https for every phone**, not only the one that answers Claude Code, or an **Android wrapper** if keep-awake becomes annoying.
 3. **Event-driven media** (WinRT `MediaPropertiesChanged`) if the 1 s poll shows up in CPU profiles.
 4. **Sound on other outputs.** The mixer shows only apps on Windows' default output; headphones for Discord alone would need
    a strip's device next to its name.
@@ -711,8 +776,7 @@ you sign in ────▶ task "DeskDeck" ─▶ node service.ts --background 
    each stream gets old; that brings OAuth and token storage.
 9. **More Auto triggers** from CS2's data: a round-end replay, freeze-time camera, a "death cam" shot. Only if
    viewers ask; every trigger is a chance to switch at the wrong moment.
-10. **Saying yes from the phone.** A `PermissionRequest` hook may answer for you, which would turn a paired phone into
-   something that can run commands on the PC. It needs its own pairing step and a clear view of the whole command.
+10. **Plans on the phone.** Saying yes to a plan also chooses how freely Claude works from there. It needs a page to read it on.
 11. **Other agents.** Anything that can post `{session, name, event, …}` to `/agents` fits; each needs its own small hook.
 12. **Other games.** The director takes a status; a second game needs its own link (or none: Auto off).
 13. **Measure the stream details.** After 5–10 streams, compare titles in YouTube Studio and Twitch analytics and

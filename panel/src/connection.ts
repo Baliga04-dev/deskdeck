@@ -16,6 +16,9 @@ export type ConnStatus = "connecting" | "online" | "offline" | "unpaired" | "out
 
 interface Options {
   token: string;
+  /** Only over https: this phone's own secret, and the code that makes it count (agent/approver.ts). */
+  secret?: string;
+  code?: string;
   onMessage: (msg: ServerMessage) => void;
   onStatus: (status: ConnStatus, detail?: string) => void;
 }
@@ -52,6 +55,15 @@ export class Connection {
   }
 
   action(action: string, args?: ActionArgs): Promise<void> {
+    return this.#request((id) => ({ type: "action", id, action, args }));
+  }
+
+  /** A yes, a no or the picked options for what Claude Code asks. */
+  answer(ask: string, yes: boolean, picks?: number[][]): Promise<void> {
+    return this.#request((id) => ({ type: "answer", id, ask, yes, picks }));
+  }
+
+  #request(make: (id: number) => ClientMessage): Promise<void> {
     const ws = this.#ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Not connected to the PC"));
     const id = this.#nextId++;
@@ -61,7 +73,7 @@ export class Connection {
         reject(new Error("The PC did not answer"));
       }, ACTION_TIMEOUT_MS);
       this.#pending.set(id, { resolve, reject, timer });
-      this.#send({ type: "action", id, action, args });
+      this.#send(make(id));
     });
   }
 
@@ -88,7 +100,8 @@ export class Connection {
     this.#ws = ws;
 
     ws.onopen = () => {
-      this.#send({ type: "hello", token: this.#opts.token, protocol: PROTOCOL_VERSION, client: describeDevice() });
+      const { token, secret, code } = this.#opts;
+      this.#send({ type: "hello", token, protocol: PROTOCOL_VERSION, client: describeDevice(), secret, code });
     };
 
     ws.onmessage = (event) => {

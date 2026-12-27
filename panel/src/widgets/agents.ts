@@ -1,9 +1,11 @@
 // The Agents page: one sentence that says whether a coding agent needs you, and next to it how the others are doing.
+// On the phone that may answer Claude Code, a question takes the page, with the keys to answer it.
 
 import { isRunning } from "../../../shared/focus.ts";
 import type { AgentSession, AgentsState } from "../../../shared/protocol.ts";
 import { callers, held, howLong, wantsYou } from "../agents.ts";
 import { el, setText } from "../dom.ts";
+import { askCard } from "./ask.ts";
 import { pressable, tile, type Def, type WidgetContext } from "./context.ts";
 
 const ago = (s: AgentSession, now: number) => {
@@ -73,7 +75,8 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
   pressable(ok, { onPress: () => (first ? ctx.run("agents.seen", { session: first.id }) : undefined) });
   const main = el("div", "ag-main", who, big, small, start, ok);
   const list = el("ul", "ag-list");
-  root.append(main, list);
+  const card = askCard(ctx);
+  root.append(main, list, card.root);
 
   /** By the PC's clock, which `since` is from: the phone's can be minutes off. */
   const howLongSince = (s: AgentSession) => howLong(ctx.store.now() - s.since);
@@ -86,8 +89,8 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
       el("span", "ag-what", rowText(s)),
     );
 
-  const asked = (s: AgentSession, more: number) =>
-    `${s.state === "stopped" ? `Stopped ${ago(s, ctx.store.now())}.` : `Asked ${ago(s, ctx.store.now())}. Answer it on the PC.`}${more ? ` ${plural(more, "One more after this.", "# more after this.")}` : ""}`;
+  const asked = (s: AgentSession, more: number, here: boolean) =>
+    `${s.state === "stopped" ? `Stopped ${ago(s, ctx.store.now())}.` : `Asked ${ago(s, ctx.store.now())}.${here ? "" : " Answer it on the PC."}`}${more ? ` ${plural(more, "One more after this.", "# more after this.")}` : ""}`;
 
   let shown = "";
   const update = () => {
@@ -96,7 +99,13 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
     const focus = isRunning(ctx.store.get("focus"));
     const calling = callers(state);
     first = calling[0];
-    const words = first ? { big: first.what ?? "Look at its window on the PC", small: asked(first, calling.length - 1) } : sessions.length ? calm(state!, focus) : { big: "No agents running", small: "" };
+    const ask = first && ctx.store.get("asks")?.find((a) => a.session === first!.id);
+    root.classList.toggle("answering", !!ask);
+    main.hidden = !!ask;
+    card.root.hidden = !ask;
+    if (ask) card.show(ask, { who: ASKS[first!.state](first!.name), when: asked(first!, calling.length - 1, true) }, () => ctx.run("agents.seen", { session: ask.session }));
+    else card.clear();
+    const words = first ? { big: first.what ?? "Look at its window on the PC", small: asked(first, calling.length - 1, false) } : sessions.length ? calm(state!, focus) : { big: "No agents running", small: "" };
     main.classList.toggle("calls", !!first);
     setText(who, first ? ASKS[first.state](first.name) : "");
     setText(big, words.big);
@@ -106,13 +115,14 @@ export function agentsWidget(def: Def<"agents">, ctx: WidgetContext): HTMLElemen
     start.hidden = sessions.length > 0;
 
     const others = sessions.filter((s) => s !== first);
-    list.hidden = !others.length;
+    list.hidden = !others.length || !!ask;
     const key = JSON.stringify(others.map((s) => [s.name, rowText(s), s.state, calling.includes(s), howLongSince(s)]));
     if (key === shown) return;
     shown = key;
     list.replaceChildren(...others.map((s) => row(s, calling.includes(s))));
   };
   ctx.sub("agents", update);
+  ctx.sub("asks", update);
   ctx.sub("focus", update);
   ctx.every(10_000, update);
   return root;

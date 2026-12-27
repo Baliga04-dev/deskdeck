@@ -15,6 +15,8 @@ export interface WidgetContext {
   run(action: string, args?: ActionArgs): Promise<boolean>;
   /** Same, without a toast: for things nobody tapped, like asking for the next preview picture. */
   quiet(action: string, args?: ActionArgs): void;
+  /** Answers what Claude Code asks. Shows a toast and resolves false if it didn't get there. */
+  answer(ask: string, yes: boolean, picks?: number[][]): Promise<boolean>;
   toast(message: string): void;
   /** Saves a PNG in the PC's Pictures folder and returns the file's name. Fails with a sentence for the person. */
   savePicture(png: Blob): Promise<string>;

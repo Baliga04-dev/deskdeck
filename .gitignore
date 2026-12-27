@@ -4,6 +4,7 @@ panel/static/app.js.map
 panel/static/overlay.js
 panel/static/overlay.js.map
 config/secrets.json
+config/tls.json
 config/local.json
 config/recap.json*
 config/usage.json*

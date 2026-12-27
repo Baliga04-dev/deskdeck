@@ -145,9 +145,12 @@ describe("linking Claude Code", () => {
     assert.deepEqual(hooks.PreToolUse, theirs.hooks.PreToolUse);
     assert.deepEqual(hooks.Stop!.map((g) => g.hooks[0]!.command), ["say done", ours.command]);
     assert.match(hooks.Notification![0]!.matcher!, /permission_prompt/);
-    // In the background, so Claude never waits. Except the last one, which would die with Claude Code.
+    // In the background, so Claude never waits. Except the last one, which would die with Claude Code, and the one that
+    // may bring the phone's answer.
     assert.equal(hooks.Stop![1]!.hooks[0]!.async, true);
     assert.equal(hooks.SessionEnd![0]!.hooks[0]!.async, undefined);
+    assert.equal(hooks.PermissionRequest![0]!.hooks[0]!.async, undefined);
+    assert.equal(hooks.PermissionRequest![0]!.hooks[0]!.timeout, 12 * 3600);
   });
 
   it("moves with DeskDeck instead of linking twice", () => {

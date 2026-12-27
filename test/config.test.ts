@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { DECK_PATH, loadDeck, loadSecrets, parseDeckText, stripJsonc, validateDeck } from "../agent/config.ts";
+import { DECK_PATH, loadDeck, loadSecrets, saveSecrets, parseDeckText, stripJsonc, validateDeck } from "../agent/config.ts";
 
 const page = (widgets: unknown[], extra: Record<string, unknown> = {}) => ({ id: "p", title: "P", columns: 4, rows: 2, widgets, ...extra });
 
@@ -220,9 +220,20 @@ describe("loadSecrets", () => {
     writeFileSync(path, JSON.stringify(old));
     const { secrets, created } = loadSecrets(path);
     assert.equal(created, false, "the phone stays paired");
-    assert.deepEqual(secrets, { ...old, agentsToken: secrets.agentsToken });
+    assert.deepEqual(secrets, { ...old, agentsToken: secrets.agentsToken, answerKey: secrets.answerKey, approver: null });
     assert.ok(secrets.agentsToken.length >= 43);
+    assert.ok(secrets.answerKey.length >= 43);
     assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), secrets);
+  });
+
+  it("keeps the phone that may answer Claude Code, if it is one", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "deskdeck-")), "secrets.json");
+    const { secrets } = loadSecrets(path);
+    const approver = { hash: "a".repeat(64), name: "Samsung SM-G981B" };
+    saveSecrets({ ...secrets, approver }, path);
+    assert.deepEqual(loadSecrets(path).secrets.approver, approver);
+    saveSecrets({ ...secrets, approver: { hash: "", name: "anyone" } }, path);
+    assert.equal(loadSecrets(path).secrets.approver, null);
   });
 
   it("never writes the OBS password from the environment to disk", () => {
@@ -233,6 +244,7 @@ describe("loadSecrets", () => {
     try {
       const { secrets } = loadSecrets(path);
       assert.equal(secrets.obsPassword, "from-env");
+      saveSecrets(secrets, path); // what "Unpair all phones" does
       assert.equal(JSON.parse(readFileSync(path, "utf8")).obsPassword, "from-file");
     } finally {
       delete process.env.DESKDECK_OBS_PASSWORD;

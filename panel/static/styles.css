@@ -2410,6 +2410,213 @@ body[data-air="live"] .spot.on {
   }
 }
 
+/* ---------- answering an agent ---------- */
+
+/* The whole page, for as long as there is something to answer: what is asked on the left, the keys under the right thumb. */
+.page:has(.agents.answering) .usage {
+  display: none;
+}
+
+.page .agents.answering {
+  grid-row: 1 / -1 !important;
+}
+
+.ag-ask {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(148px, 24cqw, 208px);
+  gap: 14px clamp(20px, 4cqw, 40px);
+}
+
+.q-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
+.q-head .ag-who {
+  margin: 0;
+  font-size: 19px;
+  color: var(--warn);
+}
+
+.q-when {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.q-all {
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+
+/* There is more below. */
+.q-all.more {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+
+.q-part h3 {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* What will run, to the letter: one width for every character, and nothing folded away. */
+.q-text {
+  font: 400 16px/1.45 ui-monospace, "Roboto Mono", "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* An option like --force in one piece, unless it is wider than the screen. */
+.q-word {
+  display: inline-block;
+  max-width: 100%;
+  text-indent: 0;
+}
+.q-main {
+  font-size: 21px;
+}
+
+.q-main.short {
+  font-size: clamp(22px, 8cqh, 32px);
+  line-height: 1.3;
+}
+
+.q-main.long {
+  font-size: 17px;
+}
+
+/* A line taken out is dimmed and one put in is not; the sign in front says which without the colour. */
+.q-out p,
+.q-in p {
+  padding-left: 1.6em;
+  text-indent: -1.6em;
+}
+
+.q-out p::before,
+.q-in p::before {
+  display: inline-block;
+  width: 1.6em;
+  text-indent: 0;
+}
+
+.q-out p::before {
+  content: "\2212";
+}
+
+.q-in p::before {
+  content: "+";
+}
+
+.q-out {
+  color: var(--faint);
+}
+
+.q-ask {
+  font-size: clamp(22px, 7.5cqh, 30px);
+  font-weight: 400;
+  font-stretch: 92%;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.q-several {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.q-options {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.q-option {
+  display: grid;
+  gap: 2px;
+  min-height: 54px;
+  padding: 9px 18px;
+  align-content: center;
+  border-radius: var(--radius-ctl);
+  text-align: left;
+}
+
+.q-option b {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.q-option span {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.q-option[aria-pressed="true"] {
+  --edge-w: 2px;
+  --edge: var(--text);
+}
+
+.q-keys {
+  grid-area: 1 / 2 / -1 / 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.q-keys .pill-btn {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 62px;
+  border-radius: var(--radius);
+  font-size: 20px;
+  overflow: hidden;
+}
+
+/* The answer that lets something run is the big one to find, and the only one you have to hold. */
+.q-keys .q-yes {
+  flex: 0 1 132px;
+}
+
+.q-keys .hold-hint:empty {
+  display: none;
+}
+
+.q-keys .q-later {
+  min-height: 48px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+@media (orientation: portrait) {
+  .ag-ask {
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .q-keys {
+    grid-area: 3 / 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .q-keys .q-yes {
+    min-height: 76px;
+  }
+  .q-keys .q-later:last-child:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ---------- power ---------- */
 
 .power {
@@ -3439,6 +3646,7 @@ body[data-air="away"] .pill.live {
 .kit-title.on,
 .rail-key,
 .ask,
+.q-option,
 #home {
   --edge-w: 1px;
   --edge: linear-gradient(
@@ -3478,6 +3686,7 @@ body[data-air="away"] .pill.live {
 .kit-title.on::before,
 .rail-key::before,
 .ask::before,
+.q-option::before,
 #home::before {
   content: "";
   position: absolute;
@@ -3513,6 +3722,7 @@ body[data-air="away"] .pill.live {
     .t-btn,
     .rail-key,
     .ask,
+    .q-option,
     .play
   ).down:not(.on-air, .go, [data-tone="live"]),
 #home.down {

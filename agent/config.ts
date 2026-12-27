@@ -22,6 +22,7 @@ import {
   type WidgetDef,
 } from "../shared/deck.ts";
 import type { ActionArgs } from "../shared/protocol.ts";
+import { readApprover, type ApproverRecord } from "./approver.ts";
 import { resolveBuiltin } from "./builtins.ts";
 import { normalizeTwitchChannel } from "./chat/twitch.ts";
 import { normalizeYouTubeChannel } from "./chat/youtube.ts";
@@ -606,39 +607,52 @@ export interface Secrets {
   cs2Token: string;
   /** The same, for what Claude Code reports. */
   agentsToken: string;
+  /** Proves to the hook that an answer comes from DeskDeck. Unlike the token, it is never sent. */
+  answerKey: string;
+  /** The phone that may answer Claude Code. */
+  approver: ApproverRecord | null;
 }
 
 export function newToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-export function loadSecrets(path = SECRETS_PATH): { secrets: Secrets; created: boolean } {
-  let raw: Obj = {};
-  let created = false;
-  if (existsSync(path)) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-      if (isObj(parsed)) raw = parsed;
-    } catch {
-      throw new Error(`${path} is not valid JSON; fix it or delete it to create a new one (phones will need pairing again)`);
-    }
+function readSecrets(path: string): Obj {
+  if (!existsSync(path)) return {};
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return isObj(parsed) ? parsed : {};
+  } catch {
+    throw new Error(`${path} is not valid JSON; fix it or delete it to create a new one (phones will need pairing again)`);
   }
+}
+
+const filePassword = (raw: Obj) => (typeof raw.obsPassword === "string" ? raw.obsPassword : "");
+
+export function loadSecrets(path = SECRETS_PATH): { secrets: Secrets; created: boolean } {
+  const raw = readSecrets(path);
+  let created = false;
   let token = typeof raw.token === "string" && raw.token.length >= 32 ? raw.token : "";
   if (!token) {
     token = newToken();
     created = true;
   }
-  const filePassword = typeof raw.obsPassword === "string" ? raw.obsPassword : "";
   const known = (key: string) => (typeof raw[key] === "string" && raw[key].length >= 32 ? raw[key] : null);
-  const cs2Token = known("cs2Token") ?? newToken();
-  const agentsToken = known("agentsToken") ?? newToken();
-  if (created || !known("cs2Token") || !known("agentsToken")) saveSecrets({ token, obsPassword: filePassword, cs2Token, agentsToken }, path);
-  // The environment variable wins but is never written to disk.
-  const secrets: Secrets = { token, obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword, cs2Token, agentsToken };
+  const secrets: Secrets = {
+    token,
+    obsPassword: process.env.DESKDECK_OBS_PASSWORD ?? filePassword(raw),
+    cs2Token: known("cs2Token") ?? newToken(),
+    agentsToken: known("agentsToken") ?? newToken(),
+    answerKey: known("answerKey") ?? newToken(),
+    approver: readApprover(raw.approver),
+  };
+  if (created || !known("cs2Token") || !known("agentsToken") || !known("answerKey")) saveSecrets(secrets, path);
   return { secrets, created };
 }
 
+/** The OBS password stays as it is in the file: ours may come from the environment, which is never written to disk. */
 export function saveSecrets(secrets: Secrets, path = SECRETS_PATH): void {
-  const onDisk = { token: secrets.token, obsPassword: secrets.obsPassword, cs2Token: secrets.cs2Token, agentsToken: secrets.agentsToken };
+  const { token, cs2Token, agentsToken, answerKey, approver } = secrets;
+  const onDisk = { token, obsPassword: filePassword(readSecrets(path)), cs2Token, agentsToken, answerKey, approver };
   writeFileSync(path, JSON.stringify(onDisk, null, 2) + "\n", { mode: 0o600 });
 }

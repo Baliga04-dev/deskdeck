@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MediaCommand, MicCommand, ObsCommand, PowerCommand } from "../../shared/deck.ts";
 import type { MediaState, MixerApp, ObsState, RecapState } from "../../shared/protocol.ts";
-import type { HookMessage } from "../claude/hook.ts";
+import { describeAsk, type HookMessage } from "../claude/hook.ts";
 import { createLogger } from "../log.ts";
 import { MemoryObs } from "../obs/memory.ts";
 import { AppGoneError, type HostSnapshot, type Platform } from "../platform/types.ts";
@@ -20,6 +20,20 @@ const log = createLogger("demo");
 const GB = 1024 ** 3;
 export const DEMO_CS2_TOKEN = "demo";
 export const DEMO_AGENTS_TOKEN = "demo";
+const DEMO_QUESTION = {
+  questions: [
+    {
+      question: "Which icon set should the panel use?",
+      header: "Icons",
+      options: [
+        { label: "Lucide", description: "Thin lines, the same weight as the text" },
+        { label: "Phosphor", description: "Six weights, a little rounder" },
+        { label: "Keep our own", description: "28 icons, nothing to install" },
+      ],
+      multiSelect: false,
+    },
+  ],
+};
 
 const svg = (body: string, w = 640, h = 360) =>
   "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${body}</svg>`);
@@ -121,7 +135,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   #listeners: ObsListener[] = [];
   #built: Promise<void> | null = null;
   #cs2: ((body: unknown) => void) | null = null;
-  #agents: ((body: unknown) => void) | null = null;
+  #agents: ((body: object) => void) | null = null;
   #tellUsage: ((body: unknown) => void) | null = null;
   /** Half of the five hours gone and more than half of the limit; a week that will do. */
   #limits = {
@@ -176,7 +190,7 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   }
 
   /** Two pretend coding agents. They ask in the middle of a round, so there is something to hold back. */
-  playAgents(send: (body: unknown) => void): void {
+  playAgents(send: (body: object) => void): void {
     this.#agents = send;
   }
 
@@ -200,15 +214,17 @@ export class DemoWorld implements Platform, ObsControl, ObsLink, Provider {
   #agentsTick(t: number): void {
     const say = (session: string, event: HookMessage["event"], what?: string, question = false) =>
       this.#agents?.({ token: DEMO_AGENTS_TOKEN, session, name: session, event, who: "main", what, question, at: Date.now() });
+    const ask = (session: string, tool: string, input: Record<string, unknown>) =>
+      this.#agents?.({ token: DEMO_AGENTS_TOKEN, session, name: session, event: "ask", who: "main", ...describeAsk(tool, input), at: Date.now(), tool, input, folder: `C:\\code\\${session}`, nonce: "demo" });
     const step = t % 150;
     // Seconds 24, 25 and 52 are in the thick of a round; the question shows once you are dead.
     if (step === 1) say("deskdeck", "prompt");
     if (step === 2) say("portfolio", "prompt");
-    if (step === 24) say("deskdeck", "ask", "Run the test suite");
+    if (step === 24) ask("deskdeck", "Bash", { command: "npm run typecheck && npm test", description: "Run the test suite" });
     if (step === 25) say("deskdeck", "waiting");
     if (step === 44) say("deskdeck", "answered");
     if (step === 50) say("portfolio", "done");
-    if (step === 52) say("deskdeck", "ask", "Which icon set should the panel use?", true);
+    if (step === 52) ask("deskdeck", "AskUserQuestion", DEMO_QUESTION);
     if (step === 53) say("deskdeck", "waiting");
     if (step === 74) say("portfolio", "prompt");
     if (step === 90) say("portfolio", "stopped", "Hit the usage limit");

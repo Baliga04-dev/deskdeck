@@ -1,9 +1,13 @@
 // Claude Code runs this when something happens in one of its sessions (link.ts puts it in Claude Code's settings).
 // It passes on the little the phone shows, one line at most, and gets out of the way: it prints nothing, decides
 // nothing, and ends quietly when DeskDeck isn't running. It imports nothing from the rest of DeskDeck, to start fast.
+// A question is the exception, once you have let a phone answer: then it waits next to Claude Code's own question on the
+// screen, and prints the phone's answer if that comes first. Whatever goes wrong, it prints nothing, and you answer there.
 //   node hook.ts [port]      with the event as JSON on stdin
 
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { request } from "node:http";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
@@ -127,15 +131,80 @@ export function readHook(raw: unknown, at: number): HookMessage | null {
   }
 }
 
+/** The same question with all that is in it, for the phone that may answer. */
+export interface AskMessage extends HookMessage {
+  tool: string;
+  input: Obj;
+  folder: string;
+  /** The answer must be made for this one. */
+  nonce: string;
+}
+
+/**
+ * Whether someone sits at this session. `claude -p` in a script has nobody to ask and would only be kept waiting.
+ * Older versions of Claude Code don't say; there it goes by how it was started.
+ */
+export function isAttended(env: NodeJS.ProcessEnv): boolean {
+  return env.CLAUDE_CODE_SESSION_ATTENDED ? env.CLAUDE_CODE_SESSION_ATTENDED === "1" : env.CLAUDE_CODE_ENTRYPOINT === "cli";
+}
+
+/** Made with a key that is never sent, so whatever else might be listening on DeskDeck's port can't say yes. */
+export function proofOf(key: string, nonce: string, output: string): string {
+  return createHmac("sha256", key).update(`${nonce}\n${output}`).digest("hex");
+}
+
+/** What to print, or null when the answer isn't DeskDeck's or there is none. */
+export function readAnswer(body: string, key: string, nonce: string): string | null {
+  const answer = obj(JSON.parse(body));
+  const output = str(answer.output);
+  const proof = Buffer.from(str(answer.proof));
+  const expected = Buffer.from(proofOf(key, nonce, output));
+  return output && proof.length === expected.length && timingSafeEqual(proof, expected) ? output : null;
+}
+
+/** Waits for the phone, for as long as the question is open: DeskDeck lets go when it has been answered here. */
+function waitForAnswer(port: number, message: object): Promise<string> {
+  return new Promise((done, fail) => {
+    // Not fetch, which gives up after five minutes.
+    const req = request({ host: "127.0.0.1", port, path: "/agents/ask", method: "POST", headers: { "Content-Type": "application/json" } }, (res) => {
+      let text = "";
+      res.setEncoding("utf8").on("data", (d: string) => (text += d)).on("end", () => done(res.statusCode === 200 ? text : "")).on("error", fail);
+    });
+    req.on("error", fail).end(JSON.stringify(message));
+  });
+}
+
+const STILL_THERE_MS = 30_000;
+
+async function ask(port: number, message: AskMessage, secrets: Secrets): Promise<void> {
+  // Claude Code normally ends this process with the question. Where it can't (from WSL to Windows), a space it would skip
+  // tells us that nobody is reading any more.
+  process.stdout.on("error", () => process.exit(0));
+  setInterval(() => process.stdout.write(" "), STILL_THERE_MS).unref();
+  const body = await waitForAnswer(port, { ...message, token: secrets.agentsToken });
+  const output = body && secrets.answerKey ? readAnswer(body, secrets.answerKey, message.nonce) : null;
+  if (output) process.stdout.write(output);
+}
+
+interface Secrets {
+  agentsToken?: string;
+  answerKey?: string;
+}
+
 async function main(): Promise<void> {
   // When Claude Code started this process, not when Node got round to it.
   const at = performance.timeOrigin;
   let text = "";
   for await (const chunk of process.stdin.setEncoding("utf8")) text += chunk;
-  const message = readHook(JSON.parse(text), at);
+  const event = obj(JSON.parse(text));
+  const message = readHook(event, at);
   if (!message) return;
-  const secrets = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "config", "secrets.json"), "utf8")) as { agentsToken?: string };
-  await fetch(`http://127.0.0.1:${Number(process.argv[2]) || 8765}/agents`, {
+  const port = Number(process.argv[2]) || 8765;
+  const secrets = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "config", "secrets.json"), "utf8")) as Secrets;
+  if (event.hook_event_name === "PermissionRequest" && isAttended(process.env)) {
+    return ask(port, { ...message, tool: str(event.tool_name), input: obj(event.tool_input), folder: str(event.cwd), nonce: randomBytes(16).toString("hex") }, secrets);
+  }
+  await fetch(`http://127.0.0.1:${port}/agents`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...message, token: secrets.agentsToken }),

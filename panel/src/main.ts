@@ -17,6 +17,8 @@ import { createWidget } from "./widgets/index.ts";
 import { recordNumbers } from "./widgets/stats.ts";
 
 const TOKEN_KEY = "deskdeck.token";
+/** Lets this phone answer Claude Code. A browser keeps it for this https address only, and it never leaves over http. */
+const SECRET_KEY = "deskdeck.secret";
 const PAGE_KEY = "deskdeck.page";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -57,6 +59,20 @@ function readToken(): string | null {
   }
   return localStorage.getItem(TOKEN_KEY);
 }
+
+/** The PC's code can let this phone answer Claude Code (agent/approver.ts). */
+function readAnswerKeys(): { secret?: string; code?: string } {
+  if (location.protocol !== "https:") return {};
+  const code = /[#&]a=([^&]+)/.exec(location.hash)?.[1];
+  // A phone that scans a code again keeps the secret it has.
+  if (code && !localStorage.getItem(SECRET_KEY)) {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    localStorage.setItem(SECRET_KEY, btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace("=", ""));
+  }
+  return { secret: localStorage.getItem(SECRET_KEY) ?? undefined, code };
+}
+// The page may be open already when a code is scanned. Then only what comes after the # changes.
+window.addEventListener("hashchange", () => /[#&]a=/.test(location.hash) && location.reload());
 
 // ---------------------------------------------------------------- notices and toasts
 
@@ -124,6 +140,16 @@ function makeContext(): WidgetContext {
         return true;
       } catch (err) {
         toast((err as Error).message);
+        return false;
+      }
+    },
+    answer: async (ask, yes, picks) => {
+      try {
+        if (!connection) throw new Error("Not connected to the PC");
+        await connection.answer(ask, yes, picks);
+        return true;
+      } catch (err) {
+        toast((err as Error).message, "error", 6000);
         return false;
       }
     },
@@ -547,6 +573,8 @@ function reloadForUpdate(): void {
  * handed out that day) moves there and takes its pairing along, once that address really answers.
  */
 async function moveToFixedAddress(address: string | undefined): Promise<void> {
+  // The phone that answers Claude Code can only do that where it was let in.
+  if (location.protocol === "https:") return;
   const here = location.hostname;
   const token = localStorage.getItem(TOKEN_KEY);
   if (!address || !token || here === address || !/^\d+(\.\d+){3}$/.test(here) || here.startsWith("127.")) return;
@@ -603,6 +631,10 @@ function onMessage(msg: ServerMessage): void {
         }
       }
       document.title = `DeskDeck on ${msg.agent.hostname}`;
+      if (!msg.agent.answers) localStorage.removeItem(SECRET_KEY);
+      if (justAllowed && msg.agent.answers) toast("This phone can now answer Claude Code. Add this page to its home screen, and use it from now on.", "info", 6000);
+      if (justAllowed && !msg.agent.answers) toast("That code has run out. Make a new one on the PC.", "error", 6000);
+      justAllowed = false;
       if (msg.agent.demo) toast("Demo mode. Everything here is made up.", "info");
       checkBuild(msg.agent.build);
       void moveToFixedAddress(msg.agent.address);
@@ -631,7 +663,12 @@ function onMessage(msg: ServerMessage): void {
   }
 }
 
+/** The code came with this visit, so say that it worked. */
+let justAllowed = false;
+
 function boot(): void {
+  const keys = readAnswerKeys();
+  justAllowed = keys.code !== undefined;
   const token = readToken();
   if (!token) {
     showNotice("Pair this phone with your PC", pairHelp());
@@ -640,7 +677,7 @@ function boot(): void {
   }
   showNotice("Connecting to your PC…");
   noticeEl.className = "soon"; // usually there before anyone could read it
-  connection = new Connection({ token, onMessage, onStatus: setStatus });
+  connection = new Connection({ token, ...keys, onMessage, onStatus: setStatus });
   connection.start();
 }
 

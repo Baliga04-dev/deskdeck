@@ -8,8 +8,8 @@ named "discrod"`) and keeps the previous layout.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `server.host` | `"0.0.0.0"` | `"127.0.0.1"` = USB only (with `adb reverse`), no Wi-Fi |
-| `server.port` | `8765` | Restart to apply |
+| `server.host` | `"0.0.0.0"` | `"127.0.0.1"` = USB only (with `adb reverse`), no Wi-Fi. Over `adb reverse` a phone counts as the PC itself, so every app on it can open `/pair` |
+| `server.port` | `8765` | Restart to apply. The next one up (`8766`) is for https, once you have set up answering Claude Code from the phone |
 | `server.addresses` | `[]` | Wi-Fi addresses this PC keeps for good, next to the one the router gives it, like `["192.168.0.50"]`. Up to 4, home-network addresses only. The first is the one phones use. `npm run win` applies it |
 | `obs.enabled` | `true` | Restart to apply |
 | `obs.url` | `"ws://127.0.0.1:4455"` | OBS WebSocket address. The password is read from OBS's settings on this PC, or from `config/secrets.json` |
@@ -141,7 +141,7 @@ already mean "live" and "needs you"). Widgets must not overlap or stick out of t
 | `show-quick` | | BRB and the OBS mic key, for next to the chat |
 | `show-camera` | | Where the camera sits over the game (tap one of four spots), Small / Medium / Large, camera on or off, keep a 4:3 game's shape or stretch it, BRB pictures, set up again |
 | `stream-kit` | `links`: up to 3 of `{ "label", "action" }` | Pick Premier / FACEIT / With friends and a title; copy the title, description, Twitch tags or YouTube tags to the PC's clipboard. Links open e.g. Restream |
-| `agents` | | Your Claude Code sessions: what the one that needs you asks, and how the others are doing. Needs `npm run agents` once. While it has something for you, other pages show an amber key that opens this one. Best on a page of its own |
+| `agents` | | Your Claude Code sessions: what the one that needs you asks, and how the others are doing. On the phone that may answer: the whole question, with *Allow* and *Deny*. Needs `npm run agents` once. While it has something for you, other pages show an amber key that opens this one. Best on a page of its own |
 | `usage` | | How much of Claude's 5-hour and weekly limits is gone, and whether it will last at this pace. Needs `npm run agents` once, and Claude Pro, Max or Ultra. As wide as the page, at least a third of its height |
 | `stream-recap` | | Nothing, until a stream ends: then its length, matches, breaks, clips and chat, with keys to save it as a picture or copy it. Give it the same place as what it should cover. *Last stream* on `show-preview` brings it back |
 | `obs-moments` | `mic`, `moments`: up to 6 of `{ "label", "scene", "mic": "mute" \| "unmute" \| "keep", "icon" }` | Big keys that switch the scene and set the mic in one tap. Default: Starting / Live / BRB / Ending |
@@ -205,6 +205,8 @@ Ctrl+V on the PC, then **Description**, paste; **Twitch tags** go in Twitch's ta
 - Claude Code's `~/.claude/settings.json`: `npm run agents` adds hooks and a status line that report to DeskDeck, and keeps the
   file as it was next to it (`settings.json.before-deskdeck`). A status line you had keeps showing. `npm run agents -- --remove`
   takes them out and puts yours back.
+- `config/tls.json`: DeskDeck's own certificates, made by *Set it up* on `/pair`. Not in git. Delete it and restart to start over;
+  the phone needs the new certificate then.
 
 ## Recipes
 

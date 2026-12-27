@@ -8,11 +8,14 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { toPanelLayout, type Deck } from "../shared/deck.ts";
 import { ActionRegistry } from "./actions.ts";
+import { Approver } from "./approver.ts";
 import { panelFingerprint, watchPanel } from "./build.ts";
+import { rootFile, rootFingerprint } from "./certificate.ts";
 import { CONFIG_DIR, DECK_PATH, ROOT, loadDeck, loadSecrets, newToken, saveSecrets, watchDeck } from "./config.ts";
+import { SecureDoor } from "./door.ts";
 import { Hub } from "./hub.ts";
 import { createLogger, errorMessage, setQuiet } from "./log.ts";
-import { fixedAddress, lanAddresses, pairPageHtml, pairUrl, terminalQr } from "./pairing.ts";
+import { certificatePageHtml, fixedAddress, lanAddresses, pairPageHtml, pairUrl, terminalQr, type AnswerSetup } from "./pairing.ts";
 import { LinuxPlatform } from "./platform/linux.ts";
 import type { Platform } from "./platform/types.ts";
 import { WindowsPlatform } from "./platform/windows.ts";
@@ -37,7 +40,7 @@ import { findCs2Cfg, isLinked, linkCs2, updateCfg } from "./show/cs2.ts";
 import { StreamKit } from "./show/kit.ts";
 import { LocalStore } from "./show/local.ts";
 import { OverlayFeed } from "./show/overlay.ts";
-import { createServer } from "./server.ts";
+import { createServer, type ServerOptions } from "./server.ts";
 import { StateStore } from "./state.ts";
 
 const log = createLogger("agent");
@@ -155,9 +158,25 @@ const overlay = show ? new OverlayFeed(() => show!.overlay(), picturesDir) : nul
 show?.onOverlay(() => overlay!.push());
 kit.onChange(() => overlay?.push());
 
-const agents = new AgentsProvider({ store, token: flags.demo ? DEMO_AGENTS_TOKEN : secrets.agentsToken, betweenRounds: () => deck.agents.betweenRounds });
+/** The one phone that may answer Claude Code, over https. In the demo every phone may, because nothing is real. */
+const approver = new Approver({
+  saved: flags.demo ? null : secrets.approver,
+  save: (record) => {
+    secrets.approver = record;
+    saveSecrets(secrets);
+  },
+  onGone: () => hub.dropAnswerers(),
+});
+
+const agents = new AgentsProvider({
+  store,
+  token: flags.demo ? DEMO_AGENTS_TOKEN : secrets.agentsToken,
+  betweenRounds: () => deck.agents.betweenRounds,
+  canAnswer: () => flags.demo || approver.phone !== null,
+  answerKey: secrets.answerKey,
+});
 providers.push(agents);
-if (flags.demo) (platform as DemoWorld).playAgents((body) => void agents.receive(body));
+if (flags.demo) (platform as DemoWorld).playAgents((body) => void ("tool" in body ? agents.ask(body, new AbortController().signal) : agents.receive(body)));
 
 const focus = new FocusProvider(store);
 const missed = new MissedProvider(store);
@@ -226,6 +245,8 @@ const hub = new Hub({
   build: panelBuild,
   address: () => fixedAddress(deck.server.addresses),
   runAction: (name, args) => actions.run(name, args),
+  mayAnswer: ({ secure, secret, code, client }) => flags.demo || (secure && approver.admit(secret, code, client)),
+  answer: (answer) => agents.answer(answer),
   onClientsChanged: (count) => {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = null;
@@ -235,11 +256,27 @@ const hub = new Hub({
   },
 });
 
-const server = createServer({
+/** How far you are with letting a phone answer Claude Code, for /pair. */
+function answerSetup(): AnswerSetup {
+  const { authority, address, problem } = door;
+  return {
+    door: authority && address ? { address, fingerprint: rootFingerprint(authority) } : null,
+    allowed: approver.phone,
+    code: approver.code,
+    problem,
+  };
+}
+
+function noPhoneAnswers(): void {
+  approver.remove();
+  agents.letGoOfAll();
+}
+
+const serverOptions: ServerOptions = {
   staticDir,
   hub,
   port: () => port,
-  pairPage: () => pairPageHtml(secrets.token, port, deck.server.addresses),
+  pairPage: async () => pairPageHtml(secrets.token, port, deck.server.addresses, flags.demo ? null : answerSetup()),
   health: () => ({
     version,
     platform: platform.name,
@@ -251,6 +288,7 @@ const server = createServer({
   resetPairing: () => {
     secrets.token = newToken();
     saveSecrets(secrets);
+    noPhoneAnswers();
     hub.disconnectAll("pairing reset");
     log.info("pairing reset: every phone must scan the new QR code");
   },
@@ -259,8 +297,21 @@ const server = createServer({
   cs2: show ? receiveCs2 : null,
   savePicture: (png) => recap.savePicture(png),
   agents: (body) => agents.receive(body),
+  ask: (body, gone) => agents.ask(body, gone),
+  answers: flags.demo ? null : { setUp: () => door.setUp(), newCode: () => approver.newCode(), remove: noPhoneAnswers },
+  certificate: () => door.authority && { page: certificatePageHtml(), file: rootFile(door.authority) },
   usage: (body) => usage.receive(body),
+};
+const server = createServer(serverOptions);
+const door = new SecureDoor({
+  path: join(CONFIG_DIR, "tls.json"),
+  port: port + 1,
+  host: deck.server.host,
+  pc: os.hostname(),
+  addresses: () => lanAddresses(deck.server.addresses).map((a) => a.address),
+  serve: (tls) => createServer(serverOptions, tls),
 });
+if (!flags.demo) door.open();
 
 watchDeck(DECK_PATH, (result) => {
   if (!result.deck) {
@@ -309,6 +360,7 @@ function shutdown(): void {
   setActive(false);
   hub.close();
   overlay?.close();
+  door.close();
   server.close();
   setTimeout(() => process.exit(0), 300).unref();
 }

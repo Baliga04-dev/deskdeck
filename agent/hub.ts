@@ -13,8 +13,11 @@ import {
   PROTOCOL_VERSION,
   type ActionArgs,
   type AgentInfo,
+  type AnswerMessage,
   type ClientMessage,
   type ServerMessage,
+  type StateMap,
+  type Topic,
 } from "../shared/protocol.ts";
 import { createLogger, errorMessage } from "./log.ts";
 import type { StateStore } from "./state.ts";
@@ -32,12 +35,15 @@ export interface HubOptions {
   store: StateStore;
   token: () => string;
   layout: () => PanelLayout;
-  agent: Omit<AgentInfo, "now">;
+  agent: Omit<AgentInfo, "now" | "answers">;
   /** Fingerprint of the panel files; sent in the welcome so phones can tell when to reload. */
   build?: () => string;
   /** The PC's fixed address, while it has one. */
   address?: () => string | undefined;
   runAction: (name: string, args: ActionArgs) => Promise<void>;
+  /** Whether a phone may answer Claude Code, from what it said in its hello. `secure`: it came in over https. */
+  mayAnswer?: (hello: { secure: boolean; client: string; secret?: string; code?: string }) => boolean;
+  answer?: (answer: AnswerMessage) => Promise<void>;
   /** Called with the number of authenticated phones whenever it changes. */
   onClientsChanged?: (count: number) => void;
   now?: () => number;
@@ -47,10 +53,16 @@ interface Session {
   ws: WebSocket;
   ip: string;
   authed: boolean;
+  /** Came in over https. */
+  secure: boolean;
+  mayAnswer: boolean;
   lastSeen: number;
   authTimer: NodeJS.Timeout;
   client: string;
 }
+
+/** Has whole commands and pieces of files in it, so it is only for the phone that may answer them. */
+const ANSWERERS_ONLY: Topic = "asks";
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
@@ -112,7 +124,13 @@ function parseClientMessage(text: string): ClientMessage | null {
   switch (m.type) {
     case "hello":
       if (typeof m.token !== "string" || typeof m.protocol !== "number") return null;
-      return { type: "hello", token: m.token, protocol: m.protocol, client: typeof m.client === "string" ? m.client.slice(0, 120) : undefined };
+      return { type: "hello", token: m.token, protocol: m.protocol, client: typeof m.client === "string" ? m.client.slice(0, 120) : undefined, ...(typeof m.secret === "string" ? { secret: m.secret } : {}), ...(typeof m.code === "string" ? { code: m.code } : {}) };
+    case "answer": {
+      if (typeof m.id !== "number" || typeof m.ask !== "string" || typeof m.yes !== "boolean") return null;
+      const isPlaces = (p: unknown): p is number[] => Array.isArray(p) && p.length <= 20 && p.every((n) => Number.isInteger(n) && n >= 0);
+      if (m.picks !== undefined && !(Array.isArray(m.picks) && m.picks.length <= 20 && m.picks.every(isPlaces))) return null;
+      return { type: "answer", id: m.id, ask: m.ask, yes: m.yes, picks: m.picks as number[][] | undefined };
+    }
     case "action": {
       if (typeof m.id !== "number" || typeof m.action !== "string") return null;
       let args: ActionArgs | undefined;
@@ -144,7 +162,7 @@ export class Hub {
     this.#opts = opts;
     this.#now = opts.now ?? Date.now;
     this.#limiter = new FailureLimiter(this.#now);
-    opts.store.onChange((topic, data) => this.#broadcast({ type: "state", topic, data } as ServerMessage));
+    opts.store.onChange((topic, data) => this.#broadcast({ type: "state", topic, data } as ServerMessage, topic === ANSWERERS_ONLY));
     this.#heartbeat = setInterval(() => this.#sweep(), 15_000);
     this.#heartbeat.unref();
   }
@@ -153,14 +171,14 @@ export class Hub {
     return this.#authedCount;
   }
 
-  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, secure = false): void {
     const ip = clientIp(req);
     if (this.#limiter.isBlocked(ip)) {
       socket.once("finish", () => socket.destroy());
       socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
       return;
     }
-    this.#wss.handleUpgrade(req, socket, head, (ws) => this.#accept(ws, ip));
+    this.#wss.handleUpgrade(req, socket, head, (ws) => this.#accept(ws, ip, secure));
   }
 
   /**
@@ -193,17 +211,28 @@ export class Hub {
     for (const s of this.#sessions) s.ws.close(CLOSE_AUTH, reason);
   }
 
+  /** The phone that could answer no longer may: it comes back as any other phone. */
+  dropAnswerers(): void {
+    for (const s of this.#sessions) {
+      if (!s.mayAnswer) continue;
+      s.mayAnswer = false;
+      s.ws.close(1012, "may not answer any more");
+    }
+  }
+
   close(): void {
     clearInterval(this.#heartbeat);
     for (const s of this.#sessions) s.ws.terminate();
     this.#wss.close();
   }
 
-  #accept(ws: WebSocket, ip: string): void {
+  #accept(ws: WebSocket, ip: string, secure: boolean): void {
     const session: Session = {
       ws,
       ip,
       authed: false,
+      secure,
+      mayAnswer: false,
       lastSeen: this.#now(),
       client: "phone",
       authTimer: setTimeout(() => ws.close(CLOSE_TIMEOUT, "no hello"), AUTH_TIMEOUT_MS),
@@ -265,12 +294,15 @@ export class Hub {
     this.#limiter.recordSuccess(session.ip);
     session.authed = true;
     session.client = msg.client ?? "phone";
-    log.info(`${session.client} connected (${session.ip})`);
+    session.mayAnswer = this.#opts.mayAnswer?.({ secure: session.secure, client: session.client, secret: msg.secret, code: msg.code }) ?? false;
+    log.info(`${session.client} connected (${session.ip}${session.secure ? ", https" : ""})${session.mayAnswer ? ", may answer Claude Code" : ""}`);
+    const state: Partial<StateMap> = this.#opts.store.snapshot();
+    if (!session.mayAnswer) delete state[ANSWERERS_ONLY];
     this.#send(session, {
       type: "welcome",
       layout: this.#opts.layout(),
-      state: this.#opts.store.snapshot(),
-      agent: { ...this.#opts.agent, now: Date.now(), build: this.#opts.build?.(), address: this.#opts.address?.() },
+      state,
+      agent: { ...this.#opts.agent, now: Date.now(), build: this.#opts.build?.(), address: this.#opts.address?.(), answers: session.mayAnswer },
     });
     this.#setAuthedCount(this.#authedCount + 1);
   }
@@ -283,14 +315,23 @@ export class Hub {
       case "hello":
         return; // already paired
       case "action":
-        try {
-          await this.#opts.runAction(msg.action, msg.args ?? {});
-          this.#send(session, { type: "result", id: msg.id, ok: true });
-        } catch (err) {
-          const message = errorMessage(err);
-          log.warn(`${msg.action} failed: ${message}`);
-          this.#send(session, { type: "result", id: msg.id, ok: false, error: message });
-        }
+        return this.#do(session, msg.id, msg.action, () => this.#opts.runAction(msg.action, msg.args ?? {}));
+      case "answer":
+        return this.#do(session, msg.id, "answer", async () => {
+          if (!session.mayAnswer || !this.#opts.answer) throw new Error("This phone may not answer Claude Code");
+          await this.#opts.answer(msg);
+        });
+    }
+  }
+
+  async #do(session: Session, id: number, name: string, run: () => Promise<void>): Promise<void> {
+    try {
+      await run();
+      this.#send(session, { type: "result", id, ok: true });
+    } catch (err) {
+      const message = errorMessage(err);
+      log.warn(`${name} failed: ${message}`);
+      this.#send(session, { type: "result", id, ok: false, error: message });
     }
   }
 
@@ -310,10 +351,10 @@ export class Hub {
     if (session.ws.readyState === WebSocket.OPEN) session.ws.send(JSON.stringify(msg));
   }
 
-  #broadcast(msg: ServerMessage): void {
+  #broadcast(msg: ServerMessage, answerersOnly = false): void {
     const text = JSON.stringify(msg);
     for (const s of this.#sessions) {
-      if (s.authed && s.ws.readyState === WebSocket.OPEN) s.ws.send(text);
+      if (s.authed && (s.mayAnswer || !answerersOnly) && s.ws.readyState === WebSocket.OPEN) s.ws.send(text);
     }
   }
 }

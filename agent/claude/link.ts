@@ -14,7 +14,13 @@ import { errorMessage } from "../log.ts";
 import { pack, unpack } from "./status.ts";
 
 /** Run in the background, so Claude never waits for DeskDeck. */
-const EVENTS = ["UserPromptSubmit", "PermissionRequest", "Elicitation", "ElicitationResult", "Notification", "PostToolBatch", "Stop", "StopFailure", "Interrupt"];
+const EVENTS = ["UserPromptSubmit", "Elicitation", "ElicitationResult", "Notification", "PostToolBatch", "Stop", "StopFailure", "Interrupt"];
+/**
+ * Not in the background, because only then may it answer. Claude Code shows its own question at the same time and takes
+ * whichever answer comes first. It may wait as long as DeskDeck remembers a session: 12 hours.
+ */
+const ASK_EVENT = "PermissionRequest";
+const ASK_TIMEOUT_S = 12 * 3600;
 /** Claude Code is about to close and would take a background hook down with it. */
 const LAST_EVENT = "SessionEnd";
 const MATCHERS: Record<string, string> = { Notification: "permission_prompt|elicitation_dialog|elicitation_url_dialog" };
@@ -54,8 +60,9 @@ export function withoutHooks(settings: Obj): Obj {
 export function withHooks(settings: Obj, { command, args }: HookCommand): Obj {
   const clean = withoutHooks(settings);
   const hooks: Obj = isObj(clean.hooks) ? { ...clean.hooks } : {};
-  for (const event of [...EVENTS, LAST_EVENT]) {
-    const hook = event === LAST_EVENT ? { type: "command", command, args, timeout: 5 } : { type: "command", command, args, async: true };
+  for (const event of [...EVENTS, ASK_EVENT, LAST_EVENT]) {
+    const how = event === LAST_EVENT ? { timeout: 5 } : event === ASK_EVENT ? { timeout: ASK_TIMEOUT_S } : { async: true };
+    const hook = { type: "command", command, args, ...how };
     const group = MATCHERS[event] ? { matcher: MATCHERS[event], hooks: [hook] } : { hooks: [hook] };
     const others = hooks[event];
     hooks[event] = [...(Array.isArray(others) ? others : []), group];
@@ -149,7 +156,9 @@ function commands(port: number): { hook: HookCommand; status: StatusCommand } {
     const status = windows("wslpath", ["-u", scripts.status]);
     if (!existsSync(status)) throw missing();
     // A status line of your own is a Linux one, so ours starts in Linux too.
-    return { hook: { command: node, args: [scripts.hook, String(port)] }, status: { node: process.execPath, script: status, port, via: node } };
+    // Windows programs only get the variables named in WSLENV: the hook looks at these two (isAttended).
+    const pass = "WSLENV=CLAUDE_CODE_SESSION_ATTENDED:CLAUDE_CODE_ENTRYPOINT";
+    return { hook: { command: "/usr/bin/env", args: [pass, node, scripts.hook, String(port)] }, status: { node: process.execPath, script: status, port, via: node } };
   }
   // The copy that starts with Windows, when there is one: this folder may move.
   const installed = process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "DeskDeck") : "";
