@@ -213,6 +213,7 @@ function render(): void {
     tabs = rail.tabs;
     railEl.replaceChildren(...rail.keys, statusEl);
     railEl.classList.toggle("doors", !tabs.length);
+    railEl.classList.toggle("many", home.rail.length > 4);
   } else {
     tabs = section.map(barTab);
     tabsEl.replaceChildren(...tabs);

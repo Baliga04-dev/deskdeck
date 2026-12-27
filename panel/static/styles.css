@@ -612,6 +612,36 @@ body.at-home .rail-fact {
   }
 }
 
+/* Five or six doors down the side. */
+@media (orientation: landscape) {
+  body.at-home #rail.many .rail-door {
+    padding-bottom: 17px;
+    gap: 4px;
+  }
+  body.at-home #rail.many .rail-door svg {
+    width: 24px;
+    height: 24px;
+  }
+  body.at-home #rail.many .rail-fact {
+    bottom: 5px;
+  }
+  body:not(.at-home) #rail.many .rail-door {
+    padding-bottom: 0;
+  }
+  body:not(.at-home) #rail.many .rail-fact {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px) {
+  body.at-home #rail.many .rail-door {
+    padding-bottom: 0;
+  }
+  #rail.many .rail-fact {
+    display: none;
+  }
+}
+
 .rail-key[data-tone="warn"] .rail-fact {
   color: var(--warn);
 }
